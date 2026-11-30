@@ -12,14 +12,25 @@ public final class FaceDraw
 	public final int y1;
 	public final int x2;
 	public final int y2;
-	private final Color color;
+	private final int argb;
 	private final double depth;
 	private final TextureSample textureSample;
 	private final TextureUvs textureUvs;
 
 	public Color getColor()
 	{
-		return color;
+		return new Color(argb, true);
+	}
+
+	public FaceDraw(int x0, int y0, int x1, int y1, int x2, int y2, Color color, double depth,
+		TextureSample textureSample, TextureUvs textureUvs)
+	{
+		this(x0, y0, x1, y1, x2, y2, color.getRGB(), depth, textureSample, textureUvs);
+	}
+
+	public int getArgb()
+	{
+		return argb;
 	}
 
 	public double getDepth()

@@ -1,5 +1,8 @@
 package com.kierenboal.npcsnap.targeting;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.NpcSnapConfig;
 
 import net.runelite.api.Actor;
@@ -63,49 +66,14 @@ public final class ObjectClassifier
 
 		if (object instanceof Renderable)
 		{
-			return classifyRenderableDecision((Renderable) object);
+			return classifyOtherRenderable((Renderable) object);
 		}
 
 		return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "object type not handled");
 	}
 
-	public static ClassifiedObjectType classifyRenderable(Renderable renderable)
+	private static ClassificationDecision classifyOtherRenderable(Renderable renderable)
 	{
-		return classifyRenderableDecision(renderable).classification;
-	}
-
-	public static ClassificationDecision classifyRenderableDecision(Renderable renderable)
-	{
-		if (renderable == null)
-		{
-			return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "renderable == null");
-		}
-
-		if (renderable instanceof NPC)
-		{
-			return ClassificationDecision.of(ClassifiedObjectType.NPC, "renderable instanceof NPC");
-		}
-
-		if (renderable instanceof Player)
-		{
-			return ClassificationDecision.of(ClassifiedObjectType.PLAYER, "renderable instanceof Player");
-		}
-
-		if (renderable instanceof Projectile)
-		{
-			return ClassificationDecision.of(ClassifiedObjectType.PROJECTILE, "renderable instanceof Projectile");
-		}
-
-		if (renderable instanceof GraphicsObject || renderable instanceof ActorSpotAnim)
-		{
-			return ClassificationDecision.of(ClassifiedObjectType.EFFECT, "renderable instanceof GraphicsObject || renderable instanceof ActorSpotAnim");
-		}
-
-		if (renderable instanceof TileItem)
-		{
-			return ClassificationDecision.of(ClassifiedObjectType.GROUND_ITEM, "renderable instanceof TileItem");
-		}
-
 		if (renderable instanceof DynamicObject)
 		{
 			return ClassificationDecision.of(ClassifiedObjectType.OBJECT, "renderable instanceof DynamicObject");
@@ -131,34 +99,37 @@ public final class ObjectClassifier
 			return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "tileObject == null");
 		}
 
+		String wrapper;
+		boolean effect;
 		if (tileObject instanceof GameObject)
 		{
-			return hasEffectLikeRenderable(tileObject)
-				? ClassificationDecision.of(ClassifiedObjectType.EFFECT, "tileObject instanceof GameObject && hasEffectLikeRenderable")
-				: ClassificationDecision.of(ClassifiedObjectType.OBJECT, "tileObject instanceof GameObject && !hasEffectLikeRenderable");
+			wrapper = "GameObject";
+			effect = isEffectRenderable(((GameObject) tileObject).getRenderable());
 		}
-
-		if (tileObject instanceof DecorativeObject)
+		else if (tileObject instanceof DecorativeObject)
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "tileObject instanceof DecorativeObject && !hasEffectLikeRenderable");
-			//return hasEffectLikeRenderable(tileObject) ? ClassificationDecision.of(ClassifiedObjectType.EFFECT, "tileObject instanceof DecorativeObject && hasEffectLikeRenderable") : ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "tileObject instanceof DecorativeObject && !hasEffectLikeRenderable");
+			wrapper = "DecorativeObject";
+			effect = false;
 		}
-
-		if (tileObject instanceof WallObject)
+		else if (tileObject instanceof WallObject)
 		{
-			return hasEffectLikeRenderable(tileObject)
-				? ClassificationDecision.of(ClassifiedObjectType.EFFECT, "tileObject instanceof WallObject && hasEffectLikeRenderable")
-				: ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "tileObject instanceof WallObject && !hasEffectLikeRenderable");
+			wrapper = "WallObject";
+			WallObject wall = (WallObject) tileObject;
+			effect = isEffectRenderable(wall.getRenderable1()) || isEffectRenderable(wall.getRenderable2());
 		}
-
-		if (tileObject instanceof GroundObject)
+		else if (tileObject instanceof GroundObject)
 		{
-			return hasEffectLikeRenderable(tileObject)
-				? ClassificationDecision.of(ClassifiedObjectType.EFFECT, "tileObject instanceof GroundObject && hasEffectLikeRenderable")
-				: ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "tileObject instanceof GroundObject && !hasEffectLikeRenderable");
+			wrapper = "GroundObject";
+			effect = isEffectRenderable(((GroundObject) tileObject).getRenderable());
+		}
+		else
+		{
+			return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "tileObject wrapper not handled");
 		}
 
-		return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "tileObject wrapper not handled");
+		ClassifiedObjectType fallback = tileObject instanceof GameObject ? ClassifiedObjectType.OBJECT : ClassifiedObjectType.UNKNOWN;
+		return ClassificationDecision.of(effect ? ClassifiedObjectType.EFFECT : fallback,
+			"tileObject instanceof " + wrapper + (effect ? " && hasEffectLikeRenderable" : " && !hasEffectLikeRenderable"));
 	}
 
 	public static boolean isEnabled(ClassifiedObjectType classifiedType, NpcSnapConfig config)
@@ -209,52 +180,17 @@ public final class ObjectClassifier
 		}
 	}
 
-	private static boolean hasEffectLikeRenderable(TileObject tileObject)
-	{
-		if (tileObject instanceof GameObject)
-		{
-			Renderable renderable = ((GameObject) tileObject).getRenderable();
-			return renderable instanceof GraphicsObject || renderable instanceof ActorSpotAnim;
-		}
-
-		if (tileObject instanceof GroundObject)
-		{
-			return isEffectRenderable(((GroundObject) tileObject).getRenderable());
-		}
-
-		if (tileObject instanceof DecorativeObject)
-		{
-			DecorativeObject decorativeObject = (DecorativeObject) tileObject;
-			return isEffectRenderable(decorativeObject.getRenderable())
-				|| isEffectRenderable(decorativeObject.getRenderable2());
-		}
-
-		if (tileObject instanceof WallObject)
-		{
-			WallObject wallObject = (WallObject) tileObject;
-			return isEffectRenderable(wallObject.getRenderable1())
-				|| isEffectRenderable(wallObject.getRenderable2());
-		}
-
-		return false;
-	}
-
-	private static boolean isEffectRenderable(Renderable renderable)
+	static boolean isEffectRenderable(Renderable renderable)
 	{
 		return renderable instanceof GraphicsObject
 			|| renderable instanceof ActorSpotAnim;
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 	public static final class ClassificationDecision
 	{
 		final ClassifiedObjectType classification;
 		final String reason;
-
-		private ClassificationDecision(ClassifiedObjectType classification, String reason)
-		{
-			this.classification = classification;
-			this.reason = reason;
-		}
 
 		static ClassificationDecision of(ClassifiedObjectType classification, String reason)
 		{

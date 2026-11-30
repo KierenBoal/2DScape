@@ -1,5 +1,8 @@
 package com.kierenboal.npcsnap.rendering;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.ShadowLighting;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -7,16 +10,11 @@ import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 
 /** CPU export rasterizer uses the requested export view, independent of the live camera. */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ShadowExportImage
 {
 	public final BufferedImage image;
 	public final Rectangle bounds;
-
-	private ShadowExportImage(BufferedImage image, Rectangle bounds)
-	{
-		this.image = image;
-		this.bounds = bounds;
-	}
 
 	public static ShadowExportImage render(SpriteCapture capture, ShadowLighting lighting, Color color,
 		ShadowLightVector light, double pitch)

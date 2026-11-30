@@ -1,5 +1,8 @@
 package com.kierenboal.npcsnap.features;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
 import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
@@ -27,6 +30,7 @@ import net.runelite.api.SpritePixels;
 import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.ui.FontManager;
 
+@RequiredArgsConstructor
 public final class ActorOverheadRenderer
 {
 	private static final int ELEMENT_GAP = 2;
@@ -42,12 +46,6 @@ public final class ActorOverheadRenderer
 	private final Map<Actor, List<TrackedHitsplat>> hitsplats = new IdentityHashMap<>();
 	private final Map<Actor, AnchorState> anchors = new IdentityHashMap<>();
 	private final Map<Long, BufferedImage> sprites = new java.util.HashMap<>();
-
-	public ActorOverheadRenderer(Client client, NpcSnapConfig config)
-	{
-		this.client = client;
-		this.config = config;
-	}
 
 	ActorOverheadRenderer(Client client)
 	{
@@ -422,18 +420,13 @@ public final class ActorOverheadRenderer
 		return HITSPLAT_OFFSETS_Y[index % 4];
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 	private static final class TrackedHitsplat
 	{
 		private final int type;
 		private final int amount;
 		private final int expiresOnCycle;
 
-		private TrackedHitsplat(int type, int amount, int expiresOnCycle)
-		{
-			this.type = type;
-			this.amount = amount;
-			this.expiresOnCycle = expiresOnCycle;
-		}
 	}
 
 	private static final class AnchorState

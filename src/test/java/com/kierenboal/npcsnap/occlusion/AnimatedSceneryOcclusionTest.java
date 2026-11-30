@@ -38,7 +38,7 @@ public class AnimatedSceneryOcclusionTest
 			fixture.firstHeight.set(frame % 14 == 3 ? 0 : 200);
 			fixture.drawFirst();
 			BillboardOcclusionMask mask = fixture.collect();
-			assertEquals("Unchanged flag coverage at frame " + frame, 128, mask.transmittanceAt(400, 250, 2000));
+			assertEquals("Unchanged flag coverage at frame " + frame, 128, mask.transmittanceAt(400, 250, 2000, null, null));
 		}
 	}
 
@@ -56,9 +56,9 @@ public class AnimatedSceneryOcclusionTest
 			fixture.setModel(20_000, 255); // Renderer storage is reused before overlays run.
 			BillboardOcclusionMask mask = fixture.collect();
 			assertEquals("Original flag position in frame " + frame, moved ? 255 : 0,
-				mask.transmittanceAt(400, 250, 2000));
+				mask.transmittanceAt(400, 250, 2000, null, null));
 			assertEquals("Animated flag position in frame " + frame, moved ? 128 : 255,
-				mask.transmittanceAt(460, 250, 2000));
+				mask.transmittanceAt(460, 250, 2000, null, null));
 		}
 		assertEquals("Do not regenerate the unanimated fallback", 0, fixture.zbufReads.get());
 		assertEquals("Forward every renderer draw exactly once", 12, fixture.tempCalls.get());
@@ -72,8 +72,8 @@ public class AnimatedSceneryOcclusionTest
 		fixture.drawFirst();
 		fixture.drawSecond();
 		BillboardOcclusionMask mask = fixture.collect();
-		assertEquals("Partial portal transparency", 128, mask.transmittanceAt(400, 250, 2000));
-		assertEquals("Unrelated NPC stays visible beside the portal", 255, mask.transmittanceAt(600, 250, 2000));
+		assertEquals("Partial portal transparency", 128, mask.transmittanceAt(400, 250, 2000, null, null));
+		assertEquals("Unrelated NPC stays visible beside the portal", 255, mask.transmittanceAt(600, 250, 2000, null, null));
 	}
 
 	@Test
@@ -98,8 +98,8 @@ public class AnimatedSceneryOcclusionTest
 			fixture.a[0] = 2;
 			fixture.colors[0] = -2;
 			BillboardOcclusionMask mask = fixture.collect();
-			assertEquals("Portal opacity in frame " + frame, 128, mask.transmittanceAt(400, 250, 2000));
-			assertEquals("No ghost geometry beside the portal", 255, mask.transmittanceAt(600, 250, 2000));
+			assertEquals("Portal opacity in frame " + frame, 128, mask.transmittanceAt(400, 250, 2000, null, null));
+			assertEquals("No ghost geometry beside the portal", 255, mask.transmittanceAt(600, 250, 2000, null, null));
 		}
 	}
 
@@ -117,9 +117,9 @@ public class AnimatedSceneryOcclusionTest
 				model, 0, 512, 0, 1024);
 			fixture.setModel(20_000, 255); // Overwrite the live face colour before collection.
 			BillboardOcclusionMask mask = fixture.collect();
-			assertEquals(128, mask.transmittanceAt(400, 250, 2000));
+			assertEquals(128, mask.transmittanceAt(400, 250, 2000, null, null));
 			assertEquals(brightness == 0.8d ? 0xFF2C0B43 : 0xFF3A144F,
-				mask.tintPixel(400, 250, 2000, 0xFF000000));
+				mask.tintPixel(400, 250, 2000, 0xFF000000, null, null));
 		}
 	}
 
@@ -131,8 +131,8 @@ public class AnimatedSceneryOcclusionTest
 		fixture.begin();
 		// No renderer snapshots: each getModel() regenerates the same model buffer.
 		BillboardOcclusionMask mask = fixture.collect();
-		assertEquals(128, mask.transmittanceAt(400, 250, 2000));
-		assertEquals(255, mask.transmittanceAt(600, 250, 2000));
+		assertEquals(128, mask.transmittanceAt(400, 250, 2000, null, null));
+		assertEquals(255, mask.transmittanceAt(600, 250, 2000, null, null));
 	}
 
 	@Test
@@ -146,8 +146,8 @@ public class AnimatedSceneryOcclusionTest
 		fixture.textures[0] = -1;
 		fixture.textureB[0] = 2;
 		BillboardOcclusionMask mask = fixture.collect();
-		assertEquals(255, mask.transmittanceAt(384, 250, 2000));
-		assertEquals(0, mask.transmittanceAt(416, 250, 2000));
+		assertEquals(255, mask.transmittanceAt(384, 250, 2000, null, null));
+		assertEquals(0, mask.transmittanceAt(416, 250, 2000, null, null));
 	}
 
 	private static final class Fixture
@@ -241,7 +241,7 @@ public class AnimatedSceneryOcclusionTest
 			collector.collectTerrainOccluders(view, List.of(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)),
 				BillboardOcclusionQuality.HIGH);
 			BillboardOcclusionMask mask = new BillboardOcclusionMask();
-			mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, region);
+			MaskFixture.prepare(mask, collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, region);
 			return mask;
 		}
 	}

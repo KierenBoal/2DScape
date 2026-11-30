@@ -36,33 +36,70 @@ public final class BillboardModelBounds
 	public static BillboardModelBounds sample(Model model, boolean rotationInvariant)
 	{
 		if (model == null) return null;
-		AABB box = rotationInvariant ? null : model.getAABB(0);
+		if (!rotationInvariant) return measureActor(model, true).bounds;
+
+		// Projectile models may already contain their changing flight pitch.
 		float[] x = model.getVerticesX(), y = model.getVerticesY(), z = model.getVerticesZ();
 		int count = x == null || y == null || z == null ? 0
 			: Math.min(model.getVerticesCount(), Math.min(x.length, Math.min(y.length, z.length)));
-		double minX = Double.POSITIVE_INFINITY, minY = minX, minZ = minX;
-		double maxX = Double.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX, radiusSquared = 0;
+		if (count <= 0) return null;
+		double radiusSquared = 0;
+		for (int i = 0; i < count; i++)
+		{
+			radiusSquared = Math.max(radiusSquared, (double) x[i] * x[i] + (double) y[i] * y[i] + (double) z[i] * z[i]);
+		}
+		double diameter = 2 * Math.sqrt(radiusSquared);
+		return new BillboardModelBounds(diameter, diameter);
+	}
+
+	public static ActorMeasurement measureActor(Model model, boolean measureBounds)
+	{
+		if (model == null) return ActorMeasurement.MISSING;
+		AABB box = measureBounds ? model.getAABB(0) : null;
+		int vertexCount = model.getVerticesCount();
+		float[] x = model.getVerticesX(), y = model.getVerticesY(), z = model.getVerticesZ();
+		int count = x == null || y == null || z == null ? 0
+			: Math.min(vertexCount, Math.min(x.length, Math.min(y.length, z.length)));
+		float minX = Float.POSITIVE_INFINITY, minY = minX, minZ = minX;
+		float maxX = Float.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
 		for (int i = 0; i < count; i++)
 		{
 			minX = Math.min(minX, x[i]); maxX = Math.max(maxX, x[i]);
 			minY = Math.min(minY, y[i]); maxY = Math.max(maxY, y[i]);
 			minZ = Math.min(minZ, z[i]); maxZ = Math.max(maxZ, z[i]);
-			radiusSquared = Math.max(radiusSquared, (double) x[i] * x[i] + (double) y[i] * y[i] + (double) z[i] * z[i]);
 		}
-		// Projectile models may already contain their changing flight pitch.
-		if (rotationInvariant && count > 0)
-		{
-			double diameter = 2 * Math.sqrt(radiusSquared);
-			return new BillboardModelBounds(diameter, diameter);
-		}
-		double width = count > 0 ? Math.max(maxX - minX, maxZ - minZ) : 0;
-		double height = count > 0 ? maxY - minY : 0;
-		double hullWidth = width, hullHeight = height, hullDepth = count > 0 ? Math.min(maxX - minX, maxZ - minZ) : 0;
+
+		// The profile uses the original float spans and requires all advertised vertices.
+		double horizontalSpan = Math.max(maxX - minX, maxZ - minZ);
+		double verticalSpan = maxY - minY;
+		boolean validProfile = count > 0 && count == vertexCount
+			&& Double.isFinite(horizontalSpan) && Double.isFinite(verticalSpan);
+		boolean vertical = validProfile && BillboardModelProfile.supportsVerticalPlaneOcclusion(horizontalSpan, verticalSpan);
+		BillboardModelBounds bounds = measureBounds ? measuredBounds(box,
+			count > 0 ? (double) maxX - minX : 0, count > 0 ? (double) maxY - minY : 0,
+			count > 0 ? (double) maxZ - minZ : 0) : null;
+		return new ActorMeasurement(bounds, vertexCount > 0, validProfile, vertical);
+	}
+
+	private static BillboardModelBounds measuredBounds(AABB box, double spanX, double spanY, double spanZ)
+	{
+		double hullWidth = Math.max(spanX, spanZ), hullDepth = Math.min(spanX, spanZ);
+		double width = hullWidth, height = spanY;
 		if (box != null)
 		{
 			width = Math.max(width, 2d * Math.max(box.getExtremeX(), box.getExtremeZ()));
 			height = Math.max(height, 2d * box.getExtremeY());
 		}
-		return width > 0 || height > 0 ? new BillboardModelBounds(width, height, hullWidth, hullHeight, hullDepth) : null;
+		return width > 0 || height > 0 ? new BillboardModelBounds(width, height, hullWidth, spanY, hullDepth) : null;
+	}
+
+	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+	public static final class ActorMeasurement
+	{
+		private static final ActorMeasurement MISSING = new ActorMeasurement(null, false, false, false);
+		public final BillboardModelBounds bounds;
+		public final boolean hasModel;
+		final boolean validProfile;
+		public final boolean supportsVerticalPlane;
 	}
 }

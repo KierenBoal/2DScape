@@ -17,6 +17,23 @@ import static org.junit.Assert.assertTrue;
 public class BillboardDepthCalculatorTest
 {
 	@Test
+	public void packedOcclusionProjectionPreservesSignedCoordinatesAndNearPlane()
+	{
+		for (boolean gpu : new boolean[] {false, true})
+		{
+			Client client = proxy(Client.class, method("isGpu", gpu), method("getScale", 512),
+				method("getViewportWidth", 801), method("getViewportHeight", 603));
+			BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+			calculator.beginRender();
+			long point = calculator.projectCameraSpaceCoordinates(new double[] {-800, -650, 512});
+			assertEquals(gpu ? -399 : -400, BillboardDepthCalculator.screenX(point));
+			assertEquals(gpu ? -348 : -349, BillboardDepthCalculator.screenY(point));
+			assertEquals(BillboardDepthCalculator.INVALID_CAMERA_POINT,
+				calculator.projectCameraSpaceCoordinates(new double[] {0, 0, 49}));
+		}
+	}
+
+	@Test
 	public void renderSnapshotIsStableAndReleasedBeforeTheNextPreparation()
 	{
 		java.util.concurrent.atomic.AtomicInteger cameraX = new java.util.concurrent.atomic.AtomicInteger(100);

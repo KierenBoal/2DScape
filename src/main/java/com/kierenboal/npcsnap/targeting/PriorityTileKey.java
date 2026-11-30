@@ -1,5 +1,8 @@
 package com.kierenboal.npcsnap.targeting;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.BillboardConstants;
 
 import net.runelite.api.coords.LocalPoint;
@@ -7,18 +10,12 @@ import net.runelite.api.coords.LocalPoint;
 import lombok.EqualsAndHashCode;
 
 @EqualsAndHashCode
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PriorityTileKey
 {
 	private final int plane;
 	private final int tileX;
 	private final int tileY;
-
-	private PriorityTileKey(int plane, int tileX, int tileY)
-	{
-		this.plane = plane;
-		this.tileX = tileX;
-		this.tileY = tileY;
-	}
 
 	public static PriorityTileKey of(LocalPoint localPoint, int plane, int renderPriority)
 	{

@@ -161,8 +161,6 @@ public class BillboardCacheModelsTest
 
 		assertEquals(1, cached.bounds.x);
 		assertEquals(2, cached.contentBounds.x);
-		assertTrue(cached.consumeDirty());
-		assertFalse(cached.consumeDirty());
 		assertEquals(3, cached.consumeDebugRedrawOutlineWidth());
 		assertEquals(2, cached.consumeDebugRedrawOutlineWidth());
 		assertEquals(1, cached.consumeDebugRedrawOutlineWidth());

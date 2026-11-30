@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.targeting;
 
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.BillboardConstants;
 import com.kierenboal.npcsnap.features.GroundItemBillboard;
 import com.kierenboal.npcsnap.NpcSnapConfig;
@@ -25,27 +27,15 @@ import net.runelite.api.TileItem;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 
+@RequiredArgsConstructor
 public final class BillboardTargetEligibility
 {
 	private final Client client;
 	private final NpcSnapConfig config;
 	private final BillboardRenderRequestFactory requestFactory;
 	private final Function<BillboardRenderRequest, Rectangle> projectedBounds;
-	private final BiPredicate<Renderable, BillboardRenderRequest> renderedInFront;
-
-	public BillboardTargetEligibility(
-		Client client,
-		NpcSnapConfig config,
-		BillboardRenderRequestFactory requestFactory,
-		Function<BillboardRenderRequest, Rectangle> projectedBounds,
-		BiPredicate<Renderable, BillboardRenderRequest> renderedInFront)
-	{
-		this.client = client;
-		this.config = config;
-		this.requestFactory = requestFactory;
-		this.projectedBounds = projectedBounds;
-		this.renderedInFront = renderedInFront;
-	}
+	private final BiPredicate<Renderable, BillboardRenderRequest> renderedCenterInFront;
+	private final BiPredicate<Renderable, BillboardRenderRequest> renderedVertexInFront;
 
 	public boolean actor(LocalPoint localPlayerLocation, LocalPoint actorLocation, Actor actor, Rectangle viewport)
 	{
@@ -249,8 +239,9 @@ public final class BillboardTargetEligibility
 
 	private boolean projectedOrInFront(Renderable renderable, BillboardRenderRequest request, Rectangle viewport)
 	{
+		if (renderedCenterInFront.test(renderable, request)) return true;
 		Rectangle bounds = projectedBounds.apply(request);
-		return (bounds != null && bounds.intersects(viewport)) || renderedInFront.test(renderable, request);
+		return (bounds != null && bounds.intersects(viewport)) || renderedVertexInFront.test(renderable, request);
 	}
 
 	private static boolean isInside(Rectangle viewport, Point point)

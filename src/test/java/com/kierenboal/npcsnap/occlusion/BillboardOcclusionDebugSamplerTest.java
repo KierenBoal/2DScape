@@ -26,8 +26,8 @@ public class BillboardOcclusionDebugSamplerTest
 	public void diagnosticsReportTheActualOcclusionBypassInsteadOfAHypotheticalCutout()
 	{
 		BillboardOcclusionMask mask = new BillboardOcclusionMask();
-		mask.prepare(Collections.singletonList(new BillboardOcclusionMask.Occluder(
-			new Rectangle(10, 20, 4, 4), 20f)), BillboardOcclusionQuality.MEDIUM, 10, 20, 4, 4);
+		MaskFixture.prepare(mask, Collections.singletonList(new BillboardOcclusionMask.Occluder(
+			new Rectangle(10, 20, 4, 4), 20f, null, 0, 0xFFFFFF, null)), BillboardOcclusionQuality.MEDIUM, 10, 20, 4, 4);
 		Client client = proxy(Client.class, method("getCameraFpY", -1000f),
 			method("get3dZoom", 512), method("getViewportHeight", 4));
 		BillboardDepthCalculator depth = new BillboardDepthCalculator(client);
@@ -39,7 +39,7 @@ public class BillboardOcclusionDebugSamplerTest
 		BillboardOcclusionDebugSampler sampler = new BillboardOcclusionDebugSampler(mask,
 			draw -> BillboardDepthSurface.from(depth, draw, 0));
 		sampler.collect(Collections.singletonList(bypass), true);
-		assertTrue(mask.isOccluded(11, 21, 1000));
+		assertTrue(mask.transmittanceAt(11, 21, 1000, null, null) == 0);
 		assertEquals(12, sampler.samples().size());
 		for (String sample : sampler.samples())
 		{

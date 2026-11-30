@@ -96,6 +96,14 @@ tasks.register('benchmarkCrowdRenderer', JavaExec) {
 	systemProperty 'java.awt.headless', 'true'
 }
 
+tasks.register('benchmarkMovingCrowd', JavaExec) {
+	dependsOn testClasses
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.kierenboal.npcsnap.ActorCrowdRenderBenchmark'
+	args providers.gradleProperty('crowdBenchmarkMode').getOrElse('timing')
+	systemProperty 'java.awt.headless', 'true'
+}
+
 tasks.register('renderRetroHitsplatPreview', JavaExec) {
 	dependsOn testClasses
 	classpath = sourceSets.test.runtimeClasspath

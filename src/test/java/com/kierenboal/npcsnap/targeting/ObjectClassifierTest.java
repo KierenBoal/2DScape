@@ -37,6 +37,6 @@ public class ObjectClassifierTest
 	{
 		Renderable dynamicObject = proxy(DynamicObject.class);
 
-		Assert.assertEquals(ClassifiedObjectType.OBJECT, ObjectClassifier.classifyRenderable(dynamicObject));
+		Assert.assertEquals(ClassifiedObjectType.OBJECT, ObjectClassifier.classifyDecision(dynamicObject, null).classification);
 	}
 }

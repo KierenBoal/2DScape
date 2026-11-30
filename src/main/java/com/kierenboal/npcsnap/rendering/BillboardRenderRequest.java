@@ -28,6 +28,13 @@ public final class BillboardRenderRequest
 	public final ResolvedLocation sceneLocation;
 	public final double resolvedWorldHeight;
 
+	public BillboardRenderRequest withoutModel()
+	{
+		return model == null ? this : new BillboardRenderRequest(renderable, null, localPoint, plane,
+			verticalOffset, relativeYaw, relativePitch, lowProfile, animationId, animationFrame, poseAnimationId,
+			poseAnimationFrame, animatedTextureId, verticalAnchor, frameDebugInfo, sceneLocation, resolvedWorldHeight);
+	}
+
 	public BillboardRenderRequest atSceneLocation(net.runelite.api.Client client,
 		ResolvedLocation location)
 	{

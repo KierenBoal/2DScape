@@ -18,7 +18,7 @@ public class SkillingActivityTrackerTest
 		boolean activated = tracker.recordXp(Skill.MINING, 100, 1_000L, 10_000L);
 
 		assertFalse(activated);
-		assertTrue(tracker.getRenderableSkills(1_000L, 2_500L).isEmpty());
+		assertTrue(tracker.getAnimatedSkills(1_000L).isEmpty());
 	}
 
 	@Test
@@ -30,7 +30,7 @@ public class SkillingActivityTrackerTest
 		boolean activated = tracker.recordXp(Skill.MINING, 125, 2_000L, 10_000L);
 
 		assertTrue(activated);
-		assertEquals(List.of(Skill.MINING), tracker.getRenderableSkills(2_000L, 2_500L));
+		assertEquals(List.of(Skill.MINING), tracker.getAnimatedSkills(2_000L));
 	}
 
 	@Test
@@ -41,8 +41,8 @@ public class SkillingActivityTrackerTest
 		tracker.recordXp(Skill.WOODCUTTING, 125, 1_000L, 10_000L);
 		tracker.recordXp(Skill.WOODCUTTING, 150, 9_000L, 10_000L);
 
-		assertEquals(List.of(Skill.WOODCUTTING), tracker.getRenderableSkills(18_999L, 2_500L));
-		assertEquals(List.of(Skill.WOODCUTTING), tracker.getRenderableSkills(19_000L, 2_500L));
+		assertEquals(List.of(Skill.WOODCUTTING), tracker.getAnimatedSkills(18_999L));
+		assertEquals(List.of(Skill.WOODCUTTING), tracker.getAnimatedSkills(19_000L));
 	}
 
 	@Test
@@ -52,8 +52,8 @@ public class SkillingActivityTrackerTest
 		tracker.recordXp(Skill.FISHING, 100, 500L, 10_000L);
 		tracker.recordXp(Skill.FISHING, 125, 1_000L, 10_000L);
 
-		assertEquals(List.of(Skill.FISHING), tracker.getRenderableSkills(11_000L, 2_500L));
-		assertTrue(tracker.getRenderableSkills(13_500L, 2_500L).isEmpty());
+		assertEquals(List.of(Skill.FISHING), tracker.getAnimatedSkills(11_000L));
+		assertTrue(tracker.getAnimatedSkills(13_500L).isEmpty());
 	}
 
 	@Test
@@ -67,7 +67,7 @@ public class SkillingActivityTrackerTest
 		assertFalse(tracker.recordXp(Skill.ATTACK, 125, 1_000L, 10_000L));
 		assertFalse(tracker.recordXp(Skill.PRAYER, 125, 1_000L, 10_000L));
 		assertFalse(tracker.recordXp(Skill.SLAYER, 125, 1_000L, 10_000L));
-		assertTrue(tracker.getRenderableSkills(1_000L, 2_500L).isEmpty());
+		assertTrue(tracker.getAnimatedSkills(1_000L).isEmpty());
 	}
 
 	@Test
@@ -79,7 +79,7 @@ public class SkillingActivityTrackerTest
 		tracker.recordXp(Skill.COOKING, 125, 1_000L, 10_000L);
 		tracker.recordXp(Skill.FARMING, 125, 2_000L, 10_000L);
 
-		assertEquals(List.of(Skill.COOKING, Skill.FARMING), tracker.getRenderableSkills(2_000L, 2_500L));
+		assertEquals(List.of(Skill.COOKING, Skill.FARMING), tracker.getAnimatedSkills(2_000L));
 	}
 
 	@Test
@@ -91,8 +91,7 @@ public class SkillingActivityTrackerTest
 		boolean activated = tracker.recordXp(Skill.MINING, 125, 2_000L, 10_000L);
 
 		assertTrue(activated);
-		assertEquals(List.of(Skill.MINING), tracker.getRenderableSkills(2_000L, 2_500L));
-		assertEquals(2_000L, tracker.getVisibleFromMillis(Skill.MINING));
+		assertEquals(List.of(Skill.MINING), tracker.getAnimatedSkills(2_000L));
 	}
 
 	@Test
@@ -102,9 +101,9 @@ public class SkillingActivityTrackerTest
 		tracker.seedXp(Skill.WOODCUTTING, 100);
 		tracker.recordXp(Skill.WOODCUTTING, 125, 1_000L, 10_000L);
 		tracker.recordXp(Skill.WOODCUTTING, 150, 5_000L, 10_000L);
+		assertEquals(1f, tracker.animation().skillAlpha(Skill.WOODCUTTING, 5_000L), 0f);
+		assertTrue(tracker.getAnimatedSkills(14_999L).contains(Skill.WOODCUTTING));
 
-		assertEquals(1_000L, tracker.getVisibleFromMillis(Skill.WOODCUTTING));
-		assertEquals(15_000L, tracker.getActiveUntilMillis(Skill.WOODCUTTING));
 	}
 
 	@Test
@@ -114,7 +113,7 @@ public class SkillingActivityTrackerTest
 		tracker.seedXp(Skill.MINING, 100);
 
 		assertTrue(tracker.recordXp(Skill.MINING, 125, 2_000L, -1L));
-		assertTrue(tracker.getRenderableSkills(2_000L, 0L).isEmpty());
+		assertTrue(tracker.getAnimatedSkills(2_001L).isEmpty());
 	}
 
 	@Test
@@ -127,8 +126,6 @@ public class SkillingActivityTrackerTest
 		tracker.clear();
 
 		assertFalse(tracker.isTrackedXpIncrease(Skill.MINING, 150));
-		assertEquals(0L, tracker.getVisibleFromMillis(Skill.MINING));
-		assertEquals(0L, tracker.getActiveUntilMillis(Skill.MINING));
-		assertTrue(tracker.getRenderableSkills(2_000L, 1_000L).isEmpty());
+		assertTrue(tracker.getAnimatedSkills(2_001L).isEmpty());
 	}
 }

@@ -2,9 +2,13 @@ package com.kierenboal.npcsnap.targeting;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.TestProxies;
+import com.kierenboal.npcsnap.rendering.BillboardOrientationCalculator;
+import com.kierenboal.npcsnap.rendering.BillboardRenderRequestFactory;
 
 import java.awt.Polygon;
 import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.List;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.Projectile;
@@ -13,6 +17,7 @@ import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -88,13 +93,45 @@ public class BillboardTargetEligibilityTest
 		assertTrue(eligibility(0, false, 10).projectileInWorld(player, projectile));
 	}
 
+	@Test
+	public void frontFacingCenterShortCircuitsProjectionAndKeepsBothFallbacks()
+	{
+		Client client = TestProxies.proxy(Client.class);
+		NpcSnapConfig config = TestProxies.proxy(NpcSnapConfig.class, TestProxies.method("billboardRadiusTiles", 10));
+		BillboardRenderRequestFactory requests = new BillboardRenderRequestFactory(client, config, null,
+			new BillboardOrientationCalculator(client, config));
+		Projectile projectile = TestProxies.proxy(Projectile.class, TestProxies.method("getX", 128d),
+			TestProxies.method("getModel", TestProxies.proxy(Model.class)));
+		for (int acceptedBy = 0; acceptedBy < 3; acceptedBy++)
+		{
+			int route = acceptedBy;
+			List<String> visited = new ArrayList<>();
+			BillboardTargetEligibility eligibility = new BillboardTargetEligibility(client, config, requests, request ->
+			{
+				visited.add("bounds");
+				return route == 1 ? VIEWPORT : null;
+			}, (renderable, request) ->
+			{
+				visited.add("center");
+				return route == 0;
+			}, (renderable, request) ->
+			{
+				visited.add("vertex");
+				return route == 2;
+			});
+			assertTrue(eligibility.projectile(point(0, 0, 0), projectile, VIEWPORT));
+			assertEquals(List.of("center", "bounds", "vertex").subList(0, route + 1), visited);
+		}
+	}
+
 	private static BillboardTargetEligibility eligibility(int plane, boolean allPlanes, int radius)
 	{
 		Client client = TestProxies.proxy(Client.class, TestProxies.method("getPlane", plane));
 		NpcSnapConfig config = TestProxies.proxy(NpcSnapConfig.class,
 			TestProxies.method("renderBillboardsOnAllPlanes", allPlanes),
 			TestProxies.method("billboardRadiusTiles", radius));
-		return new BillboardTargetEligibility(client, config, null, request -> null, (renderable, request) -> false);
+		return new BillboardTargetEligibility(client, config, null, request -> null,
+			(renderable, request) -> false, (renderable, request) -> false);
 	}
 
 	private static Actor actor(LocalPoint location, int plane, Polygon tilePolygon)

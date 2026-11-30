@@ -3,6 +3,7 @@ package com.kierenboal.npcsnap.rendering;
 import com.kierenboal.npcsnap.occlusion.SupportingFootprint;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import net.runelite.api.Actor;
 import net.runelite.api.TileObject;
 
 public final class PreparedBillboardDraw
@@ -12,7 +13,6 @@ public final class PreparedBillboardDraw
 	public int highlightWidth, highlightFeather;
 	public final BillboardRenderResult result;
 	public BillboardRenderResult shadow;
-	public boolean shadowOnly;
 	public long stableCasterOrder;
 	public double shadowDistanceSquared;
 	public final int paintOrder;
@@ -71,6 +71,13 @@ public final class PreparedBillboardDraw
 		TileObject occlusionIgnoredTileObject,
 		int surfaceOcclusionRow)
 	{
+		this(request, result, paintOrder, occlusionIgnoredTileObject, surfaceOcclusionRow, null, 0);
+	}
+
+	public PreparedBillboardDraw(BillboardRenderRequest request, BillboardRenderResult result, int paintOrder,
+		TileObject occlusionIgnoredTileObject, int surfaceOcclusionRow, BillboardModelBounds.ActorMeasurement observation,
+		int observedModelHeight)
+	{
 		this.request = request;
 		this.result = result;
 		this.shadow = result != null ? result.shadow : null;
@@ -89,10 +96,13 @@ public final class PreparedBillboardDraw
 		// A world-object sprite always uses a camera-facing depth plane. Its live
 		// animation can be flat or have stale/zero height while an upright cached
 		// sprite is displayed; those frames must not bypass scenery occlusion.
-		int liveHeight = BillboardDepthSurface.modelHeight(request);
-		this.modelHeight = worldObjectSprite ? Math.max(1, liveHeight) : liveHeight;
-		this.supportsWorldOcclusion = worldObjectSprite
-			|| (modelHeight > 0 && BillboardDepthSurface.supportsWorldOcclusion(request));
+		boolean heldActor = observation != null ? !observation.hasModel : request != null && request.renderable instanceof Actor
+			&& (request.model == null || request.model.getVerticesCount() <= 0);
+		int liveHeight = observation != null ? observedModelHeight : BillboardDepthSurface.modelHeight(request);
+		this.modelHeight = worldObjectSprite || heldActor ? Math.max(1, liveHeight) : liveHeight;
+		this.supportsWorldOcclusion = worldObjectSprite || heldActor
+			|| (modelHeight > 0 && (observation != null ? observation.supportsVerticalPlane
+				: BillboardDepthSurface.supportsWorldOcclusion(request)));
 	}
 }
 

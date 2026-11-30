@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
+import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
 import java.awt.Rectangle;
 import org.junit.Test;
 
@@ -7,6 +9,26 @@ import static org.junit.Assert.*;
 
 public class BillboardOcclusionRegionsTest
 {
+	@Test
+	public void detachedShadowKeepsTraceWhenBodyLeavesViewport()
+	{
+		Rectangle body = new Rectangle(10, 8, 8, 8);
+		Rectangle shadow = new Rectangle(60, 8, 16, 8);
+		PreparedBillboardDraw draw = new PreparedBillboardDraw(null, new BillboardRenderResult(body, null, body), 1);
+		draw.highlightWidth = 2;
+		draw.shadow = new BillboardRenderResult(shadow, null, shadow);
+		BillboardOcclusionRegions regions = new BillboardOcclusionRegions();
+		for (int cameraX : new int[]{0, 20, 40, 60, 80})
+		{
+			regions.clear();
+			Rectangle viewport = new Rectangle(cameraX, 0, 50, 24);
+			assertEquals(cameraX < 80, regions.addDraw(draw, viewport, 1));
+			assertEquals(viewport.contains(7, 8), regions.contains(7, 8));
+			assertEquals(viewport.contains(60, 8), regions.contains(60, 8));
+			assertFalse(regions.contains(40, 8));
+		}
+	}
+
 	@Test
 	public void indexedCoverageMatchesClippedRectanglesIncludingGaps()
 	{

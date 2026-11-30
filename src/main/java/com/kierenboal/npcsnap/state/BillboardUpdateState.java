@@ -9,32 +9,15 @@ public final class BillboardUpdateState
 	private UpdateHeuristicSnapshot captured;
 	private double previousInterval;
 	private int lastRedrawGameCycle;
-	private long lastRedrawPositionKey;
-	private int lastRedrawAnimationHash;
-	private int lastRedrawModelStateHash;
-	private int lastRedrawTextureStateHash;
-	private int lastRedrawViewHash;
-	private long lastObservedPositionKey;
-	private int lastObservedAnimationHash;
-	private int lastObservedModelStateHash;
-	private int lastObservedTextureStateHash;
-	private boolean hasObservation;
+	private UpdateHeuristicSnapshot observed;
+	private UpdateHeuristicSnapshot lastRedraw;
 
 	public BillboardUpdateState(double qualityScale)
 	{
 		this.qualityScale = qualityScale;
 		this.nextEligibleGameCycle = Integer.MIN_VALUE;
 		this.lastRedrawGameCycle = Integer.MIN_VALUE;
-		this.lastRedrawPositionKey = Long.MIN_VALUE;
-		this.lastRedrawAnimationHash = Integer.MIN_VALUE;
-		this.lastRedrawModelStateHash = Integer.MIN_VALUE;
-		this.lastRedrawTextureStateHash = Integer.MIN_VALUE;
-		this.lastRedrawViewHash = Integer.MIN_VALUE;
-		this.lastObservedPositionKey = Long.MIN_VALUE;
-		this.lastObservedAnimationHash = Integer.MIN_VALUE;
-		this.lastObservedModelStateHash = Integer.MIN_VALUE;
-		this.lastObservedTextureStateHash = Integer.MIN_VALUE;
-		this.hasObservation = false;
+
 	}
 
 	public boolean isReady(int gameCycle, boolean hasCachedBillboard)
@@ -44,63 +27,55 @@ public final class BillboardUpdateState
 
 	public boolean hasMoved(UpdateHeuristicSnapshot snapshot)
 	{
-		return hasObservation
+		return observed != null
 			&& snapshot.hasPosition()
-			&& lastObservedPositionKey != Long.MIN_VALUE
-			&& lastObservedPositionKey != snapshot.positionKey;
+			&& observed.positionKey != Long.MIN_VALUE
+			&& observed.positionKey != snapshot.positionKey;
 	}
 
 	public boolean hasAnimationChanged(UpdateHeuristicSnapshot snapshot)
 	{
 		return snapshot != null
-			&& hasObservation
-			&& knownChanged(lastObservedAnimationHash, snapshot.animationHash);
+			&& observed != null
+			&& knownChanged(observed.animationHash, snapshot.animationHash);
 	}
 
 	public boolean hasModelChanged(UpdateHeuristicSnapshot snapshot)
 	{
 		return snapshot != null
-			&& hasObservation
-			&& knownChanged(lastObservedModelStateHash, snapshot.modelStateHash);
+			&& observed != null
+			&& knownChanged(observed.modelStateHash, snapshot.modelStateHash);
 	}
 
 	public boolean hasTextureChanged(UpdateHeuristicSnapshot snapshot)
 	{
 		return snapshot != null
-			&& hasObservation
-			&& knownChanged(lastObservedTextureStateHash, snapshot.textureStateHash);
-	}
-
-	public boolean hasPositionChangedSinceRedraw(UpdateHeuristicSnapshot snapshot)
-	{
-		return snapshot != null
-			&& snapshot.hasPosition()
-			&& lastRedrawPositionKey != Long.MIN_VALUE
-			&& lastRedrawPositionKey != snapshot.positionKey;
+			&& observed != null
+			&& knownChanged(observed.textureStateHash, snapshot.textureStateHash);
 	}
 
 	public boolean hasViewChangedSinceRedraw(UpdateHeuristicSnapshot snapshot)
 	{
 		return snapshot != null
-			&& knownChanged(lastRedrawViewHash, snapshot.viewHash);
+			&& lastRedraw != null && knownChanged(lastRedraw.viewHash, snapshot.viewHash);
 	}
 
 	public boolean hasAnimationChangedSinceRedraw(UpdateHeuristicSnapshot snapshot)
 	{
 		return snapshot != null
-			&& knownChanged(lastRedrawAnimationHash, snapshot.animationHash);
+			&& lastRedraw != null && knownChanged(lastRedraw.animationHash, snapshot.animationHash);
 	}
 
 	public boolean hasModelChangedSinceRedraw(UpdateHeuristicSnapshot snapshot)
 	{
 		return snapshot != null
-			&& knownChanged(lastRedrawModelStateHash, snapshot.modelStateHash);
+			&& lastRedraw != null && knownChanged(lastRedraw.modelStateHash, snapshot.modelStateHash);
 	}
 
 	public boolean hasTextureChangedSinceRedraw(UpdateHeuristicSnapshot snapshot)
 	{
 		return snapshot != null
-			&& knownChanged(lastRedrawTextureStateHash, snapshot.textureStateHash);
+			&& lastRedraw != null && knownChanged(lastRedraw.textureStateHash, snapshot.textureStateHash);
 	}
 
 	private static boolean knownChanged(int previous, int current)
@@ -156,11 +131,7 @@ public final class BillboardUpdateState
 			return;
 		}
 
-		lastObservedPositionKey = snapshot.positionKey;
-		lastObservedAnimationHash = snapshot.animationHash;
-		lastObservedModelStateHash = snapshot.modelStateHash;
-		lastObservedTextureStateHash = snapshot.textureStateHash;
-		hasObservation = true;
+		observed = snapshot;
 	}
 
 	public void defer(int gameCycle, int baseRefreshInterval)
@@ -191,11 +162,7 @@ public final class BillboardUpdateState
 		lastRedrawGameCycle = gameCycle;
 		if (snapshot != null)
 		{
-			lastRedrawPositionKey = snapshot.positionKey;
-			lastRedrawAnimationHash = snapshot.animationHash;
-			lastRedrawModelStateHash = snapshot.modelStateHash;
-			lastRedrawTextureStateHash = snapshot.textureStateHash;
-			lastRedrawViewHash = snapshot.viewHash;
+			lastRedraw = snapshot;
 		}
 	}
 }

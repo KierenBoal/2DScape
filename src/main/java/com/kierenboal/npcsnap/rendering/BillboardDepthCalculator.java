@@ -18,6 +18,7 @@ import net.runelite.api.coords.LocalPoint;
 
 public final class BillboardDepthCalculator
 {
+	public static final long INVALID_CAMERA_POINT = Long.MIN_VALUE;
 	private static final double MIN_CANVAS_PROJECTION_DEPTH = 50.0d;
 	private final Client client;
 	private Camera frameCamera;
@@ -53,7 +54,7 @@ public final class BillboardDepthCalculator
 
 	private static final class Camera
 	{
-		final boolean gpu;
+		final boolean gpu, nativeGpu;
 		final double sceneNearDepth;
 		final int fixedYawSin, fixedYawCos, fixedPitchSin, fixedPitchCos;
 		final double x, y, z, yawSin, yawCos, pitchSin, pitchCos, scale;
@@ -63,8 +64,9 @@ public final class BillboardDepthCalculator
 		Camera(Client client)
 		{
 			gpu = client.isGpu();
-			sceneNearDepth = com.kierenboal.npcsnap.occlusion.BillboardSceneVisibility.renderer(client.getDrawCallbacks())
-				instanceof net.runelite.client.plugins.gpu.GpuPlugin ? 100d : 50d;
+			nativeGpu = com.kierenboal.npcsnap.occlusion.BillboardSceneVisibility.renderer(client.getDrawCallbacks())
+				instanceof net.runelite.client.plugins.gpu.GpuPlugin;
+			sceneNearDepth = nativeGpu ? 100d : 50d;
 			x = gpu ? client.getCameraFpX() : client.getCameraX();
 			y = gpu ? client.getCameraFpY() : client.getCameraY();
 			z = gpu ? client.getCameraFpZ() : client.getCameraZ();
@@ -120,6 +122,11 @@ public final class BillboardDepthCalculator
 				camera.viewportY + camera.height / 2 + vertical * (int) camera.scale / depth);
 	}
 
+	public boolean nativeGpuRenderer()
+	{
+		return camera().nativeGpu;
+	}
+
 	/** Scene clipping is independent of the 50-unit sprite anchor projection. */
 	public double sceneNearDepth()
 	{
@@ -154,15 +161,32 @@ public final class BillboardDepthCalculator
 
 	public Point projectCameraSpace(double[] point)
 	{
+		long projected = projectCameraSpaceCoordinates(point);
+		return projected == INVALID_CAMERA_POINT ? null : new Point(screenX(projected), screenY(projected));
+	}
+
+	/** Projects to signed screen coordinates packed into a long without allocating a point. */
+	public long projectCameraSpaceCoordinates(double[] point)
+	{
 		Camera c = camera();
 		if (!Double.isFinite(point[0]) || !Double.isFinite(point[1])
-			|| !Double.isFinite(point[2]) || point[2] < sceneNearDepth()) return null;
-		double x = c.gpu ? c.viewportX + Math.round(c.width / 2f + (float) point[0] * (int) c.scale / (float) point[2])
+			|| !Double.isFinite(point[2]) || point[2] < c.sceneNearDepth) return INVALID_CAMERA_POINT;
+		int x = c.gpu ? c.viewportX + Math.round(c.width / 2f + (float) point[0] * (int) c.scale / (float) point[2])
 			: c.viewportX + c.width / 2 + (int) (point[0] * c.scale / point[2]);
-		double y = c.gpu ? c.viewportY + Math.round(c.height / 2f + (float) point[1] * (int) c.scale / (float) point[2])
+		int y = c.gpu ? c.viewportY + Math.round(c.height / 2f + (float) point[1] * (int) c.scale / (float) point[2])
 			: c.viewportY + c.height / 2 + (int) (point[1] * c.scale / point[2]);
-		return Double.isFinite(x) && Double.isFinite(y) && Math.abs(x) < Integer.MAX_VALUE / 4d
-			&& Math.abs(y) < Integer.MAX_VALUE / 4d ? new Point((int) Math.round(x), (int) Math.round(y)) : null;
+		return Math.abs((long) x) < Integer.MAX_VALUE / 4d && Math.abs((long) y) < Integer.MAX_VALUE / 4d
+			? ((long) x << 32) | Integer.toUnsignedLong(y) : INVALID_CAMERA_POINT;
+	}
+
+	public static int screenX(long point)
+	{
+		return (int) (point >> 32);
+	}
+
+	public static int screenY(long point)
+	{
+		return (int) point;
 	}
 
 	public double depth(Projectile projectile)
@@ -322,7 +346,7 @@ public final class BillboardDepthCalculator
 
 		// Intersect the pixel's camera ray with the yaw-facing world-vertical
 		// plane through the target. In camera coordinates:
-		// cameraY * (cos²(pitch) + sin²(pitch)) = depth *
+		// cameraY * (cos^2(pitch) + sin^2(pitch)) = depth *
 		// (cos(pitch) - screenSlope * sin(pitch)). Retain CPU table rounding.
 		return cameraY * (pitchCos * pitchCos + pitchSin * pitchSin) / denominator;
 	}

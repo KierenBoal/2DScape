@@ -7,7 +7,6 @@ import java.awt.Shape;
 import java.awt.geom.Path2D;
 import net.runelite.api.geometry.SimplePolygon;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -25,11 +24,12 @@ public final class BillboardOcclusionMask
 
 	private int[] heads = new int[0];
 	private int[] next = new int[0];
+	private int[] tintHeads = new int[0];
+	private int[] nextTint = new int[0];
 	private int[] candidates = new int[0];
 	private int[] coverageRows = new int[0];
 	private int[] coverageOffsets = new int[0];
 	private int[] candidateTransmittance = new int[0];
-	private int[] candidateTintRgb = new int[0];
 	private int[] tintReferences = new int[8];
 	private float[] tintDepths = new float[8];
 	private int coverageRowCount;
@@ -40,9 +40,11 @@ public final class BillboardOcclusionMask
 	private int[] nearestOpaqueFullReference = new int[0];
 	private boolean[] active = new boolean[0];
 	private boolean[] fullRegion = new boolean[0];
+	private int[] partialRegionOffsets = new int[0];
+	private int[] partialRegionRows = new int[0];
+	private int partialRegionRowCount;
 	private boolean[] rowCoverage = new boolean[0];
 	private List<Occluder> occluders = Collections.emptyList();
-	private final BillboardOcclusionRegions fallbackRegions = new BillboardOcclusionRegions();
 	private BillboardOcclusionRegions regions;
 	private Rectangle bounds;
 	private int width;
@@ -57,39 +59,10 @@ public final class BillboardOcclusionMask
 	private long refinedPixels;
 	private long candidateTests;
 	private int cutoutTexelTests;
-	private int[] compatibilityTransmittance = new int[0];
-
-	public void prepare(List<Occluder> occluders, BillboardOcclusionQuality quality,
-		int x, int y, int w, int h)
-	{
-		prepare(occluders, quality, x, y, w, h, null, null);
-	}
-
-	public void prepare(List<Occluder> occluders, BillboardOcclusionQuality quality,
-		int x, int y, int w, int h, Rectangle interest)
-	{
-		prepare(occluders, quality, x, y, w, h, interest, null);
-	}
-
-	public void prepare(List<Occluder> occluders, BillboardOcclusionQuality quality,
-		int x, int y, int w, int h, Rectangle interest, Collection<Rectangle> activeRegions)
-	{
-		Rectangle clip = new Rectangle(x, y, Math.max(0, w), Math.max(0, h));
-		if (interest != null) clip = clip.intersection(interest);
-		fallbackRegions.clear();
-		if (activeRegions == null || activeRegions.isEmpty())
-		{
-			fallbackRegions.add(clip, clip);
-		}
-		else
-		{
-			for (Rectangle region : activeRegions)
-			{
-				if (region != null) fallbackRegions.add(region, clip);
-			}
-		}
-		prepare(occluders, quality, clip, fallbackRegions, false);
-	}
+	int activeCells;
+	long triangleCellTests;
+	long boundingBoxCells;
+	long stripCells;
 
 	public void prepare(List<Occluder> occluders, BillboardOcclusionQuality quality, BillboardOcclusionRegions interest)
 	{
@@ -147,6 +120,7 @@ public final class BillboardOcclusionMask
 		for (int i = 0; i < cells; i++)
 		{
 			heads[start + i] = band.heads[i] < 0 ? -1 : references + band.heads[i];
+			tintHeads[start + i] = band.tintHeads[i] < 0 ? -1 : references + band.tintHeads[i];
 			nearestOpaqueFullReference[start + i] = references + band.nearestOpaqueFullReference[i];
 		}
 		ensureReferences(references + band.references);
@@ -154,10 +128,13 @@ public final class BillboardOcclusionMask
 		System.arraycopy(band.candidateNear, 0, candidateNear, references, band.references);
 		System.arraycopy(band.candidateFar, 0, candidateFar, references, band.references);
 		System.arraycopy(band.candidateTransmittance, 0, candidateTransmittance, references, band.references);
-		System.arraycopy(band.candidateTintRgb, 0, candidateTintRgb, references, band.references);
 		for (int i = 0; i < band.references; i++)
 		{
 			next[references + i] = band.next[i] < 0 ? -1 : references + band.next[i];
+			if (band.candidateTransmittance[i] > 0 && band.candidateTransmittance[i] < 255)
+			{
+				nextTint[references + i] = band.nextTint[i] < 0 ? -1 : references + band.nextTint[i];
+			}
 			int offset = band.coverageOffsets[i];
 			coverageOffsets[references + i] = offset < 0 ? offset : coverageRowCount + offset;
 		}
@@ -167,9 +144,13 @@ public final class BillboardOcclusionMask
 		coverageRowCount += band.coverageRowCount;
 		coveredCellCount += band.coveredCellCount;
 		cutoutTexelTests += band.cutoutTexelTests;
+		activeCells += band.activeCells;
+		triangleCellTests += band.triangleCellTests;
+		boundingBoxCells += band.boundingBoxCells;
+		stripCells += band.stripCells;
 	}
 
-	private void prepare(List<Occluder> occluders, BillboardOcclusionQuality quality, Rectangle clip,
+	void prepare(List<Occluder> occluders, BillboardOcclusionQuality quality, Rectangle clip,
 		BillboardOcclusionRegions interest, boolean debug)
 	{
 		prepare(occluders, quality, clip, interest, debug, Integer.MAX_VALUE);
@@ -183,8 +164,11 @@ public final class BillboardOcclusionMask
 		regions = interest;
 		proofOperationsRemaining = MAX_PROOF_OPERATIONS_PER_FRAME;
 		references = coveredCellCount = coverageRowCount = cutoutTexelTests = 0;
+		activeCells = 0;
+		triangleCellTests = boundingBoxCells = stripCells = 0;
+		partialRegionRowCount = 0;
 		this.occluders = occluders == null ? Collections.emptyList() : occluders;
-		if (step == 0 || bounds.isEmpty())
+		if (step == 0 || bounds.isEmpty() || this.occluders.isEmpty())
 		{
 			step = width = height = 0;
 			this.occluders = Collections.emptyList();
@@ -197,11 +181,13 @@ public final class BillboardOcclusionMask
 		if (heads.length < size)
 		{
 			heads = new int[size];
+			tintHeads = new int[size];
 			lower = new float[size];
 			upper = new float[size];
 			nearestOpaqueFullReference = new int[size];
 			active = new boolean[size];
 			fullRegion = new boolean[size];
+			partialRegionOffsets = new int[size];
 		}
 		if (rowCoverage.length < height)
 		{
@@ -209,10 +195,12 @@ public final class BillboardOcclusionMask
 		}
 		int bandCells = width * rows;
 		Arrays.fill(heads, 0, bandCells, -1);
+		Arrays.fill(tintHeads, 0, bandCells, -1);
 		Arrays.fill(lower, 0, bandCells, Float.POSITIVE_INFINITY);
 		Arrays.fill(upper, 0, bandCells, Float.POSITIVE_INFINITY);
 		Arrays.fill(active, 0, bandCells, false);
 		Arrays.fill(fullRegion, 0, bandCells, false);
+		Arrays.fill(partialRegionOffsets, 0, bandCells, -1);
 		Arrays.fill(rowCoverage, 0, rows, false);
 		// Mark each rectangle's cell span directly, rather than visiting every region per cell.
 		for (Rectangle region : regions.rectangles())
@@ -235,6 +223,9 @@ public final class BillboardOcclusionMask
 				}
 			}
 		}
+		if (debug)
+			for (int cell = 0; cell < bandCells; cell++)
+				if (active[cell]) activeCells++;
 		for (int id = 0; id < this.occluders.size(); id++)
 		{
 			Occluder o = this.occluders.get(id);
@@ -247,6 +238,34 @@ public final class BillboardOcclusionMask
 			int right = Math.min(width - 1, Math.floorDiv(o.bounds.x + o.bounds.width - 1 - bounds.x, step));
 			int bottom = Math.min(rows - 1, Math.floorDiv(o.bounds.y + o.bounds.height - 1 - bounds.y, step));
 			if (top > bottom) continue;
+			// Bound a wide triangle by a strip parallel to its longest-in-Y edge.
+			// At each Y the third vertex's horizontal displacement bounds the
+			// whole triangle. Exact coverage still decides every candidate cell.
+			boolean narrowRows = o.triangle && right - left >= 12 && bottom - top >= 3
+				&& o.bounds.width <= 65536 && o.bounds.height <= 65536 && o.scanWholeRow;
+			double slope = 0, minIntercept = 0, maxIntercept = 0;
+			if (narrowRows)
+			{
+				int dx = o.x1 - o.x0, dy = o.y1 - o.y0;
+				if (Math.abs(o.y2 - o.y0) > Math.abs(dy))
+				{
+					dx = o.x2 - o.x0;
+					dy = o.y2 - o.y0;
+				}
+				if (Math.abs(o.y2 - o.y1) > Math.abs(dy))
+				{
+					dx = o.x2 - o.x1;
+					dy = o.y2 - o.y1;
+				}
+				slope = (double) dx / dy;
+				double i0 = o.x0 - bounds.x;
+				double i1 = o.x1 - bounds.x - slope * (o.y1 - o.y0);
+				double i2 = o.x2 - bounds.x - slope * (o.y2 - o.y0);
+				// A barycentric weight may extend 1e-6 beyond the geometric edge.
+				// The bounded input spans keep that extension below one pixel.
+				minIntercept = Math.min(i0, Math.min(i1, i2)) - 1;
+				maxIntercept = Math.max(i0, Math.max(i1, i2)) + 1;
+			}
 			float near = o.vertical ? 0 : o.minimumDepth(0, 1);
 			float far = o.vertical ? 0 : o.maximumDepth(0, 1);
 			for (int cy = top; cy <= bottom; cy++)
@@ -258,7 +277,20 @@ public final class BillboardOcclusionMask
 					near = o.minimumDepth(py, ch);
 					far = o.maximumDepth(py, ch);
 				}
-				for (int cx = left; cx <= right; cx++)
+				int rowLeft = left, rowRight = right;
+				if (narrowRows)
+				{
+					double first = slope * (py - o.y0);
+					double last = first + slope * (ch - 1);
+					rowLeft = Math.max(left, (int) Math.floor((minIntercept + Math.min(first, last)) / step));
+					rowRight = Math.min(right, (int) Math.floor((maxIntercept + Math.max(first, last)) / step));
+				}
+				if (debug && o.triangle)
+				{
+					boundingBoxCells += right - left + 1;
+					stripCells += Math.max(0, rowRight - rowLeft + 1);
+				}
+				for (int cx = rowLeft; cx <= rowRight; cx++)
 				{
 					int cell = cy * width + cx;
 					if (!active[cell])
@@ -267,6 +299,7 @@ public final class BillboardOcclusionMask
 					}
 					int px = bounds.x + cx * step;
 					int cw = Math.min(step, bounds.x + bounds.width - px);
+					if (debug && o.triangle) triangleCellTests++;
 					int coverage = o.coverage(px, py, cw, ch);
 					if (coverage == 0)
 					{
@@ -289,6 +322,7 @@ public final class BillboardOcclusionMask
 						int startX = Math.max(0, o.bounds.x - px);
 						int endX = Math.min(cw, o.bounds.x + o.bounds.width - px);
 						int faceColumns = ((1 << endX) - 1) & (-1 << startX);
+						int interestOffset = fullRegion[cell] ? -1 : partialRegionOffset(cell, px, py, cw, ch);
 						for (int row = 0; row < ch; row++)
 						{
 							int y = py + row;
@@ -296,9 +330,9 @@ public final class BillboardOcclusionMask
 							if (y >= o.bounds.y && y < o.bounds.y + o.bounds.height)
 							{
 								pixels = faceColumns;
-								if (!fullRegion[cell])
+								if (interestOffset >= 0)
 								{
-									pixels = regions.rowBits(px + startX, y, endX - startX) << startX;
+									pixels &= partialRegionRows[interestOffset + row];
 								}
 							}
 							int bits = o.coverageRow(px, y, pixels, debug ? this : null);
@@ -328,9 +362,13 @@ public final class BillboardOcclusionMask
 					candidateFar[reference] = far;
 					candidates[reference] = id;
 					candidateTransmittance[reference] = o.transmittance;
-					candidateTintRgb[reference] = o.tintRgb;
 					next[reference] = heads[cell];
 					heads[cell] = reference;
+					if (o.transmittance > 0 && o.transmittance < 255)
+					{
+						nextTint[reference] = tintHeads[cell];
+						tintHeads[cell] = reference;
+					}
 					lower[cell] = Math.min(lower[cell], near);
 					if (coverage == 2 && candidateTransmittance[reference] == 0 && far < upper[cell])
 					{
@@ -343,6 +381,26 @@ public final class BillboardOcclusionMask
 
 	}
 
+	private int partialRegionOffset(int cell, int x, int y, int w, int h)
+	{
+		int offset = partialRegionOffsets[cell];
+		if (offset < 0)
+		{
+			offset = partialRegionOffsets[cell] = partialRegionRowCount;
+			partialRegionRowCount += h;
+			if (partialRegionRows.length < partialRegionRowCount)
+			{
+				partialRegionRows = Arrays.copyOf(partialRegionRows,
+					Math.max(partialRegionRowCount, Math.max(256, partialRegionRows.length * 2)));
+			}
+			for (int row = 0; row < h; row++)
+			{
+				partialRegionRows[offset + row] = regions.rowBits(x, y + row, w);
+			}
+		}
+		return offset;
+	}
+
 	private void ensureReferences(int required)
 	{
 		if (required <= next.length) return;
@@ -353,7 +411,7 @@ public final class BillboardOcclusionMask
 		candidateFar = Arrays.copyOf(candidateFar, capacity);
 		coverageOffsets = Arrays.copyOf(coverageOffsets, capacity);
 		candidateTransmittance = Arrays.copyOf(candidateTransmittance, capacity);
-		candidateTintRgb = Arrays.copyOf(candidateTintRgb, capacity);
+		nextTint = Arrays.copyOf(nextTint, capacity);
 	}
 
 	private void ensureCoverageRows(int required)
@@ -459,16 +517,6 @@ public final class BillboardOcclusionMask
 			&& !occluders.get(candidates[nearestOpaqueFullReference[cell]]).excludedBy(ignored, ground);
 	}
 
-	public CellResult classifySample(int sampleX, int y, double depth)
-	{
-		return classifySample(sampleX, y, depth, null);
-	}
-
-	public CellResult classifySample(int sampleX, int y, double depth, TileObject ignoredTileObject)
-	{
-		return classifySample(sampleX, y, depth, ignoredTileObject, null);
-	}
-
 	public CellResult classifySample(int sampleX, int y, double depth, TileObject ignoredTileObject, SupportingFootprint supportingGround)
 	{
 		if (step == 0 || !Double.isFinite(depth) || sampleX < 0 || sampleX >= width
@@ -509,16 +557,6 @@ public final class BillboardOcclusionMask
 	 * Returns the amount of the billboard pixel which remains visible after all
 	 * closer world geometry. 255 is fully visible and 0 is fully occluded.
 	 */
-	public int transmittanceAt(int x, int y, double depth)
-	{
-		return transmittanceAt(x, y, depth, null);
-	}
-
-	public int transmittanceAt(int x, int y, double depth, TileObject ignoredTileObject)
-	{
-		return transmittanceAt(x, y, depth, ignoredTileObject, null);
-	}
-
 	public int transmittanceAt(int x, int y, double depth, TileObject ignoredTileObject, SupportingFootprint supportingGround)
 	{
 		int cell = index(x, y);
@@ -563,16 +601,6 @@ public final class BillboardOcclusionMask
 	 * Applies closer translucent face colours from farthest to nearest,
 	 * preserving the billboard's original alpha rather than making it ghostly.
 	 */
-	public int tintPixel(int x, int y, double depth, int pixel)
-	{
-		return tintPixel(x, y, depth, pixel, null);
-	}
-
-	public int tintPixel(int x, int y, double depth, int pixel, TileObject ignoredTileObject)
-	{
-		return tintPixel(x, y, depth, pixel, ignoredTileObject, null);
-	}
-
 	public int tintPixel(int x, int y, double depth, int pixel, TileObject ignoredTileObject, SupportingFootprint supportingGround)
 	{
 		int cell = index(x, y);
@@ -584,21 +612,21 @@ public final class BillboardOcclusionMask
 		int localY = (y - bounds.y) % step;
 		int bit = 1 << localX;
 		int count = 0;
-		for (int ref = heads[cell]; ref != -1; ref = next[ref])
+		float bias = depthBias();
+		for (int ref = tintHeads[cell]; ref != -1; ref = nextTint[ref])
 		{
+			if (candidateNear[ref] + bias >= depth || (coverageBits(ref, localY) & bit) == 0)
+			{
+				continue;
+			}
 			Occluder occluder = occluders.get(candidates[ref]);
 			if (occluder.excludedBy(ignoredTileObject, supportingGround))
 			{
 				continue;
 			}
-			if ((coverageBits(ref, localY) & bit) == 0
-				|| candidateTransmittance[ref] == 0 || candidateTransmittance[ref] == 255)
-			{
-				continue;
-			}
 			// Exact depth is needed for layer ordering even when the whole face is known to be in front.
 			float value = occluder.depthAt(x, y);
-			if (!Float.isFinite(value) || value + depthBias() >= depth)
+			if (!Float.isFinite(value) || value + bias >= depth)
 			{
 				continue;
 			}
@@ -622,18 +650,12 @@ public final class BillboardOcclusionMask
 			tintDepths[position] = value;
 			count++;
 		}
-		if (count == 0)
-		{
-			return pixel;
-		}
-		int first = tintReferences[0];
-		int tinted = blendTint(pixel, candidateTintRgb[first], candidateTransmittance[first]);
-		for (int i = 1; i < count; i++)
+		for (int i = 0; i < count; i++)
 		{
 			int ref = tintReferences[i];
-			tinted = blendTint(tinted, candidateTintRgb[ref], candidateTransmittance[ref]);
+			pixel = blendTint(pixel, occluders.get(candidates[ref]).tintRgb, candidateTransmittance[ref]);
 		}
-		return tinted;
+		return pixel;
 	}
 
 	private static int blendTint(int pixel, int tintRgb, int transmittance)
@@ -655,64 +677,7 @@ public final class BillboardOcclusionMask
 		return (left * right + 127) / 255;
 	}
 
-	public boolean isOccluded(int x, int y, double depth)
-	{
-		return isOccluded(x, y, depth, null);
-	}
-
-	public boolean isOccluded(int x, int y, double depth, TileObject ignoredTileObject)
-	{
-		return isOccluded(x, y, depth, ignoredTileObject, null);
-	}
-
-	public boolean isOccluded(int x, int y, double depth, TileObject ignoredTileObject, SupportingFootprint supportingGround)
-	{
-		return transmittanceAt(x, y, depth, ignoredTileObject, supportingGround) == 0;
-	}
-
-	/**
-	 * Resolves a short ambiguous cell row once. Each bit is an independent pixel
-	 * decision; sharing this bitset never spreads one sample across an edge.
-	 */
-	public int refinedSampleBits(int sampleX, int y, double depth)
-	{
-		return refinedSampleBits(sampleX, y, depth, null);
-	}
-
-	public int refinedSampleBits(int sampleX, int y, double depth, TileObject ignoredTileObject)
-	{
-		return refinedSampleBits(sampleX, y, depth, ignoredTileObject, null);
-	}
-
-	public int refinedSampleBits(int sampleX, int y, double depth, TileObject ignoredTileObject, SupportingFootprint supportingGround)
-	{
-		if (compatibilityTransmittance.length < Math.max(1, step))
-		{
-			compatibilityTransmittance = new int[Math.max(1, step)];
-		}
-		refinedSampleTransmittance(sampleX, y, depth, compatibilityTransmittance, ignoredTileObject, supportingGround);
-		int bits = 0;
-		for (int offset = 0; offset < step; offset++)
-		{
-			if (compatibilityTransmittance[offset] == 0)
-			{
-				bits |= 1 << offset;
-			}
-		}
-		return bits;
-	}
-
 	/** Resolves every pixel in a coarse-cell row into reusable caller-owned storage. */
-	public void refinedSampleTransmittance(int sampleX, int y, double depth, int[] output)
-	{
-		refinedSampleTransmittance(sampleX, y, depth, output, null);
-	}
-
-	public void refinedSampleTransmittance(int sampleX, int y, double depth, int[] output, TileObject ignoredTileObject)
-	{
-		refinedSampleTransmittance(sampleX, y, depth, output, ignoredTileObject, null);
-	}
-
 	public void refinedSampleTransmittance(int sampleX, int y, double depth, int[] output, TileObject ignoredTileObject, SupportingFootprint supportingGround)
 	{
 		if (output == null || output.length < step)
@@ -760,22 +725,6 @@ public final class BillboardOcclusionMask
 	{
 		return (x - bounds.x) % step;
 	}
-	public boolean isOccludedSample(int sampleX, int y, double depth)
-	{
-		return step > 0 && sampleX >= 0 && sampleX < width
-			&& isOccluded(bounds.x + sampleX * step + step / 2, y, depth);
-	}
-
-	public float depthAt(int x, int y)
-	{
-		return depthAt(x, y, null);
-	}
-
-	public float depthAt(int x, int y, TileObject ignoredTileObject)
-	{
-		return depthAt(x, y, ignoredTileObject, null);
-	}
-
 	public float depthAt(int x, int y, TileObject ignoredTileObject, SupportingFootprint supportingGround)
 	{
 		int cell = index(x, y);
@@ -799,16 +748,6 @@ public final class BillboardOcclusionMask
 			}
 		}
 		return value;
-	}
-
-	public String sourceAt(int x, int y)
-	{
-		return sourceAt(x, y, null);
-	}
-
-	public String sourceAt(int x, int y, TileObject ignoredTileObject)
-	{
-		return sourceAt(x, y, ignoredTileObject, null);
 	}
 
 	public String sourceAt(int x, int y, TileObject ignoredTileObject, SupportingFootprint supportingGround)
@@ -870,6 +809,15 @@ public final class BillboardOcclusionMask
 	public int sampleX(int x)
 	{
 		return step > 0 && x >= bounds.x && x < bounds.x + bounds.width ? (x - bounds.x) / step : -1;
+	}
+
+	public int sampleEndX(int x, int sampleX, int limit)
+	{
+		if (sampleX < 0)
+		{
+			return x < bounds.x ? Math.min(limit, bounds.x) : limit;
+		}
+		return Math.min(limit, bounds.x + Math.min(bounds.width, (sampleX + 1) * step));
 	}
 
 	public int sampleStep()
@@ -949,31 +897,12 @@ public final class BillboardOcclusionMask
 		private final double ay;
 		private final double bx;
 		private final double by;
+		private final boolean scanWholeRow;
 		private final Rectangle bounds;
 		private final String source;
 		private final int transmittance;
 		private final int tintRgb;
 		private final TileObject owner;
-
-		Occluder(Shape shape, float depth)
-		{
-			this(shape, depth, null);
-		}
-
-		Occluder(Shape shape, float depth, String source)
-		{
-			this(shape, depth, source, 0);
-		}
-
-		Occluder(Shape shape, float depth, String source, int transmittance)
-		{
-			this(shape, depth, source, transmittance, 0xFFFFFF);
-		}
-
-		Occluder(Shape shape, float depth, String source, int transmittance, int tintRgb)
-		{
-			this(shape, depth, source, transmittance, tintRgb, null);
-		}
 
 		Occluder(Shape shape, float depth, String source, int transmittance, int tintRgb, TileObject owner)
 		{
@@ -992,31 +921,12 @@ public final class BillboardOcclusionMask
 			depth2 = Float.NaN;
 			barycentricDenominator = Double.NaN;
 			ax = ay = bx = by = 0d;
+			scanWholeRow = false;
 			bounds = shape != null ? shape.getBounds() : null;
 			this.source = source;
 			this.transmittance = clampTransmittance(transmittance);
 			this.tintRgb = tintRgb & 0xFFFFFF;
 			this.owner = owner;
-		}
-
-		static Occluder triangle(int x0, int y0, float depth0, int x1, int y1, float depth1, int x2, int y2, float depth2)
-		{
-			return triangle(x0, y0, depth0, x1, y1, depth1, x2, y2, depth2, null);
-		}
-
-		static Occluder triangle(int x0, int y0, float depth0, int x1, int y1, float depth1, int x2, int y2, float depth2, String source)
-		{
-			return triangle(x0, y0, depth0, x1, y1, depth1, x2, y2, depth2, source, 0);
-		}
-
-		static Occluder triangle(int x0, int y0, float depth0, int x1, int y1, float depth1, int x2, int y2, float depth2, String source, int transmittance)
-		{
-			return triangle(x0, y0, depth0, x1, y1, depth1, x2, y2, depth2, source, transmittance, 0xFFFFFF);
-		}
-
-		static Occluder triangle(int x0, int y0, float depth0, int x1, int y1, float depth1, int x2, int y2, float depth2, String source, int transmittance, int tintRgb)
-		{
-			return triangle(x0, y0, depth0, x1, y1, depth1, x2, y2, depth2, source, transmittance, tintRgb, null);
 		}
 
 		static Occluder triangle(int x0, int y0, float depth0, int x1, int y1, float depth1, int x2, int y2, float depth2,
@@ -1056,6 +966,9 @@ public final class BillboardOcclusionMask
 			int minY = Math.min(y0, Math.min(y1, y2));
 			int maxX = Math.max(x0, Math.max(x1, x2));
 			int maxY = Math.max(y0, Math.max(y1, y2));
+			// Keep row endpoint arithmetic inside the edge tolerance even for slivers.
+			double span = Math.max((long) maxX - minX, (long) maxY - minY);
+			scanWholeRow = span <= Integer.MAX_VALUE && Math.abs(barycentricDenominator) * 4096d > span * span;
 			bounds = BillboardGeometryUtils.inclusivePixelBounds(minX, minY, maxX, maxY);
 			this.source = source;
 			this.transmittance = clampTransmittance(transmittance);
@@ -1096,6 +1009,7 @@ public final class BillboardOcclusionMask
 			depth2 = Float.NaN;
 			barycentricDenominator = Double.NaN;
 			ax = ay = bx = by = 0d;
+			scanWholeRow = false;
 			bounds = shape.getBounds();
 			this.source = source;
 			this.transmittance = 0;
@@ -1140,27 +1054,46 @@ public final class BillboardOcclusionMask
 		private int coverageRow(int x, int y, int pixels, BillboardOcclusionMask debug)
 		{
 			int bits = 0;
+			if (pixels == 0) return 0;
+			if (!triangle)
+			{
+				for (int remaining = pixels; remaining != 0; remaining &= remaining - 1)
+				{
+					int dx = Integer.numberOfTrailingZeros(remaining);
+					if (shape.contains(x + dx, y)) bits |= 1 << dx;
+				}
+				return bits;
+			}
+			double rowA = ay * (y - y2);
+			double rowB = by * (y - y2);
+			if (scanWholeRow && texture == null && !excludeThirdWeightZero)
+			{
+				int first = Integer.numberOfTrailingZeros(pixels);
+				int span = 31 - Integer.numberOfLeadingZeros(pixels) - first;
+				double a = ax * (x + first - x2) + rowA;
+				int ea = edgeCoverage(a, ax * span, 0);
+				if (ea == 0) return 0;
+				double b = bx * (x + first - x2) + rowB;
+				int eb = edgeCoverage(b, bx * span, 0);
+				if (eb == 0) return 0;
+				int ec = edgeCoverage(1d - a - b, (-ax - bx) * span, 0);
+				if (ec == 0) return 0;
+				if (ea == 2 && eb == 2 && ec == 2) return pixels;
+			}
 			for (int remaining = pixels; remaining != 0; remaining &= remaining - 1)
 			{
 				int dx = Integer.numberOfTrailingZeros(remaining);
-				if (triangle)
+				double a = ax * (x + dx - x2) + rowA;
+				double b = bx * (x + dx - x2) + rowB;
+				double c = 1d - a - b;
+				if (a >= -1.0e-6d && b >= -1.0e-6d
+					&& (excludeThirdWeightZero ? c > 1.0e-6d : c >= -1.0e-6d))
 				{
-					double a = ax * (x + dx - x2) + ay * (y - y2);
-					double b = bx * (x + dx - x2) + by * (y - y2);
-					double c = 1d - a - b;
-					if (a >= -1.0e-6d && b >= -1.0e-6d
-						&& (excludeThirdWeightZero ? c > 1.0e-6d : c >= -1.0e-6d))
+					if (texture != null)
 					{
-						if (texture != null)
-						{
-							if (debug != null) debug.cutoutTexelTests++;
-							if (!coversTexture(a, b, c)) continue;
-						}
-						bits |= 1 << dx;
+						if (debug != null) debug.cutoutTexelTests++;
+						if (!coversTexture(a, b, c)) continue;
 					}
-				}
-				else if (shape.contains(x + dx, y))
-				{
 					bits |= 1 << dx;
 				}
 			}

@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.rendering;
 
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.NpcSnapConfig;
 
 import net.runelite.api.Actor;
@@ -7,16 +9,11 @@ import net.runelite.api.Client;
 import net.runelite.api.Projectile;
 import net.runelite.api.coords.LocalPoint;
 
+@RequiredArgsConstructor
 public final class BillboardOrientationCalculator
 {
 	private final Client client;
 	private final NpcSnapConfig config;
-
-	public BillboardOrientationCalculator(Client client, NpcSnapConfig config)
-	{
-		this.client = client;
-		this.config = config;
-	}
 
 	public int relativeYaw()
 	{

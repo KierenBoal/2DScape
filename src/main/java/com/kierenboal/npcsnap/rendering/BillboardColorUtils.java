@@ -1,76 +1,43 @@
 package com.kierenboal.npcsnap.rendering;
 
-import java.awt.Color;
 import net.runelite.api.Model;
 
 public final class BillboardColorUtils
 {
-	private static final int CAPE_ARTIFACT_FACE_RED = 147;
-	private static final int CAPE_ARTIFACT_FACE_GREEN = 143;
-	private static final int CAPE_ARTIFACT_FACE_BLUE = 143;
-	private static final int CAPE_ARTIFACT_FACE_ALPHA = 255;
+	private static final int CAPE_ARTIFACT_FACE = 0xff938f8f;
+	private static final int NO_COLOR = -1;
 
 	private BillboardColorUtils()
 	{
 	}
 
-	public static Color resolveFaceColor(
-		int face,
-		int[] faceColors1,
-		int[] faceColors2,
-		int[] faceColors3,
-		short[] unlitFaceColors,
-		int alpha
-	)
+	public static int resolveFaceArgb(int face, int[] faceColors1, int[] faceColors2, int[] faceColors3,
+		short[] unlitFaceColors, int alpha, Model model)
 	{
-		Color unlitColor = null;
-		if (unlitFaceColors != null && face < unlitFaceColors.length && unlitFaceColors[face] != -1)
+		Model override = model != null && model.getOverrideAmount() > 0 ? model : null;
+		int unlit = unlitFaceColors != null && face < unlitFaceColors.length && unlitFaceColors[face] != -1
+			? faceRgb(Short.toUnsignedInt(unlitFaceColors[face]), override) : NO_COLOR;
+		int lit = decodedLitFaceRgb(face, faceColors1, faceColors2, faceColors3, override);
+		int rgb = unlit == NO_COLOR ? Math.max(0, lit) : unlit;
+		if (unlit != NO_COLOR && lit != NO_COLOR && maxRgb(lit) > 2
+			&& colorfulness(lit) > colorfulness(unlit) + 0.03f)
 		{
-			unlitColor = packedHslToColor(Short.toUnsignedInt(unlitFaceColors[face]), alpha);
+			rgb = lit;
 		}
-
-		Color litColor = decodedLitFaceColor(face, faceColors1, faceColors2, faceColors3, alpha);
-
-		Color color = chooseFaceColor(unlitColor, litColor);
-		if (color != null)
-		{
-			return color;
-		}
-
-		return new Color(0, 0, 0, Math.max(0, Math.min(255, alpha)));
+		return Math.max(0, Math.min(255, alpha)) << 24 | rgb;
 	}
 
-	public static Color resolveFaceColor(
-		int face,
-		int[] faceColors1,
-		int[] faceColors2,
-		int[] faceColors3,
-		short[] unlitFaceColors,
-		int alpha,
-		Model model)
+	private static int decodedLitFaceRgb(int face, int[] faceColors1, int[] faceColors2, int[] faceColors3, Model model)
 	{
-		if (model == null || model.getOverrideAmount() <= 0)
-		{
-			return resolveFaceColor(face, faceColors1, faceColors2, faceColors3, unlitFaceColors, alpha);
-		}
-
-		Color unlitColor = unlitFaceColors != null && face < unlitFaceColors.length && unlitFaceColors[face] != -1
-			? packedHslToColor(applyHslOverride(Short.toUnsignedInt(unlitFaceColors[face]), model), alpha)
-			: null;
-		Color litColor = null;
 		if (hasFlatFaceColor(face, faceColors1, faceColors3))
 		{
-			litColor = packedHslToColor(applyHslOverride(faceColors1[face], model), alpha);
+			return faceRgb(faceColors1[face], model);
 		}
-		else if (hasLitFaceColors(face, faceColors1, faceColors2, faceColors3))
+		if (hasLitFaceColors(face, faceColors1, faceColors2, faceColors3))
 		{
-			litColor = averagePackedFaceColor(
-				applyHslOverride(faceColors1[face], model),
-				applyHslOverride(faceColors2[face], model),
-				applyHslOverride(faceColors3[face], model), alpha);
+			return averageRgb(faceRgb(faceColors1[face], model), faceRgb(faceColors2[face], model), faceRgb(faceColors3[face], model));
 		}
-		Color color = chooseFaceColor(unlitColor, litColor);
-		return color != null ? color : new Color(0, 0, 0, Math.max(0, Math.min(255, alpha)));
+		return NO_COLOR;
 	}
 
 	static int applyHslOverride(int packedHsl, Model model)
@@ -93,15 +60,9 @@ public final class BillboardColorUtils
 		return replacement == -1 ? original : original + ((amount * (replacement - original)) >> 7);
 	}
 
-	public static boolean isSkippedCapeArtifactFaceColor(Color color)
+	public static boolean isSkippedCapeArtifactFaceColor(int argb)
 	{
-		// Fire Cape and Infernal Cape player models include unwanted rear geometry
-		// with this exact raw face color; skip it before light boost and rasterizing.
-		return color != null
-			&& color.getRed() == CAPE_ARTIFACT_FACE_RED
-			&& color.getGreen() == CAPE_ARTIFACT_FACE_GREEN
-			&& color.getBlue() == CAPE_ARTIFACT_FACE_BLUE
-			&& color.getAlpha() == CAPE_ARTIFACT_FACE_ALPHA;
+		return argb == CAPE_ARTIFACT_FACE;
 	}
 
 	public static boolean isInvisibleFace(int face, int[] faceColors3, byte[] transparencies)
@@ -113,31 +74,16 @@ public final class BillboardColorUtils
 			|| (transparencies != null && face < transparencies.length && (transparencies[face] & 0xFF) == 255));
 	}
 
-	public static Color decodedLitFaceColor(int face, int[] faceColors1, int[] faceColors2, int[] faceColors3, int alpha)
-	{
-		if (hasFlatFaceColor(face, faceColors1, faceColors3))
-		{
-			return packedHslToColor(faceColors1[face], alpha);
-		}
-
-		if (hasLitFaceColors(face, faceColors1, faceColors2, faceColors3))
-		{
-			return averagePackedFaceColor(faceColors1[face], faceColors2[face], faceColors3[face], alpha);
-		}
-
-		return null;
-	}
-
-	public static Color applyLightBoost(Color color, double lightBoostPercent)
+	public static int applyLightBoost(int argb, double lightBoostPercent)
 	{
 		double boost = lightBoostPercent / 100.0d;
-		int red = Math.min(255, (int) Math.round(color.getRed() * boost));
-		int green = Math.min(255, (int) Math.round(color.getGreen() * boost));
-		int blue = Math.min(255, (int) Math.round(color.getBlue() * boost));
-		return new Color(red, green, blue, color.getAlpha());
+		int red = Math.min(255, (int) Math.round((argb >>> 16 & 255) * boost));
+		int green = Math.min(255, (int) Math.round((argb >>> 8 & 255) * boost));
+		int blue = Math.min(255, (int) Math.round((argb & 255) * boost));
+		return (argb & 0xff000000) | red << 16 | green << 8 | blue;
 	}
 
-	public static int modulateTexturePixel(int samplePixel, Color shade, int colorBands)
+	static int modulateTexturePixel(int samplePixel, int shade, int colorBands)
 	{
 		int sampleAlpha = (samplePixel >>> 24) & 0xFF;
 		if (sampleAlpha == 0 && (samplePixel & 0xFFFFFF) != 0)
@@ -145,10 +91,10 @@ public final class BillboardColorUtils
 			sampleAlpha = 0xFF;
 		}
 
-		int alpha = (sampleAlpha * shade.getAlpha()) / 255;
-		int red = (((samplePixel >> 16) & 0xFF) * shade.getRed()) / 255;
-		int green = (((samplePixel >> 8) & 0xFF) * shade.getGreen()) / 255;
-		int blue = ((samplePixel & 0xFF) * shade.getBlue()) / 255;
+		int alpha = (sampleAlpha * (shade >>> 24)) / 255;
+		int red = ((samplePixel >>> 16 & 255) * (shade >>> 16 & 255)) / 255;
+		int green = ((samplePixel >>> 8 & 255) * (shade >>> 8 & 255)) / 255;
+		int blue = ((samplePixel & 255) * (shade & 255)) / 255;
 		int modulatedPixel = (alpha << 24) | (red << 16) | (green << 8) | blue;
 		return NpcSnapColorBanding.snapTexturePixel(modulatedPixel, colorBands);
 	}
@@ -173,48 +119,45 @@ public final class BillboardColorUtils
 			&& faceColors3[face] == -1;
 	}
 
-	private static Color averagePackedFaceColor(int packed1, int packed2, int packed3, int alpha)
+	private static int averageRgb(int a, int b, int c)
 	{
-		Color vertexA = packedHslToColor(packed1, alpha);
-		Color vertexB = packedHslToColor(packed2, alpha);
-		Color vertexC = packedHslToColor(packed3, alpha);
-		int red = (vertexA.getRed() + vertexB.getRed() + vertexC.getRed()) / 3;
-		int green = (vertexA.getGreen() + vertexB.getGreen() + vertexC.getGreen()) / 3;
-		int blue = (vertexA.getBlue() + vertexB.getBlue() + vertexC.getBlue()) / 3;
-		return new Color(red, green, blue, alpha);
+		int red = ((a >>> 16) + (b >>> 16) + (c >>> 16)) / 3;
+		int green = ((a >>> 8 & 255) + (b >>> 8 & 255) + (c >>> 8 & 255)) / 3;
+		int blue = ((a & 255) + (b & 255) + (c & 255)) / 3;
+		return red << 16 | green << 8 | blue;
 	}
 
-	private static Color chooseFaceColor(Color unlitColor, Color litColor)
+	private static int maxRgb(int rgb)
 	{
-		Color selected = unlitColor != null ? unlitColor : litColor;
-		selected = chooseMoreColorful(selected, litColor);
-		return selected;
+		return Math.max(rgb >>> 16, Math.max(rgb >>> 8 & 255, rgb & 255));
 	}
 
-	private static Color chooseMoreColorful(Color current, Color candidate)
+	private static float colorfulness(int rgb)
 	{
-		if (candidate != null
-			&& maxRgb(candidate) > 2
-			&& (current == null || colorfulness(candidate) > colorfulness(current) + 0.03f))
+		int max = maxRgb(rgb);
+		int min = Math.min(rgb >>> 16, Math.min(rgb >>> 8 & 255, rgb & 255));
+		return max == 0 ? 0f : ((float) (max - min) / max) * (max / 255f);
+	}
+
+	private static int faceRgb(int packedHsl, Model model)
+	{
+		int hsl = model != null ? applyHslOverride(packedHsl, model) : packedHsl;
+		return PackedHsl.RGB[hsl & 0xffff];
+	}
+
+	private static final class PackedHsl
+	{
+		private static final int[] RGB = buildRgb();
+
+		private static int[] buildRgb()
 		{
-			return candidate;
+			int[] colors = new int[1 << 16];
+			for (int hsl = 0; hsl < colors.length; hsl++) colors[hsl] = packedHslToRgb(hsl);
+			return colors;
 		}
-
-		return current;
 	}
 
-	private static float colorfulness(Color color)
-	{
-		float[] hsb = Color.RGBtoHSB(color.getRed(), color.getGreen(), color.getBlue(), null);
-		return hsb[1] * hsb[2];
-	}
-
-	private static int maxRgb(Color color)
-	{
-		return Math.max(color.getRed(), Math.max(color.getGreen(), color.getBlue()));
-	}
-
-	private static Color packedHslToColor(int packedHsl, int alpha)
+	private static int packedHslToRgb(int packedHsl)
 	{
 		int hue = (packedHsl >> 10) & 0x3F;
 		int saturation = (packedHsl >> 7) & 0x07;
@@ -242,7 +185,7 @@ public final class BillboardColorUtils
 			b = hueToRgb(p, q, h - (1.0f / 3.0f));
 		}
 
-		return new Color(clamp(r), clamp(g), clamp(b), Math.max(0, Math.min(255, alpha)));
+		return clamp(r) << 16 | clamp(g) << 8 | clamp(b);
 	}
 
 	private static float hueToRgb(float p, float q, float t)

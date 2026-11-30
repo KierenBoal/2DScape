@@ -1,5 +1,8 @@
 package com.kierenboal.npcsnap.targeting;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.BillboardConstants;
 import com.kierenboal.npcsnap.features.GroundItemBillboard;
 
@@ -16,16 +19,11 @@ import net.runelite.api.coords.LocalPoint;
 import lombok.EqualsAndHashCode;
 
 @EqualsAndHashCode
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BillboardTargetKey
 {
 	private final long orderKey;
 	private final long uniqueKey;
-
-	private BillboardTargetKey(long orderKey, long uniqueKey)
-	{
-		this.orderKey = orderKey;
-		this.uniqueKey = uniqueKey;
-	}
 
 	public static BillboardTargetKey forRenderable(BillboardTargetType type, Renderable renderable, LocalPoint localPoint, int plane)
 	{

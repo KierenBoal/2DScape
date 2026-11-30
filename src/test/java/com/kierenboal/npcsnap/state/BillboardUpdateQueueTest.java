@@ -82,6 +82,23 @@ public class BillboardUpdateQueueTest
 	}
 
 	@Test
+	public void prioritizingAndRotatingKeepsQueueMembership()
+	{
+		BillboardUpdateQueue queue = new BillboardUpdateQueue();
+		BillboardTargetKey first = key();
+		BillboardTargetKey second = key();
+		queue.addLast(first);
+		queue.addLast(second);
+		queue.reorder(List.of(new QueuedBillboardTarget(second, 2d, 1), new QueuedBillboardTarget(first, 1d, 0)));
+
+		assertEquals(second, queue.rotateFirst());
+		queue.addLast(second);
+		assertTrue(queue.contains(first));
+		assertTrue(queue.contains(second));
+		assertEquals(List.of(first, second), entries(queue));
+	}
+
+	@Test
 	public void clearResetsQueueAndDebugState()
 	{
 		BillboardUpdateQueue queue = new BillboardUpdateQueue();

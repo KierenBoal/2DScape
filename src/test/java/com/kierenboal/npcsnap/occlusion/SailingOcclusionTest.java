@@ -86,14 +86,14 @@ public class SailingOcclusionTest
 		}
 		BillboardOcclusionMask actual = new BillboardOcclusionMask(), expected = new BillboardOcclusionMask();
 		Rectangle interest = new Rectangle(300, 100, 200, 220);
-		actual.prepare(fixture.collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, interest);
-		expected.prepare(Collections.singletonList(BillboardOcclusionMask.Occluder.triangle(
+		MaskFixture.prepare(actual, fixture.collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, interest);
+		MaskFixture.prepare(expected, Collections.singletonList(BillboardOcclusionMask.Occluder.triangle(
 			points[0].getX(), points[0].getY(), depths[0], points[1].getX(), points[1].getY(), depths[1],
-			points[2].getX(), points[2].getY(), depths[2])), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, interest);
+			points[2].getX(), points[2].getY(), depths[2], null, 0, 0xFFFFFF, null)), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, interest);
 		for (int y = 100; y < 320; y += 2)
 			for (int x = 300; x < 500; x += 2)
 				for (double actorDepth : new double[] {1000, 1100, 2000})
-					assertEquals(expected.transmittanceAt(x, y, actorDepth), actual.transmittanceAt(x, y, actorDepth));
+					assertEquals(expected.transmittanceAt(x, y, actorDepth, null, null), actual.transmittanceAt(x, y, actorDepth, null, null));
 		matrix[12] += 20_000;
 		fixture.collect();
 		assertTrue(fixture.collector.occluders().isEmpty());
@@ -108,8 +108,8 @@ public class SailingOcclusionTest
 		fixture.collect();
 		assertEquals(ownFaces * 2, fixture.collector.occluders().size());
 		BillboardOcclusionMask mask = new BillboardOcclusionMask();
-		mask.prepare(fixture.collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, new Rectangle(300, 100, 200, 220));
-		assertEquals(0, mask.transmittanceAt(400, 250, 2000d));
+		MaskFixture.prepare(mask, fixture.collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, new Rectangle(300, 100, 200, 220));
+		assertEquals(0, mask.transmittanceAt(400, 250, 2000d, null, null));
 		neighbor.hidden.set(true);
 		fixture.collect();
 		assertEquals(ownFaces, fixture.collector.occluders().size());

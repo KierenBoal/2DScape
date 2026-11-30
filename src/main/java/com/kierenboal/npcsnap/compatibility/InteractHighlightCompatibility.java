@@ -59,9 +59,14 @@ public class InteractHighlightCompatibility
 	public int width() { return width; }
 	public int feather() { return feather; }
 
+	public boolean isHighlightSetting(ConfigChanged event)
+	{
+		return GROUP.equals(event.getGroup());
+	}
+
 	public void settingsChanged(ConfigChanged event)
 	{
-		if (!selfWrite && GROUP.equals(event.getGroup())) onClientThread(this::refresh);
+		if (!selfWrite && isHighlightSetting(event)) onClientThread(this::refresh);
 	}
 
 	InteractHighlightConfig settings() { return configManager.getConfig(InteractHighlightConfig.class); }
@@ -131,7 +136,8 @@ public class InteractHighlightCompatibility
 			&& GROUP.equals(event.getGroup())
 			&& Arrays.asList(KEYS).contains(event.getKey())
 			&& isStashed(event.getKey())
-			&& "true".equalsIgnoreCase(event.getNewValue());
+			&& "true".equalsIgnoreCase(event.getNewValue())
+			&& "true".equalsIgnoreCase(getConfiguration(GROUP, event.getKey()));
 	}
 
 	/** Keep the setting the user just enabled and restore the other suppressed settings. */
@@ -272,6 +278,10 @@ public class InteractHighlightCompatibility
 
 	private void write(String key, String value)
 	{
+		if (value.equals(getConfiguration(GROUP, key)))
+		{
+			return;
+		}
 		selfWrite = true;
 		try
 		{

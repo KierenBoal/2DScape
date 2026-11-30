@@ -2,8 +2,6 @@ package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.BillboardConstants;
 
-import java.awt.Rectangle;
-import java.awt.Shape;
 import net.runelite.api.GameObject;
 import net.runelite.api.DecorativeObject;
 import net.runelite.api.DynamicObject;
@@ -42,34 +40,5 @@ public final class BillboardSceneryOcclusionFilter
 		// Let the captured geometry's bounds/faces decide animated coverage.
 		return renderable instanceof DynamicObject
 			|| (renderable != null && renderable.getModelHeight() >= MIN_SCENERY_MODEL_HEIGHT);
-	}
-
-	public static boolean intersectsInterest(TileObject tileObject, Rectangle interestBounds)
-	{
-		if (interestBounds == null)
-		{
-			return true;
-		}
-
-		if (tileObject instanceof WallObject)
-		{
-			WallObject wallObject = (WallObject) tileObject;
-			return intersects(wallObject.getConvexHull(), interestBounds)
-				|| intersects(wallObject.getConvexHull2(), interestBounds)
-				|| intersects(tileObject.getClickbox(), interestBounds);
-		}
-
-		if (tileObject instanceof GameObject)
-		{
-			return intersects(((GameObject) tileObject).getConvexHull(), interestBounds)
-				|| intersects(tileObject.getClickbox(), interestBounds);
-		}
-
-		return false;
-	}
-
-	private static boolean intersects(Shape shape, Rectangle interestBounds)
-	{
-		return shape != null && shape.getBounds().intersects(interestBounds);
 	}
 }

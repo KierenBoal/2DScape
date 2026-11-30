@@ -86,9 +86,19 @@ public final class BillboardRenderRequestFactory
 
 	public BillboardRenderRequest buildActor(Actor actor)
 	{
+		return buildActor(actor, true);
+	}
+
+	public BillboardRenderRequest buildActorPresentation(Actor actor)
+	{
+		return buildActor(actor, false);
+	}
+
+	private BillboardRenderRequest buildActor(Actor actor, boolean includeModel)
+	{
 		LocalPoint mainWorldLocation = WorldViewLocationResolver.toMainWorld(client, actor);
 		if (mainWorldLocation == null && !actor.getWorldView().isTopLevel()) return null;
-		Model model = compatibility == null ? actor.getModel() : compatibility.model(actor);
+		Model model = includeModel ? (compatibility == null ? actor.getModel() : compatibility.model(actor)) : null;
 		return actorRequest(new BillboardRenderRequest(
 			actor, model, mainWorldLocation,
 			actor.getWorldView().isTopLevel() ? actor.getWorldView().getPlane() : 0,

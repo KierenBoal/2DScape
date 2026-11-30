@@ -65,7 +65,7 @@ public class BillboardRoofOcclusionTest
 				{
 					Point p = f.camera.localToCanvas(576, 1088, -240);
 					assertEquals("Roof keeps actual depth", f.camera.cameraForwardDepth(576, 1088, -240),
-						f.mask.depthAt(p.getX(), p.getY()), 3d);
+						f.mask.depthAt(p.getX(), p.getY(), null, null), 3d);
 				}
 			}
 			f.collect(Set.of(), 0);
@@ -114,10 +114,10 @@ public class BillboardRoofOcclusionTest
 		assertTrue(f.blocked(576, 1088, -480));
 		Point p = f.camera.localToCanvas(576, 1088, -480);
 		// Rasterized integer vertices/pixels introduce a few units of interpolation error.
-		assertEquals(f.camera.cameraForwardDepth(576, 1088, -480), f.mask.depthAt(p.getX(), p.getY()), 6d);
+		assertEquals(f.camera.cameraForwardDepth(576, 1088, -480), f.mask.depthAt(p.getX(), p.getY(), null, null), 6d);
 	}
 
-	private static final class Fixture
+	static final class Fixture
 	{
 		final Tile[][][] tiles = new Tile[4][104][104];
 		final int[][][] roofs = new int[4][184][184];
@@ -137,6 +137,11 @@ public class BillboardRoofOcclusionTest
 
 		Fixture(boolean modelled)
 		{
+			this(modelled, .5f);
+		}
+
+		Fixture(boolean modelled, float pitch)
+		{
 			int[][][] heights = new int[4][185][185];
 			for (int p = 0; p < 4; p++) for (int[] row : heights[p]) Arrays.fill(row, -240 * p);
 			scene = proxy(Scene.class, method("getWorldViewId", WorldView.TOPLEVEL), method("getTiles", tiles),
@@ -145,7 +150,7 @@ public class BillboardRoofOcclusionTest
 				method("getTileHeights", new int[4][105][105]), method("getTileSettings", new byte[4][104][104]));
 			Client client = proxy(Client.class, method("isGpu", true), method("getTopLevelWorldView", view),
 				method("getWorldView", view), method("getLocalPlayer", proxy(Player.class, method("getWorldView", view))),
-				method("getCameraFpX", 576f), method("getCameraFpZ", -700f), method("getCameraFpPitch", .5f),
+				method("getCameraFpX", 576f), method("getCameraFpZ", -700f), method("getCameraFpPitch", pitch),
 				method("getScale", 512), method("getViewportWidth", 800), method("getViewportHeight", 600));
 			camera = new BillboardDepthCalculator(client);
 			camera.beginRender();
@@ -193,14 +198,14 @@ public class BillboardRoofOcclusionTest
 			collector.addInterest(new Rectangle(0, 0, 800, 600), new Rectangle(0, 0, 800, 600));
 			collector.collectTerrainOccluders(view, List.of(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(576, 1200), plane.get())),
 				BillboardOcclusionQuality.HIGH, Collections.emptySet());
-			mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600);
+			MaskFixture.prepare(mask, collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600);
 		}
 
 		boolean blocked(int x, int y, int z)
 		{
 			Point pixel = camera.localToCanvas(x, y, z);
 			// A sprite pixel only 100 units behind the surface exposes the old 256-unit ground bias.
-			return mask.isOccluded(pixel.getX(), pixel.getY(), camera.cameraForwardDepth(x, y, z) + 100);
+			return mask.transmittanceAt(pixel.getX(), pixel.getY(), camera.cameraForwardDepth(x, y, z) + 100, null, null) == 0;
 		}
 	}
 }

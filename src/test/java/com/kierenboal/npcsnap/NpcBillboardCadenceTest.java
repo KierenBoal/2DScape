@@ -31,6 +31,7 @@ import net.runelite.api.Player;
 import net.runelite.api.Point;
 import net.runelite.api.Projectile;
 import net.runelite.api.Renderable;
+import net.runelite.api.Scene;
 import net.runelite.api.Tile;
 import net.runelite.api.TileItem;
 import net.runelite.api.TileObject;
@@ -44,6 +45,23 @@ import static org.junit.Assert.*;
 /** Real overlay scheduling/caching/rasterization with synthetic models; no game input. */
 public class NpcBillboardCadenceTest
 {
+	@Test
+	public void heldCrowdSpritesReuseTheirOwnFrameModelObservation()
+	{
+		try (ActorCrowdRenderBenchmark.Fixture crowd = new ActorCrowdRenderBenchmark.Fixture(4, false, false))
+		{
+			crowd.frame(0);
+			int initialFaceReads = crowd.faceReads;
+			assertTrue(initialFaceReads >= 4);
+			int[] initialPixels = crowd.pixels().clone();
+			crowd.modelReads = 0;
+			crowd.frame(1);
+			assertEquals(4, crowd.modelReads);
+			assertEquals(initialFaceReads, crowd.faceReads);
+			assertArrayEquals(initialPixels, crowd.pixels());
+		}
+	}
+
 	@Test
 	public void everyBillboardHoldsItsImageOnTheSameFractionalFpsSchedule()
 	{
@@ -327,6 +345,56 @@ public class NpcBillboardCadenceTest
 		assertFalse(f.overlay.shouldHideRenderable(f.groundSecond));
 	}
 
+	@Test
+	public void selectedNpcKeepsItsCachedSpriteWhenItsModelIsTemporarilyMissingAtTheCap()
+	{
+		Fixture f = new Fixture(BillboardTargetType.NPC, 50, false);
+		f.maxSprites = 1;
+		NPC farther = f.addCrowdActor(new LocalPoint(512, 1280));
+		f.frame(0);
+		int visiblePixel = f.canvas.getRGB(160, 100);
+		assertNotEquals(0, visiblePixel);
+
+		f.canvas.setRGB(160, 100, 0);
+		f.actorModelAvailable = false;
+		f.frame(1);
+		assertTrue(f.overlay.shouldHideRenderable(f.renderable));
+		assertFalse(f.overlay.shouldHideRenderable(farther));
+		assertEquals(visiblePixel, f.canvas.getRGB(160, 100));
+	}
+
+	@Test
+	public void previouslyOccludedNpcIsDrawnOnTheFirstRevealedFrameAtTheCap()
+	{
+		Fixture f = new Fixture(BillboardTargetType.NPC, 50, false);
+		f.maxSprites = 1;
+		f.occlusionQuality = BillboardOcclusionQuality.HIGH;
+		NPC farther = f.addCrowdActor(new LocalPoint(512, 1280));
+		f.frame(0);
+		int visiblePixel = f.canvas.getRGB(160, 100);
+		assertNotEquals(0, visiblePixel);
+
+		Model wall = proxy(Model.class, method("getVerticesCount", 4), method("getFaceCount", 2),
+			method("getModelHeight", 512),
+			method("getVerticesX", new float[] {-256, 256, -256, 256}),
+			method("getVerticesY", new float[] {128, 128, -384, -384}), method("getVerticesZ", new float[4]),
+			method("getFaceIndices1", new int[] {0, 1}), method("getFaceIndices2", new int[] {1, 3}),
+			method("getFaceIndices3", new int[] {2, 2}));
+		LocalPoint wallPoint = new LocalPoint(512, 640);
+		GameObject wallObject = proxy(GameObject.class, method("getLocalLocation", wallPoint), method("getRenderable", wall));
+		f.sceneTiles[0][4][5] = proxy(Tile.class, method("getLocalLocation", wallPoint),
+			method("getSceneLocation", new Point(4, 5)), method("getGameObjects", new GameObject[] {wallObject}));
+		f.canvas.setRGB(160, 100, 0);
+		f.frame(1);
+		assertEquals(0, f.canvas.getRGB(160, 100));
+
+		f.sceneTiles[0][4][5] = null;
+		f.frame(2);
+		assertTrue(f.overlay.shouldHideRenderable(f.renderable));
+		assertFalse(f.overlay.shouldHideRenderable(farther));
+		assertEquals(visiblePixel, f.canvas.getRGB(160, 100));
+	}
+
 	private static final class Fixture
 	{
 		final AtomicInteger cameraX = new AtomicInteger(512);
@@ -341,8 +409,11 @@ public class NpcBillboardCadenceTest
 		final AtomicInteger yaw = new AtomicInteger();
 		final AtomicInteger pitch = new AtomicInteger();
 		boolean improved;
+		boolean actorModelAvailable = true;
 		int maxShadows = 32;
 		int maxSprites = 128;
+		BillboardOcclusionQuality occlusionQuality = BillboardOcclusionQuality.OFF;
+		final Tile[][][] sceneTiles = new Tile[1][16][16];
 		final java.util.List<NPC> crowd = new java.util.ArrayList<>();
 		Tile groundTile;
 		TileItem groundSecond;
@@ -371,6 +442,7 @@ public class NpcBillboardCadenceTest
 			// Suppliers defer references until the fixture's renderable has been assigned.
 			view = proxy(WorldView.class, method("getId", WorldView.TOPLEVEL), method("isTopLevel", true),
 				method("contains", true), method("getSizeX", 16), method("getSizeY", 16),
+				method("getScene", proxy(Scene.class, method("getTiles", sceneTiles))),
 				method("getTileSettings", new byte[4][16][16]), method("getTileHeights", new int[4][17][17]),
 				methodSupplier("npcs", () -> proxy(IndexedObjectSet.class, methodSupplier("iterator", () ->
 					crowd.iterator()))),
@@ -382,7 +454,8 @@ public class NpcBillboardCadenceTest
 			ActorSpotAnim spot = proxy(ActorSpotAnim.class, methodSupplier("getId", identity::get),
 				methodSupplier("getFrame", () -> cycle.get() % 7), method("getModel", model), method("getModelHeight", 100));
 			TestProxies.MethodResult[] actorMethods = {
-				method("getWorldView", view), method("getLocalLocation", location), method("getModel", model),
+				method("getWorldView", view), method("getLocalLocation", location),
+				methodSupplier("getModel", () -> actorModelAvailable ? model : null),
 				method("getModelHeight", 100), method("getFootprintSize", 1), methodSupplier("getId", identity::get),
 				methodSupplier("getAnimation", identity::get), method("getPoseAnimation", -1),
 				methodSupplier("getAnimationFrame", () -> cycle.get() % 7),
@@ -446,7 +519,7 @@ public class NpcBillboardCadenceTest
 				@Override public boolean enableAnimationFrameSnapping() { return limited; }
 				@Override public int animationFrameCount() { return fps; }
 				@Override public int redrawOnClickboxResizePercent() { return resizePercent.get(); }
-				@Override public BillboardOcclusionQuality billboardOcclusionQuality() { return BillboardOcclusionQuality.OFF; }
+				@Override public BillboardOcclusionQuality billboardOcclusionQuality() { return occlusionQuality; }
 			};
 			debug = new NpcSnapDebug(config);
 			overlay = new NpcBillboardOverlay(client, null, config, debug, null);

@@ -19,7 +19,7 @@ public class CachedBillboardShadowTest
 		{
 			if(type==SpriteShadowType.OFF) continue;
 			SpriteShadowMask mask=SpriteShadowRenderer.capture(original,type,new SpriteShadowRenderer.Scratch());
-			CachedBillboard cached=new CachedBillboard(null,new Rectangle(0,0,30,40),new Rectangle(0,0,30,40),new SpriteCapture(original,mask),123,null,null);
+			CachedBillboard cached=new CachedBillboard(null,new Rectangle(0,0,30,40),new Rectangle(0,0,30,40),new SpriteCapture(original,mask),123,null);
 			BufferedImage tint=mask.tinted(Color.BLACK);
 			for(ShadowLighting light:ShadowLighting.values())
 			{

@@ -90,7 +90,7 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 		this.skillingActivityTracker = skillingActivityTracker;
 		this.spriteManager = spriteManager;
 		this.skillIconManager = skillIconManager;
-		this.animation = new SkillingBubbleAnimation(skillingActivityTracker);
+		this.animation = skillingActivityTracker.animation();
 		setLayer(OverlayLayer.ABOVE_SCENE);
 		setPosition(OverlayPosition.DYNAMIC);
 		setPriority(PRIORITY_HIGHEST);

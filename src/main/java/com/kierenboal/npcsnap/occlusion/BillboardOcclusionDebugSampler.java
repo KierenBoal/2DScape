@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.rendering.BillboardDepthSurface;
 import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
 import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
@@ -11,6 +13,7 @@ import java.util.Locale;
 import java.util.function.Function;
 import net.runelite.api.Point;
 
+@RequiredArgsConstructor
 public final class BillboardOcclusionDebugSampler
 {
 	private static final int SAMPLE_LIMIT = 24;
@@ -20,14 +23,6 @@ public final class BillboardOcclusionDebugSampler
 	private final BillboardOcclusionMask occlusionMask;
 	private final Function<PreparedBillboardDraw, BillboardDepthSurface> depthSurfaceFactory;
 	private final List<String> samples = new ArrayList<>();
-
-	public BillboardOcclusionDebugSampler(
-		BillboardOcclusionMask occlusionMask,
-		Function<PreparedBillboardDraw, BillboardDepthSurface> depthSurfaceFactory)
-	{
-		this.occlusionMask = occlusionMask;
-		this.depthSurfaceFactory = depthSurfaceFactory;
-	}
 
 	public void clear()
 	{

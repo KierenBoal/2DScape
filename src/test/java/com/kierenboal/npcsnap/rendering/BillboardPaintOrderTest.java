@@ -43,6 +43,20 @@ public class BillboardPaintOrderTest
 	}
 
 	@Test
+	public void equallyRankedGroupsRetainRootOrderAfterMerging()
+	{
+		long group = BillboardPaintOrder.NO_PRIORITY_GROUP;
+		List<String> ordered = BillboardPaintOrder.sort(Arrays.asList(
+			new BillboardPaintOrder.Entry<>("isolated", new Rectangle(40, 0, 8, 8), 1, group, 8, 100d, 1L),
+			new BillboardPaintOrder.Entry<>("bottom", new Rectangle(15, 6, 12, 13), 1, group, 19, 100d, 1L),
+			new BillboardPaintOrder.Entry<>("top", new Rectangle(0, 0, 10, 12), 1, group, 12, 100d, 1L),
+			new BillboardPaintOrder.Entry<>("middle", new Rectangle(8, 5, 10, 10), 1, group, 15, 100d, 1L)
+		));
+
+		Assert.assertEquals(Arrays.asList("isolated", "top", "middle", "bottom"), ordered);
+	}
+
+	@Test
 	public void projectileUsesThreeDimensionalDepthBeforeScreenBottom()
 	{
 		List<String> ordered = BillboardPaintOrder.sort(Arrays.asList(

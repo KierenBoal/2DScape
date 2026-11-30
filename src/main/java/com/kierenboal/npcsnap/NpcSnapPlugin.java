@@ -86,6 +86,8 @@ public class NpcSnapPlugin extends Plugin
 	private NpcSnapConfigChangeHandler configChangeHandler;
 	private final Set<String> exportMenuTargetsThisTick = new HashSet<>();
 	private volatile boolean active;
+	private volatile boolean started;
+	private volatile long lifecycleGeneration;
 	private Plugin gpuPlugin;
 	private int changelogLoginTicksRemaining;
 
@@ -99,11 +101,19 @@ public class NpcSnapPlugin extends Plugin
 	@Subscribe
 	public void onPluginChanged(net.runelite.client.events.PluginChanged event)
 	{
-		if (active && event.getPlugin() == this && event.isLoaded())
+		if (event.getPlugin() == this && event.isLoaded())
 		{
-			eventBus.post(modelCompatibility.request());
+			runWhileStarted(() ->
+			{
+				reconcileSafetyStateOnClient();
+				syncInteractHighlightOverrideOnClient();
+			});
+			if (active)
+			{
+				eventBus.post(modelCompatibility.request());
+			}
 		}
-		if (interactHighlightCompatibility.isInteractHighlightPlugin(event.getPlugin()))
+		else if (interactHighlightCompatibility.isInteractHighlightPlugin(event.getPlugin()))
 		{
 			syncInteractHighlightOverride();
 		}
@@ -169,8 +179,13 @@ public class NpcSnapPlugin extends Plugin
 			? CHANGELOG_LOGIN_DELAY_TICKS : 0;
 		migrateLegacyRetroOverheadConfig();
 		billboardPngExporter.start();
-		interactHighlightCompatibility.restoreStaleStash();
-		reconcileSafetyState();
+		lifecycleGeneration++;
+		started = true;
+		runWhileStarted(() ->
+		{
+			interactHighlightCompatibility.restoreStaleStash();
+			reconcileSafetyStateOnClient();
+		});
 		log.debug("2DScape started");
 	}
 
@@ -194,12 +209,11 @@ public class NpcSnapPlugin extends Plugin
 
 	private void reconcileSafetyState()
 	{
-		if (!client.isClientThread())
-		{
-			clientThread.invoke(this::reconcileSafetyState);
-			return;
-		}
+		runWhileStarted(this::reconcileSafetyStateOnClient);
+	}
 
+	private void reconcileSafetyStateOnClient()
+	{
 		boolean shouldBeActive = !shouldSuspendForSafety();
 		if (active == shouldBeActive)
 		{
@@ -314,8 +328,9 @@ public class NpcSnapPlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
-		// PluginManager removes us from the event bus before calling this method. Keep
-		// the direct render hooks harmless even if one cleanup step below fails.
+		// Invalidate work queued by listeners before removing the render hooks.
+		started = false;
+		lifecycleGeneration++;
 		deactivateFeatures();
 		cleanupStep("occlusion worker", billboardOverlay::stopMaskWorker);
 		cleanupStep("PNG exporter", billboardPngExporter::shutDown);
@@ -501,13 +516,13 @@ public class NpcSnapPlugin extends Plugin
 		migrateOcclusionQuality();
 		migrateSpriteShadows();
 		changelog.requestCheck();
-		interactHighlightCompatibility.onProfileChanged(
-			active && config.useInteractionHighlight() && config.overrideInteractHighlightOutlines(),
-			config.applyToNpcs(),
-			config.applyToPlayers(),
-			config.applyToGroundItems(),
-			config.applyToObjects());
-		reconcileSafetyState();
+		runWhileStarted(() ->
+		{
+			interactHighlightCompatibility.onProfileChanged(
+				active && !shouldSuspendForSafety() && config.useInteractionHighlight() && config.overrideInteractHighlightOutlines(),
+				config.applyToNpcs(), config.applyToPlayers(), config.applyToGroundItems(), config.applyToObjects());
+			reconcileSafetyStateOnClient();
+		});
 	}
 
 	@Subscribe
@@ -772,20 +787,11 @@ public class NpcSnapPlugin extends Plugin
 	@Subscribe
 	public void onConfigChanged(ConfigChanged configChanged)
 	{
-		if (interactHighlightCompatibility.isUserOverride(configChanged))
+		if (interactHighlightCompatibility.isHighlightSetting(configChanged))
 		{
-			Runnable optOut = () -> handleInteractHighlightUserOverride(configChanged);
-			if (client.isClientThread())
-			{
-				optOut.run();
-			}
-			else
-			{
-				clientThread.invoke(optOut);
-			}
+			runWhileStarted(() -> handleInteractHighlightSettings(configChanged));
 			return;
 		}
-		interactHighlightCompatibility.settingsChanged(configChanged);
 		if (CONFIG_GROUP.equals(configChanged.getGroup())
 			&& (OVERRIDE_INTERACT_HIGHLIGHT_KEY.equals(configChanged.getKey())
 				|| "applyToNpcs".equals(configChanged.getKey())
@@ -817,10 +823,11 @@ public class NpcSnapPlugin extends Plugin
 		ensureConfigChangeHandler().handle(configChanged.getGroup(), configChanged.getKey());
 	}
 
-	private void handleInteractHighlightUserOverride(ConfigChanged event)
+	private void handleInteractHighlightSettings(ConfigChanged event)
 	{
 		if (!interactHighlightCompatibility.isUserOverride(event))
 		{
+			interactHighlightCompatibility.settingsChanged(event);
 			return;
 		}
 
@@ -830,12 +837,37 @@ public class NpcSnapPlugin extends Plugin
 
 	private void syncInteractHighlightOverride()
 	{
+		runWhileStarted(this::syncInteractHighlightOverrideOnClient);
+	}
+
+	private void syncInteractHighlightOverrideOnClient()
+	{
 		interactHighlightCompatibility.synchronize(
-			active && config.useInteractionHighlight() && config.overrideInteractHighlightOutlines(),
+			active && !shouldSuspendForSafety() && config.useInteractionHighlight() && config.overrideInteractHighlightOutlines(),
 			config.applyToNpcs(),
 			config.applyToPlayers(),
 			config.applyToGroundItems(),
 			config.applyToObjects());
+	}
+
+	private void runWhileStarted(Runnable action)
+	{
+		long generation = lifecycleGeneration;
+		Runnable guarded = () ->
+		{
+			if (started && lifecycleGeneration == generation)
+			{
+				action.run();
+			}
+		};
+		if (client.isClientThread())
+		{
+			guarded.run();
+		}
+		else
+		{
+			clientThread.invoke(guarded);
+		}
 	}
 
 	private NpcSnapConfigChangeHandler ensureConfigChangeHandler()

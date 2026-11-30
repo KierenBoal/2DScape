@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
+import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -27,6 +29,16 @@ public final class BillboardOcclusionRegions
 		regions.clear();
 		pixels.clear();
 		bounds = null;
+	}
+
+	public boolean addDraw(PreparedBillboardDraw draw, Rectangle viewport, int margin)
+	{
+		boolean visible = add(expanded(draw.bounds, margin + draw.highlightWidth), viewport);
+		for (BillboardRenderResult layer = draw.shadow; layer != null; layer = layer.shadow)
+		{
+			if (layer.bounds != null) visible |= add(expanded(layer.bounds, margin), viewport);
+		}
+		return visible;
 	}
 
 	boolean add(Rectangle rectangle, Rectangle viewport)
@@ -68,20 +80,25 @@ public final class BillboardOcclusionRegions
 
 	boolean intersects(Rectangle rectangle)
 	{
-		if (bounds == null || rectangle == null || !bounds.intersects(rectangle)) return false;
+		return rectangle != null && intersects(rectangle.x, rectangle.y, rectangle.width, rectangle.height);
+	}
+
+	boolean intersects(int left, int top, int width, int height)
+	{
+		if (bounds == null || !bounds.intersects(left, top, width, height)) return false;
 		if (regions.size() == 1) return true;
-		int x = Math.max(bounds.x, rectangle.x);
-		int y = Math.max(bounds.y, rectangle.y);
-		int endX = (int) Math.min(bounds.x + bounds.width, (long) rectangle.x + rectangle.width);
-		int endY = (int) Math.min(bounds.y + bounds.height, (long) rectangle.y + rectangle.height);
+		int x = Math.max(bounds.x, left);
+		int y = Math.max(bounds.y, top);
+		int endX = (int) Math.min(bounds.x + bounds.width, (long) left + width);
+		int endY = (int) Math.min(bounds.y + bounds.height, (long) top + height);
 		int start = (y - viewport.y) * viewport.width + x - viewport.x;
-		int width = endX - x;
+		int clippedWidth = endX - x;
 		int hit = -1;
 		for (int row = y; row < endY; row++, start += viewport.width)
 		{
 			if (hit < start) hit = pixels.nextSetBit(start);
 			if (hit < 0) return false;
-			if (hit < start + width) return true;
+			if (hit < start + clippedWidth) return true;
 		}
 		return false;
 	}

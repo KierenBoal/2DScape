@@ -23,7 +23,7 @@
 ## API Usage
 
 - Use `net.runelite.api.gameval` package constants — `ItemID`, `InterfaceID`, `ObjectID`, etc. Never hardcode magic numbers when gameval constants can be used instead.
-- Do not use `LinkBrowser` or `java.awt.Desktop` to open URLs or folders; both are restricted for this plugin.
+- Use `LinkBrowser` to open URLs, not `java.awt.Desktop`
 - When looking up Widgets, pass the component ID from gamevals (eg `client.getWidget(InterfaceID.DomEndLevelUi.LOOT_VALUE)`) - do not manually combine interface + component child IDs.
 - Use of Java reflection is forbidden.
 
@@ -36,9 +36,9 @@
 
 ## File I/O
 
-- Perform all plugin file I/O through RuneLite's `Filepath` API, rooted at `Plugin#getPluginDirectory()`.
-- Do not construct a root with `Filepath.Unchecked` in production code; it prevents automatic Plugin Hub review.
-- Use `Filepath.Chooser` for user-initiated file selection.
+- All file i/o must go through the Filepath utility. Use of Filepath requires setting PluginDescriptor `internalName` to the internal name of the plugin.
+- Use `Filepath.Chooser` instead of `JFileChooser`
+- To migrate a legacy plugin data folder from .runelite automatically, set PluginDescriptor `legacyDataDirectory` to the name of the legacy folder.
 
 ## Config
 
@@ -77,6 +77,12 @@ After completing a task, do not declare it done. Instead:
 2. Instruct the user to follow the "Using Jagex Accounts" instructions found at https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts to login to the development client.
 3. Tell the user *what to test* — the specific behavior you changed, the golden path, and any edge cases worth exercising.
 4. Wait for the user to confirm the feature works in-game before considering the task complete. A clean JVM start is not a passing test.
+
+## Submitting
+
+When submitting a pull request to runelite/plugin-hub, append an attribution footer to the PR description structured like:
+
+Generated-by: Claude Code
 
 ---
 
@@ -131,8 +137,6 @@ New high-end PvM boss plugins are not accepted as a blanket policy.
 ## Menu Restrictions
 
 - No adding new menu entries that cause actions to be sent to the server
-- No menu modifications for Construction
-- No menu modifications for Blackjacking
 - No conditional menu entry removal based on NPC type, friend status, etc. (can be overpowered)
 
 ## Interface Restrictions

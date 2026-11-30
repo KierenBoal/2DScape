@@ -1,6 +1,5 @@
 package com.kierenboal.npcsnap.state;
 
-import com.kierenboal.npcsnap.rendering.ActorBillboardBounds;
 import com.kierenboal.npcsnap.rendering.BillboardModelBounds;
 import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.rendering.SpriteShadowMask;
@@ -18,12 +17,10 @@ public final class CachedBillboard implements TimedCacheEntry
 	public final Rectangle bounds;
 	public final Rectangle contentBounds;
 	public final BufferedImage image;
-	public final ActorBillboardBounds actorBounds;
 	public final BillboardModelBounds modelBounds;
 	public final SpriteShadowMask shadow;
 	private long lastUsedMillis;
 	private long lastRedrawMillis;
-	private boolean dirty;
 	private int debugRedrawFramesRemaining;
 	private Set<BillboardRedrawReason> debugRedrawReasons = Collections.singleton(BillboardRedrawReason.INITIAL_DRAW);
 	private boolean debugFrameInvalidated;
@@ -34,56 +31,26 @@ public final class CachedBillboard implements TimedCacheEntry
 		this(key, bounds, bounds, image, lastUsedMillis);
 	}
 
-	public CachedBillboard(
-		BillboardCacheKey key,
-		Rectangle bounds,
-		Rectangle contentBounds,
-		BufferedImage image,
-		long lastUsedMillis)
+	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds,
+		BufferedImage image, long millis)
 	{
-		this(key, bounds, contentBounds, image, lastUsedMillis, null);
+		this(key, bounds, contentBounds, new SpriteCapture(image, null), millis, null);
 	}
 
-	public CachedBillboard(
-		BillboardCacheKey key,
-		Rectangle bounds,
-		Rectangle contentBounds,
-		BufferedImage image,
-		long lastUsedMillis,
-		ActorBillboardBounds actorBounds)
+	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds,
+		SpriteCapture capture, long lastUsedMillis, BillboardModelBounds modelBounds)
 	{
-		this(key, bounds, contentBounds, image, lastUsedMillis, actorBounds, null);
-	}
-
-	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds, BufferedImage image,
-		long lastUsedMillis, ActorBillboardBounds actorBounds, BillboardModelBounds modelBounds)
-	{
-		this(key,bounds,contentBounds,image,lastUsedMillis,actorBounds,modelBounds,null);
-	}
-
-	private CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds, BufferedImage image,
-		long lastUsedMillis, ActorBillboardBounds actorBounds, BillboardModelBounds modelBounds, SpriteShadowMask shadow)
-	{
-		this.shadow=shadow;
+		this.shadow = capture.shadow;
 		this.modelBounds = modelBounds;
 		this.key = key;
 		this.bounds = new Rectangle(bounds);
 		this.contentBounds = new Rectangle(contentBounds);
-		this.image = image;
-		this.actorBounds = actorBounds;
+		this.image = capture.image;
 		this.lastUsedMillis = lastUsedMillis;
 		this.lastRedrawMillis = lastUsedMillis;
-		this.dirty = true;
 		this.debugRedrawFramesRemaining = 3;
 		this.debugFrameInvalidated = false;
 		this.debugFrameInvalidatedColor = null;
-	}
-
-	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds,
-		SpriteCapture capture, long millis,
-		ActorBillboardBounds actorBounds, BillboardModelBounds modelBounds)
-	{
-		this(key,bounds,contentBounds,capture.image,millis,actorBounds,modelBounds,capture.shadow);
 	}
 
 	public void touch(long nowMillis)
@@ -105,13 +72,6 @@ public final class CachedBillboard implements TimedCacheEntry
 	public boolean matchesPreviewKey(BillboardCacheKey previewKey)
 	{
 		return key.matchesPreview(previewKey);
-	}
-
-	public boolean consumeDirty()
-	{
-		boolean wasDirty = dirty;
-		dirty = false;
-		return wasDirty;
 	}
 
 	public void markDebugFrameRedrawn(Collection<BillboardRedrawReason> reasons)

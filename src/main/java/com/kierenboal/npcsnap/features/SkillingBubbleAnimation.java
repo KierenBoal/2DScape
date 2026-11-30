@@ -9,15 +9,9 @@ import net.runelite.api.Skill;
 /** One reversible bubble transition, with independent reversible icon transitions. */
 public final class SkillingBubbleAnimation
 {
-	private final SkillingActivityTracker tracker;
 	private final Map<Skill, Icon> icons = new EnumMap<>(Skill.class);
 	private long lastMillis = -1L;
 	private float visibility;
-
-	public SkillingBubbleAnimation(SkillingActivityTracker tracker)
-	{
-		this.tracker = tracker;
-	}
 
 	void refresh(Skill skill, long nowMillis, long expiresAt)
 	{
@@ -62,9 +56,8 @@ public final class SkillingBubbleAnimation
 
 	public List<Skill> renderableSkills(long nowMillis)
 	{
-		SkillingBubbleAnimation state = tracker.animation();
-		state.advance(nowMillis);
-		return new ArrayList<>(state.icons.keySet());
+		advance(nowMillis);
+		return new ArrayList<>(icons.keySet());
 	}
 
 	public float bubbleAlpha(List<Skill> activeSkills, long nowMillis)
@@ -74,16 +67,14 @@ public final class SkillingBubbleAnimation
 
 	public float introProgress(List<Skill> activeSkills, long nowMillis)
 	{
-		SkillingBubbleAnimation state = tracker.animation();
-		state.advance(nowMillis);
-		return ease(state.visibility);
+		advance(nowMillis);
+		return ease(visibility);
 	}
 
 	public float skillAlpha(Skill skill, long nowMillis)
 	{
-		SkillingBubbleAnimation state = tracker.animation();
-		state.advance(nowMillis);
-		Icon icon = state.icons.get(skill);
+		advance(nowMillis);
+		Icon icon = icons.get(skill);
 		return icon != null ? ease(icon.progress) : 0f;
 	}
 

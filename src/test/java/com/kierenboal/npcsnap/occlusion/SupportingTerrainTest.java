@@ -17,14 +17,14 @@ public class SupportingTerrainTest
 	private BillboardOcclusionMask.Occluder surface(TerrainSurface terrain, int transmission)
 	{
 		BillboardOcclusionMask.Occluder o = new BillboardOcclusionMask.Occluder(
-			new Rectangle(0,0,32,32),983.09f,"terrain plane=0",transmission,0x00ff00);
+			new Rectangle(0,0,32,32),983.09f,"terrain plane=0",transmission,0x00ff00, null);
 		o.terrain=terrain;
 		return o;
 	}
 	private BillboardOcclusionMask prepared(BillboardOcclusionQuality quality, BillboardOcclusionMask.Occluder... occluders)
 	{
 		BillboardOcclusionMask mask=new BillboardOcclusionMask();
-		mask.prepare(Arrays.asList(occluders),quality,0,0,32,32,null,null);
+		MaskFixture.prepare(mask, Arrays.asList(occluders),quality,0,0,32,32,null,null);
 		return mask;
 	}
 	@Test public void supportingGroundIsExcludedInEveryDecisionPath()
@@ -33,15 +33,14 @@ public class SupportingTerrainTest
 		{
 			if(quality==BillboardOcclusionQuality.OFF) continue;
 			BillboardOcclusionMask mask=prepared(quality,surface(new TerrainSurface(0,0,54,51,false),0));
-			assertEquals(0,mask.transmittanceAt(8,8,1102.99));
+			assertEquals(0,mask.transmittanceAt(8,8,1102.99, null, null));
 			assertEquals(255,mask.transmittanceAt(8,8,1102.99,null,SUPPORT));
-			assertFalse(mask.isOccluded(8,8,1102.99,null,SUPPORT));
+			assertFalse(mask.transmittanceAt(8,8,1102.99,null,SUPPORT) == 0);
 			assertEquals(0xff123456,mask.tintPixel(8,8,1102.99,0xff123456,null,SUPPORT));
 			assertNotEquals(BillboardOcclusionMask.CellResult.OCCLUDED,mask.classifySample(mask.sampleX(8),8,1102.99,null,SUPPORT));
 			int[] row=new int[mask.sampleStep()];
 			mask.refinedSampleTransmittance(mask.sampleX(8),8,1102.99,row,null,SUPPORT);
 			for(int value:row) assertEquals(255,value);
-			assertEquals(0,mask.refinedSampleBits(mask.sampleX(8),8,1102.99,null,SUPPORT));
 			assertEquals(Float.POSITIVE_INFINITY,mask.depthAt(8,8,null,SUPPORT),0);
 			assertNull(mask.sourceAt(8,8,null,SUPPORT));
 			assertTrue(mask.terrainDebugAt(8,8,null,SUPPORT).contains("supportingGroundExcluded=true"));
@@ -106,9 +105,9 @@ public class SupportingTerrainTest
 		for(boolean supporting:new boolean[]{true,false})
 		{
 			BillboardOcclusionMask mask=new BillboardOcclusionMask();
-			BillboardOcclusionMask.Occluder terrain=new BillboardOcclusionMask.Occluder(bounds,983.09f,"terrain plane=0");
+			BillboardOcclusionMask.Occluder terrain=new BillboardOcclusionMask.Occluder(bounds,983.09f,"terrain plane=0", 0, 0xFFFFFF, null);
 			terrain.terrain=new TerrainSurface(0,0,54,supporting ? 51 : 50,false);
-			mask.prepare(Collections.singletonList(terrain),BillboardOcclusionQuality.MEDIUM,
+			MaskFixture.prepare(mask, Collections.singletonList(terrain),BillboardOcclusionQuality.MEDIUM,
 				0,0,782,503,null,null);
 			BillboardFrameBuffer frame=new BillboardFrameBuffer(mask,
 				prepared->BillboardDepthSurface.from(depth,prepared,-248));

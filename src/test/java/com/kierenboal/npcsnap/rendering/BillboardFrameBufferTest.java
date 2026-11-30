@@ -13,6 +13,68 @@ import static org.junit.Assert.assertNotNull;
 public class BillboardFrameBufferTest
 {
 	@Test
+	public void opaqueBlockSkipsMatchPerPixelPainting()
+	{
+		Rectangle viewport = new Rectangle(7, 9, 161, 23);
+		BufferedImage solid = image(1, 1, new int[] {0xff114477});
+		BufferedImage cutout = image(5, 1, new int[] {0xff227733, 0, 0x90663311, 0xff118844, 0xff654321});
+		PreparedBillboardDraw front = draw(cutout, viewport, 10);
+		PreparedBillboardDraw projected = draw(solid, BillboardDrawGeometry.projected(BillboardProjectedQuad.create(
+			point(8, 10, 100), point(153, 10, 100), point(157, 26, 100), point(12, 26, 100),
+			new Rectangle(1, 1), new Rectangle(1, 1))), 9);
+		PreparedBillboardDraw sameOrder = draw(cutout, viewport, 9);
+		PreparedBillboardDraw back = draw(solid, new Rectangle(20, 13, 128, 7), 1);
+		back.highlight = java.awt.Color.YELLOW;
+		back.highlightWidth = 2;
+		back.shadow = new BillboardRenderResult(new Rectangle(11, 27, 100, 4), cutout, new Rectangle(5, 1));
+		BillboardFrameBuffer reference = buffer(), optimized = buffer();
+		for (BillboardFrameBuffer frame : new BillboardFrameBuffer[] {reference, optimized})
+		{
+			frame.begin(viewport.width, viewport.height);
+			for (PreparedBillboardDraw layer : new PreparedBillboardDraw[] {front, projected, sameOrder, back})
+			{
+				frame.blit(layer, viewport.x, viewport.y, viewport.width, viewport.height, false, frame == optimized);
+			}
+		}
+		org.junit.Assert.assertTrue(optimized.skippedPixels() > 0);
+		assertArrayEquals(framePixels(reference.image()), framePixels(optimized.image()));
+	}
+
+	@Test
+	public void partialPresentationMatchesFullImageAcrossMovesResizesAndEmptyFrames()
+	{
+		BillboardFrameBuffer frame = buffer();
+		BufferedImage sprite = image(1, 1, new int[] {0xff553311});
+		for (int i = 0; i < 5; i++)
+		{
+			int width = i < 3 ? 96 : 57;
+			frame.begin(width, 36);
+			assertArrayEquals(new int[width * 36], framePixels(frame.image()));
+			if (i != 2)
+			{
+				PreparedBillboardDraw layer = draw(sprite, new Rectangle(2 + i * 13, 10, 12, 10), 4);
+				layer.highlight = java.awt.Color.YELLOW;
+				layer.highlightWidth = 3;
+				layer.shadow = new BillboardRenderResult(new Rectangle(15, 22, 9, 7), sprite, new Rectangle(1, 1));
+				frame.blit(layer, 5, 8, width, 36, false, true);
+			}
+			BufferedImage full = new BufferedImage(110, 50, BufferedImage.TYPE_INT_RGB);
+			BufferedImage partial = new BufferedImage(110, 50, BufferedImage.TYPE_INT_RGB);
+			java.awt.Graphics2D g = full.createGraphics(), h = partial.createGraphics();
+			g.drawImage(frame.image(), 5, 8, null);
+			frame.present(h, 5, 8);
+			g.dispose();
+			h.dispose();
+			assertArrayEquals(framePixels(full), framePixels(partial));
+		}
+	}
+
+	private static int[] framePixels(BufferedImage image)
+	{
+		return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+	}
+
+	@Test
 	public void highlightUsesScreenPixelsAndRespectsColorAlphaFeatherAndForeground()
 	{
 		BillboardFrameBuffer frame = buffer();

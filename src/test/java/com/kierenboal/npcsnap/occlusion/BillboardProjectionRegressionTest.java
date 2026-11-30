@@ -91,7 +91,7 @@ public class BillboardProjectionRegressionTest
 					WorldViewLocationResolver.ResolvedLocation vertex = resolve(client, top, boat, nested, x[i], sceneryY, height[i]);
 					corners[i] = camera.projectCanvasPoint(vertex.mainPoint.getX(), vertex.mainPoint.getY(), vertex.height);
 				}
-				mask.prepare(List.of(triangle(corners[0], corners[1], corners[2]), triangle(corners[0], corners[2], corners[3])),
+				MaskFixture.prepare(mask, List.of(triangle(corners[0], corners[1], corners[2]), triangle(corners[0], corners[2], corners[3])),
 					quality, 17, 29, 800, 600);
 				buffer.begin(800, 600);
 				buffer.blit(draw, 17, 29, 800, 600, false);
@@ -117,6 +117,6 @@ public class BillboardProjectionRegressionTest
 	private static BillboardOcclusionMask.Occluder triangle(BillboardCanvasPoint a, BillboardCanvasPoint b, BillboardCanvasPoint c)
 	{
 		return BillboardOcclusionMask.Occluder.triangle((int) Math.round(a.x), (int) Math.round(a.y), (float) a.depth,
-			(int) Math.round(b.x), (int) Math.round(b.y), (float) b.depth, (int) Math.round(c.x), (int) Math.round(c.y), (float) c.depth);
+			(int) Math.round(b.x), (int) Math.round(b.y), (float) b.depth, (int) Math.round(c.x), (int) Math.round(c.y), (float) c.depth, null, 0, 0xFFFFFF, null);
 	}
 }

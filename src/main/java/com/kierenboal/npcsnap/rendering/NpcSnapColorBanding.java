@@ -8,31 +8,32 @@ public final class NpcSnapColorBanding
 	{
 	}
 
-	public static Color snapToRamp(Color color, int colorBands)
-	{
-		int alpha = color.getAlpha();
-		if (alpha == 0)
-		{
-			return color;
-		}
-
-		int rgb = snapRgb(color.getRed(), color.getGreen(), color.getBlue(), colorBands);
-		return new Color(
-			(rgb >> 16) & 0xFF,
-			(rgb >> 8) & 0xFF,
-			rgb & 0xFF,
-			alpha
-		);
-	}
-
 	public static int snapRgb(int red, int green, int blue, int colorBands)
 	{
-		float[] hsb = Color.RGBtoHSB(red, green, blue, null);
-		float hue = hsb[0];
-		float saturation = clamp01(hsb[1] * 1.15f);
-		float brightness = snapBrightness(hsb[2], colorBands);
+		// Keep the same operation order as Color.RGBtoHSB without a per-pixel array.
+		int max = Math.max(red, Math.max(green, blue));
+		int min = Math.min(red, Math.min(green, blue));
+		float saturation = max == 0 ? 0f : (float) (max - min) / max;
+		float hue = 0f;
+		if (saturation != 0f)
+		{
+			float redPart = (float) (max - red) / (max - min);
+			float greenPart = (float) (max - green) / (max - min);
+			float bluePart = (float) (max - blue) / (max - min);
+			if (red == max) hue = bluePart - greenPart;
+			else if (green == max) hue = 2f + redPart - bluePart;
+			else hue = 4f + greenPart - redPart;
+			hue /= 6f;
+			if (hue < 0f) hue += 1f;
+		}
+		float brightness = snapBrightness(max / 255f, colorBands);
 
-		return Color.HSBtoRGB(hue, saturation, brightness) & 0xFFFFFF;
+		return Color.HSBtoRGB(hue, clamp01(saturation * 1.15f), brightness) & 0xFFFFFF;
+	}
+
+	public static int snapFacePixel(int argb, int colorBands)
+	{
+		return (argb >>> 24) == 0 ? argb : snapTexturePixel(argb, colorBands);
 	}
 
 	public static int snapTexturePixel(int pixel, int colorBands)

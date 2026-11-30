@@ -259,18 +259,13 @@ public final class BillboardPerformanceMetrics
 		}
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 	public static final class Timer implements AutoCloseable
 	{
 		private static final Timer NOOP = new Timer(null, null);
 		private final BillboardPerformanceMetrics metrics;
 		private final MetricNode node;
 		private boolean closed;
-
-		private Timer(BillboardPerformanceMetrics metrics, MetricNode node)
-		{
-			this.metrics = metrics;
-			this.node = node;
-		}
 
 		@Override
 		public void close()
@@ -282,6 +277,7 @@ public final class BillboardPerformanceMetrics
 		}
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 	private static final class MetricNode
 	{
 		private final String name;
@@ -298,12 +294,6 @@ public final class BillboardPerformanceMetrics
 		private MetricNode(String name)
 		{
 			this(name, null);
-		}
-
-		private MetricNode(String name, MetricNode parent)
-		{
-			this.name = name;
-			this.parent = parent;
 		}
 
 		private MetricNode child(String name)

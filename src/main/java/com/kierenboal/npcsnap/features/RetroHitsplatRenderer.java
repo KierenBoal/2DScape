@@ -1,5 +1,8 @@
 package com.kierenboal.npcsnap.features;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.FontMetrics;
@@ -31,16 +34,12 @@ public final class RetroHitsplatRenderer
 
 	enum UnknownShape { CIRCLE, SQUARE, TRIANGLE }
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	private static final class UnknownStyle
 	{
 		final Color color;
 		final UnknownShape shape;
 
-		UnknownStyle(Color color, UnknownShape shape)
-		{
-			this.color = color;
-			this.shape = shape;
-		}
 	}
 
 	enum Style

@@ -1,5 +1,8 @@
 package com.kierenboal.npcsnap;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.features.GroundItemBillboard;
 import com.kierenboal.npcsnap.features.GroundItemBillboardTracker;
 import com.kierenboal.npcsnap.features.ActorOverheadRenderer;
@@ -49,6 +52,7 @@ import com.kierenboal.npcsnap.rendering.BuiltFaces;
 import com.kierenboal.npcsnap.rendering.FaceDraw;
 import com.kierenboal.npcsnap.rendering.NpcSnapColorBanding;
 import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
+import com.kierenboal.npcsnap.rendering.OwnedModel;
 import com.kierenboal.npcsnap.rendering.TextureSample;
 import com.kierenboal.npcsnap.rendering.TextureUvs;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
@@ -178,10 +182,10 @@ class NpcBillboardOverlay extends Overlay
 	private final Map<BillboardTargetKey, BillboardUpdateState> billboardUpdateStates = new HashMap<>();
 	private final Map<BillboardTargetKey, FrameUpdatePlan> frameUpdatePlans = new HashMap<>();
 	private final Map<BillboardTargetKey, UpdateHeuristicSnapshot> frameSnapshots = new HashMap<>();
+	private final Map<Actor, ActorFrameObservation> frameActorObservations = new IdentityHashMap<>();
 	private final Map<Actor, ActorGroundAnchor> frameGroundAnchors = new IdentityHashMap<>();
 	private boolean groundAnchorsActive;
 	private final Set<BillboardTargetKey> compositeResizes = new HashSet<>();
-	private final Set<Actor> forceActorResizeRedraws = IdentitySets.create();
 	private final Map<Actor, Boolean> actorResizeObservations = new IdentityHashMap<>();
 	private final BillboardOutlineRenderer.Scratch outlineScratch = new BillboardOutlineRenderer.Scratch();
 	private volatile ExecutorService maskWorker;
@@ -194,13 +198,6 @@ class NpcBillboardOverlay extends Overlay
 	private final BillboardOcclusionDebugSampler occlusionDebugSampler = new BillboardOcclusionDebugSampler(occlusionMask, this::billboardDepthSurface);
 	private final Set<Renderable> shadowCasters = IdentitySets.create();
 	private final List<PreparedBillboardDraw> shadowCandidates = new ArrayList<>();
-	private final Set<Renderable> occludedActors = IdentitySets.create();
-	private final Map<Renderable, BillboardTarget> deferredActors = new IdentityHashMap<>();
-	private long frameSequence;
-	private long occlusionEvidenceFrame = -1;
-	private Scene occlusionEvidenceScene;
-	private Rectangle occlusionEvidenceViewport;
-	private BillboardOcclusionQuality occlusionEvidenceQuality;
 	private int activeBillboardsGameCycle = Integer.MIN_VALUE;
 	private final BillboardInteractionState interactionState = new BillboardInteractionState();
 	private final ActorStackTracker actorStackTracker = new ActorStackTracker();
@@ -247,7 +244,8 @@ class NpcBillboardOverlay extends Overlay
 		this.requestFactory = new BillboardRenderRequestFactory(
 			client, config, debug, orientationCalculator);
 		this.targetEligibility = new BillboardTargetEligibility(
-			client, config, requestFactory, this::projectedModelCanvasBounds, this::isSceneRenderedInFront);
+			client, config, requestFactory, this::projectedModelCanvasBounds,
+			this::isRenderedCenterInFront, this::isRenderedVertexInFront);
 		this.classificationDebug = new BillboardClassificationDebug(client, config, log);
 		this.actorOverheadRenderer = new ActorOverheadRenderer(client, config);
 		setLayer(OverlayLayer.ABOVE_SCENE);
@@ -311,32 +309,14 @@ class NpcBillboardOverlay extends Overlay
 			{
 				visibleTargets = getVisibleTargets(worldView);
 			}
-			occludedActors.clear();
-			occlusionEvidenceFrame = frameSequence;
-			occlusionEvidenceScene = worldView.getScene();
-			occlusionEvidenceViewport = getViewportBounds();
-			occlusionEvidenceQuality = BillboardOcclusionQuality.normalize(config.billboardOcclusionQuality());
+
 			interactionState.update(client, groundItemTracker.entries());
 			frameUpdatePlans.clear();
 			frameSnapshots.clear();
+			frameActorObservations.clear();
 			compositeResizes.clear();
-			try (Timer timer = performanceMetrics.time("Schedule frame updates"))
-			{
-				visibleTargets.addAll(deferredActors.values());
-				visibleTargets = sortTargetsForRender(visibleTargets);
-				List<BillboardTarget> updateTargets = visibleTargets;
-				if (!deferredActors.isEmpty())
-				{
-					updateTargets = new ArrayList<>(visibleTargets);
-					updateTargets.removeIf(target -> deferredActors.containsKey(target.renderable));
-				}
-				scheduleFrameUpdates(updateTargets, client.getGameCycle());
-			}
 			List<PreparedBillboardDraw> preparedDraws = new ArrayList<>(visibleTargets.size());
-			for (int i = 0; i < visibleTargets.size(); i++)
-			{
-				renderTarget(visibleTargets.get(i), i + 1, preparedDraws);
-			}
+			prepareTargetDraws(visibleTargets, preparedDraws);
 			preparedDraws.removeIf(draw ->
 			{
 				GroundItemPile pile = groundPiles.get(draw.request.renderable);
@@ -365,7 +345,7 @@ class NpcBillboardOverlay extends Overlay
 				&& !staticScenery.isReplaced(draw.occlusionIgnoredTileObject)
                 && (modelCompatibility == null || !modelCompatibility.replaces(draw.occlusionIgnoredTileObject)));
 			compositePreparedDraws(graphics, preparedDraws);
-			preparedDraws.removeIf(draw -> draw.shadowOnly);
+
 			try (Timer timer = performanceMetrics.time("Render actor overheads"))
 			{
 				actorOverheadRenderer.render(graphics, preparedDraws);
@@ -379,6 +359,8 @@ class NpcBillboardOverlay extends Overlay
 			depthCalculator.endRender();
 			groundAnchorsActive=false;
 			frameGroundAnchors.clear();
+			actorPreviewGeometry.clear();
+			frameActorObservations.clear();
 			performanceMetrics.finishFrame();
 			drawPerformanceMetrics(graphics);
 		}
@@ -451,9 +433,6 @@ class NpcBillboardOverlay extends Overlay
 	private void clearActiveState()
 	{
 		worldOcclusionCollector.clear();
-		occludedActors.clear();
-		deferredActors.clear();
-		occlusionEvidenceScene = null;
 		activeRenderableTargets.clear();
 		actorStackTracker.clear();
 		actorDrawOrderTracker.clear();
@@ -481,7 +460,6 @@ class NpcBillboardOverlay extends Overlay
 		classificationDebug.clear();
 		billboardUpdateStates.clear();
 		frameUpdatePlans.clear();
-		forceActorResizeRedraws.clear();
 		actorResizeObservations.clear();
 		frameSnapshots.clear();
 		compositeResizes.clear();
@@ -526,7 +504,7 @@ class NpcBillboardOverlay extends Overlay
 		shadowCandidates.clear();
 		shadowScratch.clear();
 		billboardCache.clear();
-		forceActorResizeRedraws.clear();
+		crowdActors.clear();
 		actorResizeObservations.clear();
 		frameSnapshots.clear();
 		compositeResizes.clear();
@@ -561,7 +539,6 @@ class NpcBillboardOverlay extends Overlay
 		actorResizeObservations.put(actor, resized);
 		if (resized)
 		{
-			forceActorResizeRedraws.add(actor);
 			return true;
 		}
 		return false;
@@ -598,13 +575,11 @@ class NpcBillboardOverlay extends Overlay
 
 	void beginFrame()
 	{
-		frameSequence++;
 		frameGroundAnchors.clear();
 		if (worldViewVisibility != null)
 		{
 			worldViewVisibility.beginFrame();
 		}
-		forceActorResizeRedraws.clear();
 		actorResizeObservations.clear();
 		frameSnapshots.clear();
 		compositeResizes.clear();
@@ -643,6 +618,7 @@ class NpcBillboardOverlay extends Overlay
 
 	void prepareFrame(WorldView worldView)
 	{
+		depthCalculator.beginRender();
 		try (Timer ignored = performanceMetrics.time("Prepare frame"))
 		{
 			ensureActiveBillboardsCurrent(worldView);
@@ -650,6 +626,10 @@ class NpcBillboardOverlay extends Overlay
 			{
 				modelCompatibility.publishSuppression(visibility.activeTileObjects, billboardCache::contains);
 			}
+		}
+		finally
+		{
+			depthCalculator.endRender();
 		}
 	}
 
@@ -1029,16 +1009,12 @@ class NpcBillboardOverlay extends Overlay
 		return composite;
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 	private static final class ExportRenderedPart
 	{
 		private final BufferedImage image;
 		private final Rectangle bounds;
 
-		private ExportRenderedPart(BufferedImage image, Rectangle bounds)
-		{
-			this.image = image;
-			this.bounds = bounds;
-		}
 	}
 
 	private boolean wasSceneRenderableDrawnLastFrame(Renderable renderable)
@@ -1131,6 +1107,160 @@ class NpcBillboardOverlay extends Overlay
 			&& (!clientThread || tileObjectHasCachedBillboard(tileObject));
 	}
 
+	private final Map<Renderable, BillboardDrawGeometry> actorPreviewGeometry = new IdentityHashMap<>();
+	private static final long CROWD_BUDGET_NANOS = 6_000_000L;
+	private final Map<Actor, CrowdActor> crowdActors = new IdentityHashMap<>();
+
+	long crowdNanoTime()
+	{
+		return System.nanoTime();
+	}
+
+	private static final class CrowdActor
+	{
+		final BillboardUpdateState state;
+		int lastAttempt = Integer.MIN_VALUE;
+		int signature;
+		int bottomY;
+		BillboardModelBounds.ActorMeasurement measurement;
+
+		CrowdActor(double quality)
+		{
+			state = new BillboardUpdateState(quality);
+		}
+	}
+
+	private void prepareTargetDraws(List<BillboardTarget> targets, List<PreparedBillboardDraw> draws)
+	{
+		int cycle = client.getGameCycle();
+		List<BillboardTarget> actors = new ArrayList<>();
+		if (config.adaptiveCrowdAnimation())
+			for (BillboardTarget target : targets)
+				if (target.renderable instanceof Actor) actors.add(target);
+
+		List<BillboardTarget> ordinary;
+		Map<Actor, Integer> distant = new IdentityHashMap<>();
+		long started = crowdNanoTime();
+		try (Timer timer = performanceMetrics.time("Schedule frame updates"))
+		{
+			targets = sortTargetsForRender(targets);
+			ordinary = targets;
+			if (actors.size() >= 32)
+			{
+				actors.removeIf(t -> t.renderable == client.getLocalPlayer() || t.renderable == interactionState.priorityTarget());
+				LocalPoint player = WorldViewLocationResolver.toMainWorld(client, client.getLocalPlayer());
+				Map<BillboardTarget, Double> distances = new IdentityHashMap<>();
+				for (BillboardTarget target : actors)
+				{
+					LocalPoint point = WorldViewLocationResolver.toMainWorld(client, (Actor) target.renderable);
+					distances.put(target, player != null && point != null ? player.distanceTo(point) : target.getDepth());
+				}
+				actors.sort(Comparator.<BillboardTarget>comparingDouble(distances::get)
+					.thenComparingLong(t -> t.targetKey.stableSortOrder()));
+				for (int i = 8; i < actors.size(); i++) distant.put((Actor) actors.get(i).renderable, 0);
+				ordinary = new ArrayList<>(targets.size() - distant.size());
+				for (int i = 0; i < targets.size(); i++)
+				{
+					BillboardTarget target = targets.get(i);
+					if (distant.containsKey(target.renderable)) distant.put((Actor) target.renderable, i + 1);
+					else ordinary.add(target);
+				}
+			}
+			crowdActors.keySet().retainAll(distant.keySet());
+			scheduleFrameUpdates(ordinary, cycle);
+		}
+		long spent = crowdNanoTime() - started;
+		for (int i = 0; i < targets.size(); i++)
+		{
+			BillboardTarget target = targets.get(i);
+			if (distant.containsKey(target.renderable)) continue;
+			long start = !distant.isEmpty() && target.renderable instanceof Actor ? crowdNanoTime() : 0;
+			renderTarget(target, i + 1, draws);
+			if (start != 0) spent += crowdNanoTime() - start;
+		}
+		if (distant.isEmpty()) return;
+
+		FrameCaptureSettings settings = new FrameCaptureSettings();
+		actors.removeIf(t -> !distant.containsKey(t.renderable));
+		for (BillboardTarget target : actors)
+			crowdActors.computeIfAbsent((Actor) target.renderable, ignored -> new CrowdActor(settings.qualityScale));
+		actors.sort(Comparator.comparingInt(t -> crowdActors.get(t.renderable).lastAttempt));
+		int remaining = settings.maxDraws - frameUpdatePlans.size();
+		int refreshWindow = Math.min(50, (int) Math.ceil(4 * settings.minimumInterval));
+		int overdueAllowance = (actors.size() + refreshWindow - 1) / refreshWindow;
+		for (BillboardTarget target : actors)
+		{
+			long start = crowdNanoTime();
+			try (Timer timer = performanceMetrics.time("Per-target billboard render"))
+			{
+				if (prepareDistantActor(target, distant.get(target.renderable), cycle, settings, remaining, spent, overdueAllowance, refreshWindow, draws))
+				{
+					remaining--;
+					overdueAllowance--;
+				}
+			}
+			spent += crowdNanoTime() - start;
+		}
+		draws.sort(Comparator.comparingInt(draw -> draw.paintOrder));
+	}
+
+	private boolean prepareDistantActor(BillboardTarget target, int order, int cycle, FrameCaptureSettings settings,
+		int remaining, long spent, int overdueAllowance, int refreshWindow, List<PreparedBillboardDraw> draws)
+	{
+		Actor actor = (Actor) target.renderable;
+		CrowdActor entry = crowdActors.get(actor);
+		BillboardRenderRequest request = requestFactory.buildActorPresentation(actor);
+		if (request == null) return false;
+		int signature = 31 * request.animationId + request.poseAnimationId;
+		if (actor instanceof NPC) signature = 31 * signature + ((NPC) actor).getId();
+		if (actor instanceof Player)
+		{
+			net.runelite.api.PlayerComposition composition = ((Player) actor).getPlayerComposition();
+			if (composition != null)
+			{
+				signature = 31 * signature + java.util.Arrays.hashCode(composition.getEquipmentIds());
+				signature = 31 * signature + java.util.Arrays.hashCode(composition.getColors());
+			}
+		}
+		CachedBillboard cached = billboardCache.get(actor);
+		boolean urgent = entry.measurement == null || entry.signature != signature || cached == null;
+		long age = (long) cycle - entry.lastAttempt;
+		boolean capture = remaining > 0 && age > 0 && (urgent || entry.state.isReady(cycle, true))
+			&& (spent < CROWD_BUDGET_NANOS || (overdueAllowance > 0 && age >= refreshWindow));
+		BillboardRenderResult result = null;
+		if (capture)
+		{
+			entry.lastAttempt = cycle;
+			BillboardRenderRequest live = requestFactory.build(target);
+			if (live != null && live.model != null && live.model.getVerticesCount() > 0)
+			{
+				UpdateHeuristicSnapshot snapshot = captureSnapshot(live, target.getDepth(), settings.limitFrames, settings, true);
+				entry.measurement = frameActorObservations.get(actor).measurement;
+				if (actor instanceof NPC)
+				{
+					live.model.calculateBoundsCylinder();
+					entry.bottomY = live.model.getBottomY();
+				}
+				FrameUpdatePlan plan = new FrameUpdatePlan(entry.state.qualityScale, false, entry.state, snapshot,
+					cycle, 1, settings.qualityScale, settings.minimumInterval);
+				plan.forceStateChangeRedraw = urgent || entry.state.hasCaptureException(snapshot, settings.resizePercent);
+				result = renderRenderableBillboard(live, plan, shadowTypeFor(target));
+				if (plan.isCompleted()) entry.signature = signature;
+			}
+		}
+		if (result == null && cached != null)
+			result = drawCachedBillboard(request, actor, cached, System.currentTimeMillis(), actorPreviewGeometry.get(actor));
+		if (result != null)
+		{
+			int row = BillboardNpcSurfaceOcclusion.firstOccludedRow(client, depthCalculator, request, entry.bottomY);
+			PreparedBillboardDraw draw = new PreparedBillboardDraw(request, result, order, null, row,
+				entry.measurement, actor.getModelHeight());
+			draw.stableCasterOrder = target.targetKey.stableSortOrder();
+			draws.add(draw);
+		}
+		return capture;
+	}
+
 	private void renderTarget(BillboardTarget target, int paintOrder, List<PreparedBillboardDraw> preparedDraws)
 	{
 		Actor owner = targetOwnerActor(target);
@@ -1146,24 +1276,32 @@ class NpcBillboardOverlay extends Overlay
 				return;
 			}
 
-			BillboardRenderRequest request;
-			request = requestFactory.build(target);
+			FrameUpdatePlan updatePlan = frameUpdatePlans.get(target.targetKey);
+			ActorFrameObservation held = updatePlan == null && target.renderable instanceof Actor
+				? frameActorObservations.get((Actor) target.renderable) : null;
+			CachedBillboard cached = held != null ? billboardCache.get(target.renderable) : null;
+			if (cached == null) held = null;
+			BillboardRenderRequest request = held != null ? held.presentation : requestFactory.build(target);
 			if (request == null)
 			{
 				return;
 			}
 
-			BillboardRenderResult result = renderRenderableBillboard(request, frameUpdatePlans.get(target.targetKey), shadowTypeFor(target));
+			BillboardRenderResult result = held != null
+				? drawCachedBillboard(request, target.renderable, cached, System.currentTimeMillis(), actorPreviewGeometry.get(target.renderable))
+				: renderRenderableBillboard(request, updatePlan, shadowTypeFor(target));
 			if (result == null)
 			{
 				return;
 			}
 
 			isReadyToRedrawDebug(target);
-			PreparedBillboardDraw draw = new PreparedBillboardDraw(request, result, paintOrder, null,
-				BillboardNpcSurfaceOcclusion.firstOccludedRow(client, depthCalculator, request));
+			PreparedBillboardDraw draw = held != null
+				? new PreparedBillboardDraw(request, result, paintOrder, null,
+					held.surfaceRow, held.measurement, held.modelHeight)
+				: new PreparedBillboardDraw(request, result, paintOrder, null,
+					BillboardNpcSurfaceOcclusion.firstOccludedRow(client, depthCalculator, request));
 			draw.stableCasterOrder = target.targetKey.stableSortOrder();
-			draw.shadowOnly = deferredActors.containsKey(target.renderable);
 			preparedDraws.add(draw);
 		}
 	}
@@ -1213,7 +1351,7 @@ class NpcBillboardOverlay extends Overlay
 
 	private boolean isReadyToRedrawDebug(BillboardTarget target)
 	{
-		if (target == null || frameUpdatePlans.containsKey(target.targetKey))
+		if (!config.debugShowFrameRedraws() || target == null || frameUpdatePlans.containsKey(target.targetKey))
 		{
 			return false;
 		}
@@ -1243,13 +1381,17 @@ class NpcBillboardOverlay extends Overlay
 		BillboardRenderResult shadow)
 	{
 		CachedBillboard cached = request != null ? billboardCache.get(request.renderable) : null;
+		int redrawWidth = cached != null ? cached.consumeDebugRedrawOutlineWidth() : 0;
+		boolean invalidated = cached != null && cached.consumeDebugFrameInvalidated();
+		Color invalidatedColor = cached != null ? cached.consumeDebugFrameInvalidatedColor() : null;
+		if (!config.debugShowFrameRedraws() && !config.debugDrawBillboardOutline()) return;
 		NpcSnapDebug.RenderDebug renderDebug = NpcSnapDebug.RenderDebug.forGeometry(
 			result.geometry,
 			paintOrder,
-			cached != null ? cached.consumeDebugRedrawOutlineWidth() : 0,
+			redrawWidth,
 			cached != null ? Long.hashCode(cached.lastRedrawMillis()) ^ System.identityHashCode(request.renderable) : 0,
-			cached != null && cached.consumeDebugFrameInvalidated(),
-			cached != null ? cached.consumeDebugFrameInvalidatedColor() : null,
+			invalidated,
+			invalidatedColor,
 			cached != null ? cached.debugRedrawReasons() : Collections.emptySet()
 		);
 		debug.drawBillboardDebugForeground(graphics, renderDebug);
@@ -1355,7 +1497,7 @@ class NpcBillboardOverlay extends Overlay
 					draw.highlightFeather = highlights.feather();
 				}
 				if (quality == BillboardOcclusionQuality.OFF) continue;
-				if (worldOcclusionCollector.addInterest(draw.visualBounds(), viewportBounds))
+				if (worldOcclusionCollector.addDrawInterest(draw, viewportBounds))
 				{
 					liveTraces.add(new BillboardWorldOcclusionCollector.TraceTarget(draw.request.localPoint, draw.request.plane));
 				}
@@ -1367,16 +1509,19 @@ class NpcBillboardOverlay extends Overlay
 					billboardedObjects.add(draw.occlusionIgnoredTileObject);
 				}
 			}
-			try (Timer timer = performanceMetrics.time("Collect terrain occluders"))
+			if (!liveTraces.isEmpty())
 			{
-				worldOcclusionCollector.collectTerrainOccluders(occlusionWorldView, liveTraces,
-					quality, sceneRenderables.previousSnapshot(),
-					billboardedObjects);
-			}
-			try (Timer timer = performanceMetrics.time("Collect nested occluders"))
-			{
-				worldOcclusionCollector.collectNestedOccluders(occlusionWorldView, worldViewVisibility,
-					quality, sceneRenderables.previousSnapshot(), billboardedObjects);
+				Set<Renderable> renderEvidence = client.isGpu() ? Collections.emptySet() : sceneRenderables.previousSnapshot();
+				try (Timer timer = performanceMetrics.time("Collect terrain occluders"))
+				{
+					worldOcclusionCollector.collectTerrainOccluders(occlusionWorldView, liveTraces,
+						quality, renderEvidence, billboardedObjects);
+				}
+				try (Timer timer = performanceMetrics.time("Collect nested occluders"))
+				{
+					worldOcclusionCollector.collectNestedOccluders(occlusionWorldView, worldViewVisibility,
+						quality, renderEvidence, billboardedObjects);
+				}
 			}
 			try (Timer maskTimer = performanceMetrics.time("Prepare occlusion mask"))
 			{
@@ -1392,22 +1537,14 @@ class NpcBillboardOverlay extends Overlay
 				for (int i = preparedDraws.size() - 1; i >= 0; i--)
 				{
 					PreparedBillboardDraw draw = preparedDraws.get(i);
-					boolean hidden = frameBuffer.blit(draw, viewportX, viewportY, viewportWidth,
-						viewportHeight, debugPixels, draw.shadowOnly, proveOcclusion);
-					if (hidden && draw.request.renderable instanceof Actor)
-					{
-						occludedActors.add(draw.request.renderable);
-					}
+					frameBuffer.blit(draw, viewportX, viewportY, viewportWidth, viewportHeight, debugPixels, proveOcclusion);
 				}
 			}
 
-			graphics.drawImage(frameBuffer.image(), viewportX, viewportY, null);
+			frameBuffer.present(graphics, viewportX, viewportY);
 			for (PreparedBillboardDraw draw : preparedDraws)
 			{
-				if (!draw.shadowOnly)
-				{
-					drawRenderDebug(graphics, draw.result, draw.request, draw.paintOrder, draw.shadow);
-				}
+				drawRenderDebug(graphics, draw.result, draw.request, draw.paintOrder, draw.shadow);
 			}
 		}
 	}
@@ -1420,7 +1557,9 @@ class NpcBillboardOverlay extends Overlay
 		}
 
 		BillboardRenderRequest request = draw.request;
-		double baseHeight = tileHeightAt(request.localPoint.getX(), request.localPoint.getY(), request.plane);
+		double baseHeight = request.renderable instanceof Actor
+			? actorWorldHeight((Actor) request.renderable, request) + request.verticalOffset
+			: tileHeightAt(request.localPoint.getX(), request.localPoint.getY(), request.plane);
 		return BillboardDepthSurface.from(depthCalculator, draw, baseHeight);
 	}
 
@@ -1574,7 +1713,8 @@ class NpcBillboardOverlay extends Overlay
 			return combined;
 		}
 
-		return buildSortPreviewBounds(requestFactory.build(target));
+		return buildSortPreviewBounds(target.renderable instanceof Actor && billboardCache.contains(target.renderable)
+			? requestFactory.buildActorPresentation((Actor) target.renderable) : requestFactory.build(target));
 	}
 
 	private Rectangle buildSortPreviewBounds(BillboardRenderRequest request)
@@ -1590,6 +1730,8 @@ class NpcBillboardOverlay extends Overlay
 		BillboardDrawGeometry geometry = bounds != null
 			? buildDrawGeometry(request, request.renderable, bounds, contentBounds)
 			: null;
+		if (cached != null && request.renderable instanceof Actor && geometry != null)
+			actorPreviewGeometry.put(request.renderable, geometry);
 		return geometry != null ? geometry.bounds : null;
 	}
 
@@ -1660,7 +1802,6 @@ class NpcBillboardOverlay extends Overlay
 		}
 
 		activeRenderableTargets.clear();
-		deferredActors.clear();
 		clearActiveSelections();
 		activeBillboardsGameCycle = gameCycle;
 		frameUpdatePlans.clear();
@@ -1690,23 +1831,6 @@ class NpcBillboardOverlay extends Overlay
 			.thenComparingDouble(BillboardTarget::getDepth)
 			.thenComparingLong(target -> target.targetKey.stableSortOrder()));
 		int limit = Math.max(1, config.billboardMaxEntities());
-		// Current scene depth is available only after RuneLite has drawn the scene.
-		// Previous proof changes slot allocation and leaves the native model eligible.
-		boolean useOcclusionEvidence = candidates.size() > limit && !occludedActors.isEmpty()
-			&& occlusionEvidenceFrame == frameSequence - 1 && occlusionEvidenceScene == worldView.getScene() && getViewportBounds().equals(occlusionEvidenceViewport)
-			&& occlusionEvidenceQuality == BillboardOcclusionQuality.normalize(config.billboardOcclusionQuality())
-			&& occlusionEvidenceQuality != BillboardOcclusionQuality.OFF
-			&& !config.debugDrawBillboardOcclusionMask() && !config.debugLogBillboardOcclusion();
-		List<BillboardTarget> skippedActors = new ArrayList<>();
-		Set<Actor> stackedActors = IdentitySets.create();
-		if (useOcclusionEvidence)
-		{
-			for (List<Actor> stack : collected.actorsByTile.values())
-			{
-				if (stack.size() > 1) stackedActors.addAll(stack);
-			}
-			interactionState.update(client, groundItemTracker.entries());
-		}
 		Set<GroundItemPile> consideredPiles = IdentitySets.create();
 		for (BillboardTarget target : candidates)
 		{
@@ -1725,28 +1849,8 @@ class NpcBillboardOverlay extends Overlay
 				continue;
 			}
 
-			if (useOcclusionEvidence && occludedActors.contains(target.renderable)
-				&& target.renderable != client.getLocalPlayer() && !stackedActors.contains(target.renderable)
-				&& target.renderable != interactionState.hovered && target.renderable != interactionState.interacted
-				&& billboardCache.contains(target.renderable) && skippedActors.size() < config.billboardMaxEntities())
-			{
-				skippedActors.add(target);
-				continue;
-			}
 			selectTarget(target);
 			limit--;
-		}
-		for (BillboardTarget target : skippedActors)
-		{
-			if (limit > 0)
-			{
-				selectTarget(target);
-				limit--;
-			}
-			else
-			{
-				deferredActors.put(target.renderable, target);
-			}
 		}
 		occlusionWorldView = worldView;
 		markSuppressedStackedActors(collected);
@@ -1876,6 +1980,12 @@ class NpcBillboardOverlay extends Overlay
 
 	private void scheduleFrameUpdates(List<BillboardTarget> orderedTargets, int gameCycle)
 	{
+		if (orderedTargets.isEmpty())
+		{
+			pruneRenderQueue(Collections.emptySet());
+			return;
+		}
+		FrameCaptureSettings settings = new FrameCaptureSettings();
 		Map<BillboardTargetKey, BillboardTarget> candidatesByKey = new HashMap<>();
 		for (BillboardTarget candidate : orderedTargets)
 		{
@@ -1883,40 +1993,31 @@ class NpcBillboardOverlay extends Overlay
 		}
 
 		pruneRenderQueue(candidatesByKey.keySet());
-		appendNewQueueEntries(orderedTargets);
-		reprioritizeRenderQueue(candidatesByKey, gameCycle);
+		appendNewQueueEntries(orderedTargets, settings);
+		reprioritizeRenderQueue(candidatesByKey, gameCycle, settings);
 
-		int maxDraws = Math.max(1, config.billboardMaxDrawsPerFrame());
+		int maxDraws = settings.maxDraws;
 		int baseRefreshInterval = Math.max(1, (int) Math.ceil((double) Math.max(1, orderedTargets.size()) / maxDraws));
 		int queueBudget = updateQueue.size();
-		Set<BillboardTargetKey> seenThisFrame = new HashSet<>();
 		int scheduled = 0;
 		while (queueBudget-- > 0 && scheduled < maxDraws && !updateQueue.isEmpty())
 		{
-			BillboardTargetKey key = updateQueue.pollFirst();
-			if (!seenThisFrame.add(key))
-			{
-				continue;
-			}
-
+			// Each of the existing keys is considered at most once before the budget runs out.
+			BillboardTargetKey key = updateQueue.rotateFirst();
 			BillboardTarget target = candidatesByKey.get(key);
-			if (target == null)
-			{
-				continue;
-			}
 
-			UpdateHeuristicSnapshot snapshot = buildUpdateHeuristicSnapshot(target);
-			BillboardUpdateState updateState = billboardUpdateStates.computeIfAbsent(key, ignored -> new BillboardUpdateState(renderQualityScale()));
-			boolean forceActorResizeRedraw = config.enableAnimationFrameSnapping()
-				&& (updateState.resized(snapshot, config.redrawOnClickboxResizePercent()) || compositeResizes.contains(key)
+			UpdateHeuristicSnapshot snapshot = frameSnapshots.get(key);
+			BillboardUpdateState updateState = billboardUpdateStates.get(key);
+			boolean forceActorResizeRedraw = settings.limitFrames
+				&& (updateState.resized(snapshot, settings.resizePercent) || compositeResizes.contains(key)
 					|| (target.renderable instanceof Actor && shouldForceActorResizeRedraw((Actor) target.renderable)));
 			boolean stateChange = updateState.hasCaptureException(snapshot,
-				config.enableAnimationFrameSnapping() ? config.redrawOnClickboxResizePercent() : 0);
+				settings.limitFrames ? settings.resizePercent : 0);
+			boolean hasCached = targetHasCachedBillboard(target);
 			boolean bypassCadence = forceActorResizeRedraw
-				|| stateChange || !targetHasCachedBillboard(target);
-			if (!bypassCadence && !updateState.isReady(gameCycle, targetHasCachedBillboard(target)))
+				|| stateChange || !hasCached;
+			if (!bypassCadence && !updateState.isReady(gameCycle, true))
 			{
-				requeueTarget(key);
 				continue;
 			}
 
@@ -1926,7 +2027,6 @@ class NpcBillboardOverlay extends Overlay
 				&& !needsBillboardRedraw(target, qualityScale))
 			{
 				updateState.defer(gameCycle, baseRefreshInterval);
-				requeueTarget(key);
 				continue;
 			}
 
@@ -1937,17 +2037,17 @@ class NpcBillboardOverlay extends Overlay
 				snapshot,
 				gameCycle,
 				baseRefreshInterval,
-				renderQualityScale(),
-				minimumAnimatedRedrawInterval()));
+				settings.qualityScale,
+				settings.minimumInterval));
 			FrameUpdatePlan plan = frameUpdatePlans.get(key);
 			plan.forceStateChangeRedraw = stateChange;
 			if (stateChange) plan.redrawReasons.add(BillboardRedrawReason.CAPTURE_STATE_CHANGE);
-			requeueTarget(key);
 			scheduled++;
 		}
 	}
 
-	private void reprioritizeRenderQueue(Map<BillboardTargetKey, BillboardTarget> candidatesByKey, int gameCycle)
+	private void reprioritizeRenderQueue(Map<BillboardTargetKey, BillboardTarget> candidatesByKey, int gameCycle,
+		FrameCaptureSettings settings)
 	{
 		if (updateQueue.isEmpty())
 		{
@@ -1955,20 +2055,20 @@ class NpcBillboardOverlay extends Overlay
 		}
 
 		List<QueuedBillboardTarget> prioritizedTargets = new ArrayList<>(updateQueue.size());
+		Actor localPlayer = client.getLocalPlayer();
+		Renderable priorityActor = interactionState.priorityTarget();
+		boolean debugRedraws = config.debugShowFrameRedraws();
 		int queueIndex = 0;
 		for (BillboardTargetKey key : updateQueue)
 		{
 			BillboardTarget target = candidatesByKey.get(key);
-			if (target == null)
-			{
-				queueIndex++;
-				continue;
-			}
 
-			BillboardUpdateState state = billboardUpdateStates.computeIfAbsent(key, ignored -> new BillboardUpdateState(renderQualityScale()));
-			UpdateHeuristicSnapshot snapshot = buildUpdateHeuristicSnapshot(target);
-			double score = computeUpdatePriorityScore(target, state, snapshot, gameCycle, queueIndex);
-			updateQueue.putDebugScore(key, score);
+			BillboardUpdateState state = billboardUpdateStates.computeIfAbsent(key, ignored -> new BillboardUpdateState(settings.qualityScale));
+			boolean hasCached = targetHasCachedBillboard(target);
+			UpdateHeuristicSnapshot snapshot = buildUpdateHeuristicSnapshot(target, settings, hasCached);
+			double score = computeUpdatePriorityScore(target, state, snapshot, gameCycle, queueIndex,
+				hasCached, settings.resizePercent, localPlayer, priorityActor);
+			if (debugRedraws) updateQueue.putDebugScore(key, score);
 			prioritizedTargets.add(new QueuedBillboardTarget(key, score, queueIndex));
 			state.observe(snapshot);
 			queueIndex++;
@@ -1977,7 +2077,7 @@ class NpcBillboardOverlay extends Overlay
 		prioritizedTargets.sort(Comparator
 			.comparingDouble(QueuedBillboardTarget::getPriorityScore).reversed()
 			.thenComparingInt(QueuedBillboardTarget::getQueueIndex));
-		updateQueue.replaceWith(prioritizedTargets);
+		updateQueue.reorder(prioritizedTargets);
 	}
 
 	private double computeUpdatePriorityScore(
@@ -1985,15 +2085,17 @@ class NpcBillboardOverlay extends Overlay
 		BillboardUpdateState state,
 		UpdateHeuristicSnapshot snapshot,
 		int gameCycle,
-		int queueIndex
+		int queueIndex,
+		boolean hasCached,
+		int resizePercent,
+		Actor localPlayer,
+		Renderable priorityActor
 	)
 	{
 		Actor owner = targetOwnerActor(target);
-		Actor localPlayer = client.getLocalPlayer();
-		Renderable priorityActor = interactionState.priorityTarget();
 		return BillboardUpdateScore.compute(
-			targetHasCachedBillboard(target),
-			(state.resized(snapshot, config.redrawOnClickboxResizePercent()) || compositeResizes.contains(target.targetKey)),
+			hasCached,
+			(state.resized(snapshot, resizePercent) || compositeResizes.contains(target.targetKey)),
 			owner == localPlayer,
 			owner == priorityActor,
 			target.type == BillboardTargetType.ACTOR_SPOT_ANIM,
@@ -2001,12 +2103,6 @@ class NpcBillboardOverlay extends Overlay
 			snapshot,
 			gameCycle,
 			queueIndex);
-	}
-
-	private double minimumAnimatedRedrawInterval()
-	{
-		int targetFramesPerSecond = Math.max(1, config.animationFrameCount());
-		return config.enableAnimationFrameSnapping() ? Math.max(1d, 50.0d / targetFramesPerSecond) : 1d;
 	}
 
 	private void pruneRenderQueue(Set<BillboardTargetKey> validKeys)
@@ -2018,7 +2114,7 @@ class NpcBillboardOverlay extends Overlay
 		}
 	}
 
-	private void appendNewQueueEntries(List<BillboardTarget> orderedTargets)
+	private void appendNewQueueEntries(List<BillboardTarget> orderedTargets, FrameCaptureSettings settings)
 	{
 		List<BillboardTarget> newTargets = new ArrayList<>();
 		for (BillboardTarget target : orderedTargets)
@@ -2029,7 +2125,7 @@ class NpcBillboardOverlay extends Overlay
 			}
 		}
 
-		int maxDraws = Math.max(1, config.billboardMaxDrawsPerFrame());
+		int maxDraws = settings.maxDraws;
 		int newTargetCount = newTargets.size();
 		for (int i = 0; i < newTargetCount; i++)
 		{
@@ -2037,22 +2133,12 @@ class NpcBillboardOverlay extends Overlay
 			int nearPriorityIndex = (newTargetCount - 1) - i;
 			double initialQualityScale = BillboardUpdateScheduler.initialQualityScale(
 				targetHasCachedBillboard(target),
-				renderQualityScale(),
+				settings.qualityScale,
 				nearPriorityIndex,
 				maxDraws);
 			billboardUpdateStates.put(target.targetKey, new BillboardUpdateState(initialQualityScale));
-			requeueTargetFront(target.targetKey);
+			updateQueue.addFirst(target.targetKey);
 		}
-	}
-
-	private void requeueTarget(BillboardTargetKey key)
-	{
-		updateQueue.addLast(key);
-	}
-
-	private void requeueTargetFront(BillboardTargetKey key)
-	{
-		updateQueue.addFirst(key);
 	}
 
 	private void updateActiveSnapshots()
@@ -2073,99 +2159,52 @@ class NpcBillboardOverlay extends Overlay
 		Set<EffectDedupKey> claimedActorEffects = new HashSet<>();
 		Set<OccupiedTileKey> claimedActorEffectTiles = new HashSet<>();
 
-		if (ObjectClassifier.isEnabled(ClassifiedObjectType.NPC, config))
+		boolean npcs = config.applyToNpcs();
+		boolean players = config.applyToPlayers();
+		boolean effects = config.applyToGraphicsObjects();
+		List<Actor> actors = new ArrayList<>();
+		if (npcs || effects)
 		{
-			for (NPC npc : allActors(worldView, WorldView::npcs))
-			{
-				if (npc == null)
-				{
-					continue;
-				}
-				noteActorOccupancy(actorOccupancyByTile, npc);
-				if ((npc.getWorldView().isTopLevel() && !wasSceneRenderableDrawnLastFrame(npc))
-					|| !targetEligibility.actor(localPlayerLocation, npc.getLocalLocation(), npc, viewport))
-				{
-					continue;
-				}
-
-				considerTopActorCandidate(
-					topActorsByTile,
-					actorsByTile,
-					actorTargets,
-					npc,
-					BillboardTarget.forRenderable(
-						BillboardTargetType.NPC,
-						ClassifiedObjectType.NPC,
-						npc,
-						actorDepth(worldView, npc),
-						WorldViewLocationResolver.toMainWorld(client, npc),
-						npc.getWorldView().isTopLevel() ? npc.getWorldView().getPlane() : 0
-					)
-				);
-				classificationDebug.logDecision(npc, ObjectClassifier.classifyDecision(npc, client));
-			}
+			appendActors(worldView, WorldView::npcs, actors);
+		}
+		if (players || effects)
+		{
+			appendActors(worldView, WorldView::players, actors);
 		}
 
-		if (ObjectClassifier.isEnabled(ClassifiedObjectType.PLAYER, config))
+		Map<OccupiedTileKey, List<Actor>> effectOccupancy = effects ? new HashMap<>() : null;
+		for (Actor actor : actors)
 		{
-			for (Player player : allActors(worldView, WorldView::players))
+			if (effects)
 			{
-				if (player == null)
-				{
-					continue;
-				}
-				noteActorOccupancy(actorOccupancyByTile, player);
-				if ((player.getWorldView().isTopLevel() && !wasSceneRenderableDrawnLastFrame(player))
-					|| !targetEligibility.actor(localPlayerLocation, player.getLocalLocation(), player, viewport))
-				{
-					continue;
-				}
-
-				considerTopActorCandidate(
-					topActorsByTile,
-					actorsByTile,
-					actorTargets,
-					player,
-					BillboardTarget.forRenderable(
-						BillboardTargetType.PLAYER,
-						ClassifiedObjectType.PLAYER,
-						player,
-						actorDepth(worldView, player),
-						WorldViewLocationResolver.toMainWorld(client, player),
-						player.getWorldView().isTopLevel() ? player.getWorldView().getPlane() : 0
-					)
-				);
-				classificationDebug.logDecision(player, ObjectClassifier.classifyDecision(player, client));
+				noteActorOccupancy(effectOccupancy, actor);
 			}
+			boolean isNpc = actor instanceof NPC;
+			if (isNpc ? !npcs : !players)
+			{
+				continue;
+			}
+			noteActorOccupancy(actorOccupancyByTile, actor);
+			if ((actor.getWorldView().isTopLevel() && !wasSceneRenderableDrawnLastFrame(actor))
+				|| !targetEligibility.actor(localPlayerLocation, actor.getLocalLocation(), actor, viewport))
+			{
+				continue;
+			}
+			BillboardTarget target = BillboardTarget.forRenderable(
+				isNpc ? BillboardTargetType.NPC : BillboardTargetType.PLAYER,
+				isNpc ? ClassifiedObjectType.NPC : ClassifiedObjectType.PLAYER,
+				actor, actorDepth(worldView, actor), WorldViewLocationResolver.toMainWorld(client, actor),
+				actor.getWorldView().isTopLevel() ? actor.getWorldView().getPlane() : 0);
+			considerTopActorCandidate(topActorsByTile, actorsByTile, actorTargets, actor, target);
+			classificationDebug.logDecision(actor);
 		}
 
 		applyConfirmedActorStacks(topActorsByTile, actorsByTile, actorOccupancyByTile, actorTargets);
-		for (BillboardTarget actorTarget : actorTargets.values())
-		{
-			candidates.add(actorTarget);
-		}
+		candidates.addAll(actorTargets.values());
 
-		if (ObjectClassifier.isEnabled(ClassifiedObjectType.EFFECT, config))
+		if (effects)
 		{
-			List<Actor> effectActors = new ArrayList<>();
-			Map<OccupiedTileKey, List<Actor>> effectActorOccupancyByTile = new HashMap<>();
-			for (NPC npc : allActors(worldView, WorldView::npcs))
-			{
-				if (npc != null)
-				{
-					effectActors.add(npc);
-					noteActorOccupancy(effectActorOccupancyByTile, npc);
-				}
-			}
-			for (Player player : allActors(worldView, WorldView::players))
-			{
-				if (player != null)
-				{
-					effectActors.add(player);
-					noteActorOccupancy(effectActorOccupancyByTile, player);
-				}
-			}
-			for (Actor actor : effectActors)
+			for (Actor actor : actors)
 			{
 				addActorSpotAnimCandidates(
 					candidates,
@@ -2173,7 +2212,7 @@ class NpcBillboardOverlay extends Overlay
 					viewport,
 					claimedActorEffects,
 					claimedActorEffectTiles,
-					!isStackedActorTile(effectActorOccupancyByTile, actor)
+					!isStackedActorTile(effectOccupancy, actor)
 				);
 			}
 		}
@@ -2203,7 +2242,7 @@ class NpcBillboardOverlay extends Overlay
 					BillboardProjectileGeometry.localPoint(projectile),
 					projectile.getFloor()
 				));
-				classificationDebug.logDecision(projectile, ObjectClassifier.classifyDecision(projectile, client));
+				classificationDebug.logDecision(projectile);
 			}
 		}
 
@@ -2237,7 +2276,7 @@ class NpcBillboardOverlay extends Overlay
 					graphicsObject.getLocation(),
 					graphicsObject.getLevel()
 				));
-				classificationDebug.logDecision(graphicsObject, ObjectClassifier.classifyDecision(graphicsObject, client));
+				classificationDebug.logDecision(graphicsObject);
 			}
 		}
 
@@ -2363,10 +2402,9 @@ class NpcBillboardOverlay extends Overlay
 		}
 	}
 
-	private <T extends Actor> List<T> allActors(WorldView topLevel, Function<WorldView, Iterable<? extends T>> actorsInView)
+	private void appendActors(WorldView topLevel, Function<WorldView, Iterable<? extends Actor>> actorsInView, List<Actor> actors)
 	{
-		List<T> actors = new ArrayList<>();
-		Set<T> seen = IdentitySets.create();
+		Set<Actor> seen = IdentitySets.create();
 		appendOrderedIdentityDistinct(actorsInView.apply(topLevel), actors, seen);
 		if (topLevel.worldViews() != null)
 		{
@@ -2378,7 +2416,6 @@ class NpcBillboardOverlay extends Overlay
 				}
 			}
 		}
-		return actors;
 	}
 
 	private double actorDepth(WorldView topLevel, Actor player)
@@ -2562,11 +2599,7 @@ class NpcBillboardOverlay extends Overlay
 			}
 
 			candidates.add(BillboardTarget.forActorSpotAnim(actorSpotAnim, actor, depthCalculator.depth(actorSpotAnim, actor)));
-			classificationDebug.logDecision(
-				actorSpotAnim,
-				ObjectClassifier.classifyDecision(actorSpotAnim, client),
-				classificationDebug.actorDebugKey(actor)
-			);
+			classificationDebug.logDecision(actorSpotAnim, actor);
 			claimedActorEffects.add(EffectDedupKey.of(actorSpotAnim, actor));
 			if (claimTileForGraphicsDedup)
 			{
@@ -2719,25 +2752,27 @@ class NpcBillboardOverlay extends Overlay
 			bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height);
 	}
 
-	private boolean isSceneRenderedInFront(Renderable renderable, BillboardRenderRequest request)
+	private boolean isRenderedCenterInFront(Renderable renderable, BillboardRenderRequest request)
 	{
-		if (renderable == null || request == null || request.localPoint == null || !wasSceneRenderableDrawnThisFrame(renderable))
-		{
-			return false;
-		}
+		if (!hasRenderEvidence(renderable, request)) return false;
 
 		double centerDepth = depthCalculator.cameraForwardDepth(
 			request.localPoint,
 			request.plane,
 			request.verticalOffset + Math.max(0, renderable.getModelHeight() / 2.0d)
 		);
-		if (centerDepth > BillboardConstants.MIN_FORWARD_VISIBLE_DEPTH)
-		{
-			return true;
-		}
+		return centerDepth > BillboardConstants.MIN_FORWARD_VISIBLE_DEPTH;
+	}
 
-		return visitWorldVertices(request, (x, y, height) ->
+	private boolean isRenderedVertexInFront(Renderable renderable, BillboardRenderRequest request)
+	{
+		return hasRenderEvidence(renderable, request) && visitWorldVertices(request, (x, y, height) ->
 			depthCalculator.cameraForwardDepth(x, y, height) > BillboardConstants.MIN_FORWARD_VISIBLE_DEPTH);
+	}
+
+	private boolean hasRenderEvidence(Renderable renderable, BillboardRenderRequest request)
+	{
+		return renderable != null && request != null && request.localPoint != null && wasSceneRenderableDrawnThisFrame(renderable);
 	}
 
 	private interface WorldVertexVisitor
@@ -2781,49 +2816,92 @@ class NpcBillboardOverlay extends Overlay
 		return false;
 	}
 
-	private UpdateHeuristicSnapshot buildUpdateHeuristicSnapshot(BillboardTarget target)
+	private UpdateHeuristicSnapshot buildUpdateHeuristicSnapshot(BillboardTarget target, FrameCaptureSettings settings,
+		boolean hasCached)
 	{
-		if (target == null) return UpdateHeuristicSnapshot.empty();
 		return frameSnapshots.computeIfAbsent(target.targetKey, ignored ->
 		{
-			if (isCompositeObjectTarget(target)) return buildTileObjectHeuristicSnapshot(target);
+			if (isCompositeObjectTarget(target)) return buildTileObjectHeuristicSnapshot(target, settings);
 			BillboardRenderRequest request = requestFactory.build(target);
-			return request != null ? captureSnapshot(request, target.getDepth(), isCadenceControlledTarget(target))
+			return request != null ? captureSnapshot(request, target.getDepth(), settings.limitFrames, settings, hasCached)
 				: UpdateHeuristicSnapshot.forDepth(target.getDepth());
 		});
 	}
 
-	private UpdateHeuristicSnapshot captureSnapshot(BillboardRenderRequest request, double depth, boolean animated)
+	private UpdateHeuristicSnapshot captureSnapshot(BillboardRenderRequest request, double depth, boolean animated,
+		FrameCaptureSettings settings, boolean hasCached)
 	{
 		int view = 31 * (request.renderable instanceof Projectile ? orientationCalculator.relativeYaw() : request.relativeYaw)
 			+ request.relativePitch;
 		// World-plane pitch and shadows are presentation transforms of this capture.
+		boolean actor = request.renderable instanceof Actor;
+		boolean measureBounds = settings.resizePercent > 0;
 		UpdateHeuristicSnapshot snapshot = UpdateHeuristicSnapshot.forCapture(request, depth,
-			textureResolver.animatedTextureOffsetStateHash(request.model, request.animatedTextureId, System.currentTimeMillis()), view, animated, config.redrawOnClickboxResizePercent() > 0);
+			textureResolver.animatedTextureOffsetStateHash(request.model, request.animatedTextureId, System.currentTimeMillis()),
+			view, animated, measureBounds && !actor);
+		BillboardModelBounds geometry = snapshot.geometry;
+		if (actor && (measureBounds || hasCached))
+		{
+			BillboardModelBounds.ActorMeasurement measurement = BillboardModelBounds.measureActor(request.model, measureBounds);
+			geometry = measurement.bounds;
+			if (hasCached)
+			{
+				// Retain scalars only. A subsequent getModel can overwrite this actor's buffers.
+				int surfaceRow = BillboardNpcSurfaceOcclusion.firstOccludedRow(client, depthCalculator, request);
+				frameActorObservations.put((Actor) request.renderable, new ActorFrameObservation(request.withoutModel(),
+					measurement, Math.max(0, request.renderable.getModelHeight()), surfaceRow));
+			}
+		}
+		int style = request.model instanceof OwnedModel ? settings.replacementStyle : settings.nativeStyle;
 		return new UpdateHeuristicSnapshot(depth, snapshot.positionKey, snapshot.animationHash, snapshot.modelStateHash,
 			snapshot.textureStateHash, snapshot.viewHash, snapshot.animated, snapshot.animationIdentityHash,
-			31 * snapshot.appearanceHash + captureStyleHash(request), snapshot.geometry);
+			31 * snapshot.appearanceHash + style, geometry);
 	}
 
-	private int captureStyleHash(BillboardRenderRequest request)
+	private static int captureStyleHash(int hash, int quality, int color, int padding, boolean[] flags)
 	{
-		int hash = config.shadowType().ordinal() + 31 * config.billboardColorBands()
-			+ BillboardBrightness.configuredLightBoostPercent(config, request.model);
-		hash = 31 * hash + qualityKey();
-		hash = 31 * hash + config.billboardSpriteOutlineColor().getRGB();
-		hash = 31 * hash + outlinePadding();
-		boolean[] flags = {config.enableBillboardHighlightOutline(), config.enableBillboardShadowOutline(),
-			config.enableBillboardSpriteOutline(), (config.shadowType() != SpriteShadowType.OFF),
-			config.enableBillboardHighlightInline(), config.enableBillboardShadowInline(), config.enableBillboardSpriteInline()};
+		hash = 31 * hash + quality;
+		hash = 31 * hash + color;
+		hash = 31 * hash + padding;
 		for (boolean flag : flags) hash = 31 * hash + (flag ? 1 : 0);
 		return hash;
 	}
 
-	private boolean isCadenceControlledTarget(BillboardTarget target)
+	private final class FrameCaptureSettings
 	{
-		if (target == null || !config.enableAnimationFrameSnapping()) return false;
-		if (target.type != BillboardTargetType.TILE_OBJECT) return true;
-		if (target.observedTileObject == null) return false;
+		private final int maxDraws = Math.max(1, config.billboardMaxDrawsPerFrame());
+		private final int resizePercent = config.redrawOnClickboxResizePercent();
+		private final boolean limitFrames = config.enableAnimationFrameSnapping();
+		private final double qualityScale = renderQualityScale();
+		private final double minimumInterval = limitFrames ? Math.max(1d, 50d / Math.max(1, config.animationFrameCount())) : 1d;
+		private final int nativeStyle;
+		private final int replacementStyle;
+
+		private FrameCaptureSettings()
+		{
+			SpriteShadowType shadowType = config.shadowType();
+			int base = shadowType.ordinal() + 31 * config.billboardColorBands();
+			int quality = qualityKey(qualityScale), color = config.billboardSpriteOutlineColor().getRGB(), padding = outlinePadding();
+			boolean[] flags = {config.enableBillboardHighlightOutline(), config.enableBillboardShadowOutline(),
+				config.enableBillboardSpriteOutline(), shadowType != SpriteShadowType.OFF,
+				config.enableBillboardHighlightInline(), config.enableBillboardShadowInline(), config.enableBillboardSpriteInline()};
+			nativeStyle = captureStyleHash(base + config.billboardLightBoostPercent(), quality, color, padding, flags);
+			replacementStyle = captureStyleHash(base + config.retroNpcSwapperBrightness(), quality, color, padding, flags);
+		}
+	}
+
+	@lombok.RequiredArgsConstructor
+	private static final class ActorFrameObservation
+	{
+		private final BillboardRenderRequest presentation;
+		private final BillboardModelBounds.ActorMeasurement measurement;
+		private final int modelHeight;
+		private final int surfaceRow;
+	}
+
+	private boolean isCadenceControlledObject(BillboardTarget target, boolean limitFrames)
+	{
+		if (!limitFrames) return false;
 		if (BillboardUpdateScheduler.usesTileObjectAnimationCadence(target.observedTileObject.parts, true)) return true;
 		for (ObjectRenderablePart part : target.observedTileObject.parts)
 		{
@@ -2834,17 +2912,17 @@ class NpcBillboardOverlay extends Overlay
 		return false;
 	}
 
-	private UpdateHeuristicSnapshot buildTileObjectHeuristicSnapshot(BillboardTarget target)
+	private UpdateHeuristicSnapshot buildTileObjectHeuristicSnapshot(BillboardTarget target, FrameCaptureSettings settings)
 	{
 		if (target.observedTileObject == null) return UpdateHeuristicSnapshot.empty();
 		long position = 0;
 		int animation = 1, identity = 1, model = 1, appearance = target.tileObject.getId(), texture = 1, view = 1;
-		boolean animated = isCadenceControlledTarget(target);
+		boolean animated = isCadenceControlledObject(target, settings.limitFrames);
 		for (ObjectRenderablePart part : target.observedTileObject.parts)
 		{
 			BillboardRenderRequest request = requestFactory.build(target, part);
 			if (request == null) continue;
-			UpdateHeuristicSnapshot snapshot = captureSnapshot(request, target.getDepth(), animated);
+			UpdateHeuristicSnapshot snapshot = captureSnapshot(request, target.getDepth(), animated, settings, false);
 			position = 31 * position + snapshot.positionKey;
 			animation = 31 * animation + snapshot.animationHash;
 			identity = 31 * identity + snapshot.animationIdentityHash;
@@ -2854,7 +2932,7 @@ class NpcBillboardOverlay extends Overlay
 			view = 31 * view + snapshot.viewHash;
 			CachedBillboard cached = billboardCache.get(part.renderable);
 			if (animated && cached != null && snapshot.geometry != null
-				&& snapshot.geometry.exceeds(cached.modelBounds, config.redrawOnClickboxResizePercent()))
+				&& snapshot.geometry.exceeds(cached.modelBounds, settings.resizePercent))
 				compositeResizes.add(target.targetKey);
 		}
 		return new UpdateHeuristicSnapshot(target.getDepth(), position, animation, model, texture, view,
@@ -2902,7 +2980,7 @@ class NpcBillboardOverlay extends Overlay
 				continue;
 			}
 
-			Color snappedColor = NpcSnapColorBanding.snapToRamp(face.getColor(), colorBands);
+			int snappedColor = NpcSnapColorBanding.snapFacePixel(face.getArgb(), colorBands);
 			BillboardFaceRasterizer.rasterizeSolidFace(
 				imagePixels,
 				imageWidth,
@@ -2910,7 +2988,7 @@ class NpcBillboardOverlay extends Overlay
 				imageBounds,
 				qualityScale,
 				face,
-				snappedColor.getRGB()
+				snappedColor
 			);
 		}
 
@@ -2936,11 +3014,6 @@ class NpcBillboardOverlay extends Overlay
 	private double renderQualityScale()
 	{
 		return BillboardRenderQuality.fromPercent(config.renderBillboardQuality());
-	}
-
-	private int qualityKey()
-	{
-		return BillboardRenderQuality.key(renderQualityScale());
 	}
 
 	private double renderQualityScale(double qualityScale)
@@ -2997,7 +3070,8 @@ class NpcBillboardOverlay extends Overlay
 		boolean cullBackFaces
 	)
 	{
-		List<FaceDraw> faces = new ArrayList<>(model.getFaceCount());
+		int faceCount = model.getFaceCount();
+		List<FaceDraw> faces = new ArrayList<>(faceCount);
 		int[] faceIndices1 = model.getFaceIndices1();
 		int[] faceIndices2 = model.getFaceIndices2();
 		int[] faceIndices3 = model.getFaceIndices3();
@@ -3010,7 +3084,7 @@ class NpcBillboardOverlay extends Overlay
 		int textureStateHash = 1;
 		int lightBoostPercent = BillboardBrightness.effectiveLightBoostPercent(client, config, model);
 
-		for (int face = 0; face < model.getFaceCount(); face++)
+		for (int face = 0; face < faceCount; face++)
 		{
 			int a = faceIndices1[face];
 			int b = faceIndices2[face];
@@ -3026,55 +3100,36 @@ class NpcBillboardOverlay extends Overlay
 
 			int alpha = transparencies == null || face >= transparencies.length ? 255 : 255 - (transparencies[face] & 0xFF);
 			int textureId = textures != null && face < textures.length ? Short.toUnsignedInt(textures[face]) : 0xFFFF;
-			Color rawColor = BillboardColorUtils.resolveFaceColor(face, faceColors1, faceColors2, faceColors3,
+			int rawColor = BillboardColorUtils.resolveFaceArgb(face, faceColors1, faceColors2, faceColors3,
 				unlitFaceColors, alpha, textureId == 0xFFFF ? model : null);
 			if (BillboardColorUtils.isSkippedCapeArtifactFaceColor(rawColor))
 			{
 				continue;
 			}
-			Color color = BillboardColorUtils.applyLightBoost(rawColor, lightBoostPercent);
+			int color = BillboardColorUtils.applyLightBoost(rawColor, lightBoostPercent);
 
-			double depth = (
-				spriteDepth[a] +
-				spriteDepth[b] +
-				spriteDepth[c]
-			) / 3.0;
-
+			double depth = (spriteDepth[a] + spriteDepth[b] + spriteDepth[c]) / 3.0;
+			TextureSample sample = null;
+			TextureUvs uvs = null;
 			if (textureId != 0xFFFF)
 			{
-				TextureSample textureSample = textureResolver.resolveTextureSample(textureId, nowMillis, animatedTextureId);
-				TextureUvs textureUvs = textureResolver.computeTextureUvs(model, face);
-				if (textureSample != null && textureUvs != null)
+				sample = textureResolver.resolveTextureSample(textureId, nowMillis, animatedTextureId);
+				uvs = textureResolver.computeTextureUvs(model, face);
+				if (sample != null && uvs != null)
 				{
-					textureStateHash = (31 * textureStateHash) + textureSample.stateHash;
-					faces.add(new FaceDraw(
-						Math.round(spriteX[a]),
-						Math.round(spriteY[a]),
-						Math.round(spriteX[b]),
-						Math.round(spriteY[b]),
-						Math.round(spriteX[c]),
-						Math.round(spriteY[c]),
-						color,
-						depth,
-						textureSample,
-						textureUvs
-					));
-					continue;
+					textureStateHash = 31 * textureStateHash + sample.stateHash;
+				}
+				else
+				{
+					sample = null;
+					uvs = null;
 				}
 			}
-
 			faces.add(new FaceDraw(
-				Math.round(spriteX[a]),
-				Math.round(spriteY[a]),
-				Math.round(spriteX[b]),
-				Math.round(spriteY[b]),
-				Math.round(spriteX[c]),
-				Math.round(spriteY[c]),
-				color,
-				depth,
-				null,
-				null
-			));
+				Math.round(spriteX[a]), Math.round(spriteY[a]),
+				Math.round(spriteX[b]), Math.round(spriteY[b]),
+				Math.round(spriteX[c]), Math.round(spriteY[c]),
+				color, depth, sample, uvs));
 		}
 
 		return new BuiltFaces(faces, textureStateHash);
@@ -3087,22 +3142,23 @@ class NpcBillboardOverlay extends Overlay
 		Renderable renderable = request.renderable;
 		Model model = request.model;
 		LocalPoint localPoint = request.localPoint;
-		if (model == null || localPoint == null)
-		{
-			return null;
-		}
-
-		int vertexCount = model.getVerticesCount();
-		if (vertexCount <= 0)
+		if (localPoint == null)
 		{
 			return null;
 		}
 
 		long nowMillis = System.currentTimeMillis();
 		CachedBillboard cached = billboardCache.get(renderable);
+		int vertexCount = model == null ? 0 : model.getVerticesCount();
+		if (vertexCount <= 0)
+		{
+			return renderable instanceof Actor && cached != null
+				? drawCachedBillboard(request, renderable, cached, nowMillis, null) : null;
+		}
 		boolean cacheInvalidated = false;
 		boolean spriteRedrawn = false;
 		boolean updatePlanSucceeded = false;
+		BillboardDrawGeometry reusableGeometry = null;
 		if (updatePlan != null)
 		{
 			ensureSpriteScratchCapacity(vertexCount);
@@ -3122,7 +3178,6 @@ class NpcBillboardOverlay extends Overlay
 			{
 				List<FaceDraw> faces = builtFaces.faces;
 				Rectangle sourceBounds;
-				faces.sort(Comparator.comparingDouble(FaceDraw::getDepth).reversed());
 				sourceBounds = BillboardGeometryUtils.computeBounds(faces);
 				if (BillboardGeometryUtils.isUsableSourceBounds(sourceBounds))
 				{
@@ -3132,7 +3187,7 @@ class NpcBillboardOverlay extends Overlay
 					previewGeometry = buildDrawGeometry(request, renderable, imageBounds, sourceBounds);
 					if (previewGeometry == null)
 					{
-						return cached == null ? null : drawCachedBillboard(request, renderable, cached, nowMillis);
+						return cached == null ? null : drawCachedBillboard(request, renderable, cached, nowMillis, null);
 					}
 
 					BillboardCacheKey cacheKey;
@@ -3154,9 +3209,14 @@ class NpcBillboardOverlay extends Overlay
 					{
 						cached.touch(nowMillis);
 						updatePlanSucceeded = true;
+						if (imageBounds.equals(cached.bounds) && sourceBounds.equals(cached.contentBounds))
+						{
+							reusableGeometry = previewGeometry;
+						}
 					}
 					if (cacheInvalidated)
 					{
+						faces.sort(Comparator.comparingDouble(FaceDraw::getDepth).reversed());
 						SpriteCapture rendered = renderBillboardImage(
 							faces,
 							sourceBounds,
@@ -3167,18 +3227,14 @@ class NpcBillboardOverlay extends Overlay
 						if (rendered != null)
 						{
 							BillboardModelBounds modelBounds = BillboardModelBounds.sample(model, renderable instanceof Projectile);
-							cached = new CachedBillboard(cacheKey, imageBounds, sourceBounds, rendered, nowMillis,
-								null, modelBounds);
+							cached = new CachedBillboard(cacheKey, imageBounds, sourceBounds, rendered, nowMillis, modelBounds);
 							debug.recordBillboardRedraw(cached, updatePlan.redrawReasons);
 							billboardCache.put(renderable, cached);
 							actorResizeObservations.remove(renderable);
-							forceActorResizeRedraws.remove(renderable);
 							spriteRedrawn = true;
 							updatePlanSucceeded = true;
+							reusableGeometry = previewGeometry;
 						}
-					}
-					if (cacheInvalidated)
-					{
 					}
 				}
 			}
@@ -3194,14 +3250,15 @@ class NpcBillboardOverlay extends Overlay
 			updatePlan.partSucceeded(renderable);
 		}
 
-		return drawCachedBillboard(request, renderable, cached, spriteRedrawn ? -1L : nowMillis);
+		return drawCachedBillboard(request, renderable, cached, spriteRedrawn ? -1L : nowMillis, reusableGeometry);
 	}
 
 	private BillboardRenderResult drawCachedBillboard(
 		BillboardRenderRequest request,
 		Renderable renderable,
 		CachedBillboard cached,
-		long touchMillis)
+		long touchMillis,
+		BillboardDrawGeometry reusableGeometry)
 	{
 		if (touchMillis >= 0L)
 		{
@@ -3211,7 +3268,8 @@ class NpcBillboardOverlay extends Overlay
 		if (renderable instanceof Actor)
 			debug.recordActorFrames((Actor) renderable, request.animationId, request.animationFrame,
 				cached.key.animationFrame, request.poseAnimationFrame, cached.key.poseAnimationFrame);
-		BillboardDrawGeometry geometry = buildDrawGeometry(request, renderable, cached.bounds, cached.contentBounds);
+		BillboardDrawGeometry geometry = reusableGeometry != null ? reusableGeometry
+			: buildDrawGeometry(request, renderable, cached.bounds, cached.contentBounds);
 		if (geometry == null) return null;
 		return new BillboardRenderResult(geometry, cached.image, cached.bounds);
 	}
@@ -3400,9 +3458,10 @@ class NpcBillboardOverlay extends Overlay
 		// mutable model height. Effects retain their specialized anchors below.
 		boolean modelOrigin = !(renderable instanceof Projectile)
 			&& !(renderable instanceof ActorSpotAnim) && !(renderable instanceof GraphicsObject);
-		BillboardCanvasPoint base = modelOrigin
-			? depthCalculator.projectCanvasPoint(request.localPoint, request.plane, request.verticalOffset)
-			: null;
+		BillboardCanvasPoint base = actor && request.localPoint != null
+			? depthCalculator.projectCanvasPoint(request.localPoint.getX(), request.localPoint.getY(),
+				actorWorldHeight((Actor) renderable, request))
+			: modelOrigin ? depthCalculator.projectCanvasPoint(request.localPoint, request.plane, request.verticalOffset) : null;
 		double canvasScale = client.getScale();
 		Rectangle drawRect = renderable instanceof Projectile
 			? BillboardProjectileGeometry.drawBounds(depthCalculator, (Projectile) renderable, billboardBounds, client.getScale())
@@ -3447,13 +3506,31 @@ class NpcBillboardOverlay extends Overlay
 			return null;
 		}
 		double viewBearing = ActorWorldPlane.viewingBearing(client, location);
-		double tileHeight = request.sceneLocation != null
-			? Perspective.getTileHeight(client, location, request.plane)
-			: actor.getWorldView() != null && actor.getWorldView().isTopLevel()
-			? Perspective.getFootprintTileHeight(client, location, request.plane, actor.getFootprintSize())
-			: Perspective.getTileHeight(client, location, request.plane);
-		return ActorWorldPlane.project(depthCalculator, location,
-			BillboardDepthCalculator.worldHeight(tileHeight, request.verticalOffset), viewBearing, image, content);
+		return ActorWorldPlane.project(depthCalculator, location, actorWorldHeight(actor, request), viewBearing, image, content);
+	}
+
+	private double actorWorldHeight(Actor actor, BillboardRenderRequest request)
+	{
+		if (Double.isFinite(request.resolvedWorldHeight))
+		{
+			return request.resolvedWorldHeight;
+		}
+		ActorGroundAnchor ground = actorGroundAnchor(actor);
+		double tileHeight;
+		if (ground != null && request.localPoint.equals(ground.localPoint))
+		{
+			tileHeight = ground.height;
+		}
+		else if (actor.getWorldView() != null && actor.getWorldView().isTopLevel())
+		{
+			tileHeight = Perspective.getFootprintTileHeight(client, request.localPoint, request.plane,
+				Math.max(1, actor.getFootprintSize()));
+		}
+		else
+		{
+			tileHeight = Perspective.getTileHeight(client, request.localPoint, request.plane);
+		}
+		return BillboardDepthCalculator.worldHeight(tileHeight, request.verticalOffset);
 	}
 
 	static Rectangle alignGroundContact(

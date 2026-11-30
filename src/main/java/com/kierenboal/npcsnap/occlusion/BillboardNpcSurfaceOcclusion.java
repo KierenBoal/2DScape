@@ -23,6 +23,18 @@ public final class BillboardNpcSurfaceOcclusion
 		{
 			return Integer.MAX_VALUE;
 		}
+		Model model = request.model;
+		model.calculateBoundsCylinder();
+		return firstOccludedRow(client, depthCalculator, request, model.getBottomY());
+	}
+
+	public static int firstOccludedRow(Client client, BillboardDepthCalculator depthCalculator,
+		BillboardRenderRequest request, int bottomY)
+	{
+		if (!(request.renderable instanceof NPC) || request.localPoint == null || bottomY <= request.verticalOffset)
+		{
+			return Integer.MAX_VALUE;
+		}
 		NPC npc = (NPC) request.renderable;
 		WorldView view = npc.getWorldView();
 		LocalPoint location = request.localPoint;
@@ -32,17 +44,6 @@ public final class BillboardNpcSurfaceOcclusion
 		{
 			return Integer.MAX_VALUE;
 		}
-		Model model = request.model;
-		// Actor models normally already have cylinder bounds. This is cached by
-		// the model and avoids another per-frame scan of its vertices.
-		model.calculateBoundsCylinder();
-		// Model Y and world height increase downwards, while verticalOffset is
-		// positive upwards. Ordinary NPCs with feet at Y=0 do not need clipping.
-		if (model.getBottomY() <= request.verticalOffset)
-		{
-			return Integer.MAX_VALUE;
-		}
-
 		Tile[][][] tiles = view.getScene().getTiles();
 		int plane = request.plane;
 		int x = location.getSceneX();

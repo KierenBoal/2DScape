@@ -1,14 +1,18 @@
 package com.kierenboal.npcsnap.rendering;
 
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.occlusion.BillboardOcclusionMask;
 
 import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.Arrays;
 import net.runelite.api.TileObject;
 
+@RequiredArgsConstructor
 public final class BillboardFrameBuffer
 {
 	public interface DepthSurfaceFactory
@@ -21,17 +25,26 @@ public final class BillboardFrameBuffer
 	private final BillboardOcclusionMask occlusionMask;
 	private final DepthSurfaceFactory depthSurfaceFactory;
 	private final Rectangle clipped = new Rectangle();
+	private final Rectangle touched = new Rectangle();
 	private long skippedPixels;
 
 	public long skippedPixels()
 	{
 		return skippedPixels;
 	}
+	private int[] sourceColumns = new int[0];
+	private int mappedSourceWidth;
+	private int mappedDrawWidth;
 	private int[] sampleTransmittance = new int[0];
 	private final BillboardProjectedQuad.Sample projectedSample = new BillboardProjectedQuad.Sample();
 	private BufferedImage image;
 	private int[] pixels = new int[0];
 	private char[] paintOrder = new char[0];
+	private static final int BLOCK_SHIFT = 4;
+	private static final int BLOCK_WIDTH = 1 << BLOCK_SHIFT;
+	// A lazily proved lower bound on every pixel's paint order in a row block.
+	private char[] blockOrder = new char[0];
+	private boolean provedBlocks;
 	private BufferedImage maskSource;
 	private BillboardDrawGeometry maskGeometry;
 	private Rectangle maskRegion;
@@ -40,25 +53,99 @@ public final class BillboardFrameBuffer
 	private int width;
 	private int height;
 
-	public BillboardFrameBuffer(
-		BillboardOcclusionMask occlusionMask,
-		DepthSurfaceFactory depthSurfaceFactory)
-	{
-		this.occlusionMask = occlusionMask;
-		this.depthSurfaceFactory = depthSurfaceFactory;
-	}
-
 	public void begin(int width, int height)
 	{
 		skippedPixels = 0;
 		ensureCapacity(width, height);
-		Arrays.fill(pixels, 0, width * height, 0);
-		Arrays.fill(paintOrder, 0, width * height, (char) 0);
+		if (provedBlocks)
+		{
+			Arrays.fill(blockOrder, (char) 0);
+			provedBlocks = false;
+		}
+		if (!touched.isEmpty())
+		{
+			if (touched.width == width)
+			{
+				clearRange(touched.y * width, (touched.y + touched.height) * width);
+			}
+			else
+			{
+				for (int y = touched.y; y < touched.y + touched.height; y++)
+				{
+					int start = y * width + touched.x;
+					clearRange(start, start + touched.width);
+				}
+			}
+			touched.setSize(0, 0);
+		}
+	}
+
+	private void clearRange(int start, int end)
+	{
+		Arrays.fill(pixels, start, end, 0);
+		Arrays.fill(paintOrder, start, end, (char) 0);
+	}
+
+	private void touch(Rectangle bounds, int viewportX, int viewportY)
+	{
+		int x = bounds.x - viewportX, y = bounds.y - viewportY;
+		if (touched.isEmpty()) touched.setBounds(x, y, bounds.width, bounds.height);
+		else
+		{
+			touched.add(x, y);
+			touched.add(x + bounds.width, y + bounds.height);
+		}
+	}
+
+	public void present(Graphics2D graphics, int x, int y)
+	{
+		if (touched.isEmpty()) return;
+		if (touched.width == width && touched.height == height)
+		{
+			graphics.drawImage(image, x, y, null);
+			return;
+		}
+		int left = touched.x, top = touched.y;
+		int right = left + touched.width, bottom = top + touched.height;
+		graphics.drawImage(image, x + left, y + top, x + right, y + bottom,
+			left, top, right, bottom, null);
 	}
 
 	public BufferedImage image()
 	{
 		return image;
+	}
+
+	private boolean coveredBlock(int index, int order)
+	{
+		int block = index >>> BLOCK_SHIFT;
+		if (blockOrder[block] > order) return true;
+		int start = block << BLOCK_SHIFT;
+		int end = Math.min(start + BLOCK_WIDTH, paintOrder.length);
+		int lowest = Character.MAX_VALUE;
+		for (int i = start; i < end; i++)
+		{
+			int current = paintOrder[i];
+			if (current <= order) return false;
+			lowest = Math.min(lowest, current);
+		}
+		blockOrder[block] = (char) lowest;
+		provedBlocks = true;
+		return true;
+	}
+
+	private boolean coveredRectangle(int viewportX, int viewportY, int order)
+	{
+		for (int y = 0; y < clipped.height; y++)
+		{
+			int first = (clipped.y - viewportY + y) * width + clipped.x - viewportX;
+			int end = first + clipped.width;
+			for (int i = first; i < end; i = (i | (BLOCK_WIDTH - 1)) + 1)
+			{
+				if (!coveredBlock(i, order)) return false;
+			}
+		}
+		return true;
 	}
 
 	private boolean isFullyOccluded(PreparedBillboardDraw draw, BillboardDepthSurface surface)
@@ -87,11 +174,11 @@ public final class BillboardFrameBuffer
 		int viewportHeight,
 		boolean drawOccludedPixels)
 	{
-		blit(draw, viewportX, viewportY, viewportWidth, viewportHeight, drawOccludedPixels, false, false);
+		blit(draw, viewportX, viewportY, viewportWidth, viewportHeight, drawOccludedPixels, false);
 	}
 
 	public boolean blit(PreparedBillboardDraw draw, int viewportX, int viewportY, int viewportWidth,
-		int viewportHeight, boolean debug, boolean skipBody, boolean proveOcclusion)
+		int viewportHeight, boolean debug, boolean proveOcclusion)
 	{
 		if (draw == null || draw.image == null || draw.bounds == null || draw.bounds.isEmpty()
 			|| !(draw.image.getRaster().getDataBuffer() instanceof DataBufferInt))
@@ -106,8 +193,23 @@ public final class BillboardFrameBuffer
 			int bottom = Math.min(layer.bounds.y + layer.bounds.height, viewportY + viewportHeight);
 			if (!debug) bottom = Math.min(bottom, layer.surfaceOcclusionRow);
 			clipped.setBounds(left, top, right - left, bottom - top);
-			boolean highlight = layer.highlightWidth > 0 && !(layer == draw && skipBody);
+			boolean highlight = layer.highlightWidth > 0;
 			if (clipped.isEmpty() && !highlight) continue;
+			// Paint order can only increase between clears for representable orders.
+			if (layer.paintOrder > Character.MAX_VALUE && provedBlocks)
+			{
+				Arrays.fill(blockOrder, (char) 0);
+				provedBlocks = false;
+			}
+			boolean checkBlocks = proveOcclusion && !debug && layer.paintOrder >= 0
+				&& layer.paintOrder <= Character.MAX_VALUE && clipped.width >= BLOCK_WIDTH * 4;
+			boolean covered = checkBlocks && coveredRectangle(viewportX, viewportY, layer.paintOrder);
+			if (covered && !highlight)
+			{
+				skippedPixels += (long) clipped.width * clipped.height;
+				if (layer == draw) hidden = true;
+				continue;
+			}
 			BillboardDepthSurface depth = occlusionMask.coveredCellCount() == 0 ? null : depthSurfaceFactory.create(layer);
 			if (proveOcclusion && layer.highlightWidth <= 0 && isFullyOccluded(layer, depth))
 			{
@@ -115,15 +217,18 @@ public final class BillboardFrameBuffer
 				if (layer == draw) hidden = true;
 				continue;
 			}
-			if (layer == draw && skipBody) continue;
-			if (!clipped.isEmpty()) blitLayer(layer, viewportX, viewportY, viewportWidth, debug, depth);
+			if (!covered && !clipped.isEmpty())
+			{
+				touch(clipped, viewportX, viewportY);
+				blitLayer(layer, viewportX, viewportY, viewportWidth, debug, depth, checkBlocks);
+			}
 			if (highlight) blitHighlight(layer, viewportX, viewportY, depth);
 		}
 		return hidden;
 	}
 
 	private void blitLayer(PreparedBillboardDraw draw, int viewportX, int viewportY,
-		int viewportWidth, boolean drawOccludedPixels, BillboardDepthSurface billboardDepth)
+		int viewportWidth, boolean drawOccludedPixels, BillboardDepthSurface billboardDepth, boolean checkBlocks)
 	{
 		int clipLeft = clipped.x, clipRight = clipLeft + clipped.width;
 		int clipTop = clipped.y, clipBottom = clipTop + clipped.height;
@@ -136,6 +241,22 @@ public final class BillboardFrameBuffer
 		int drawWidth = geometry.unskewedBounds.width;
 		BillboardProjectedQuad quad = geometry.projectedQuad;
 		double nearestQuadDepth = quad == null ? Double.NaN : quad.nearestDepth();
+		// Sheared rectangles translate whole rows and share one nearest-neighbour mapping.
+		boolean cachedColumns = quad == null && drawWidth > 0 && drawWidth <= viewportWidth
+			&& (long) (clipRight - clipLeft) * (clipBottom - clipTop) >= 4L * drawWidth;
+		if (cachedColumns && (sourceWidth != mappedSourceWidth || drawWidth != mappedDrawWidth))
+		{
+			if (sourceColumns.length < drawWidth)
+			{
+				sourceColumns = new int[viewportWidth];
+			}
+			for (int column = 0; column < drawWidth; column++)
+			{
+				sourceColumns[column] = (int) ((long) column * sourceWidth / drawWidth);
+			}
+			mappedSourceWidth = sourceWidth;
+			mappedDrawWidth = drawWidth;
+		}
 		int drawPaintOrder = draw.paintOrder;
 		TileObject ignoredTileObject = draw.occlusionIgnoredTileObject;
 		boolean hasActiveOcclusion = billboardDepth != null && billboardDepth.supportsWorldOcclusion();
@@ -163,12 +284,20 @@ public final class BillboardFrameBuffer
 			BillboardOcclusionMask.CellResult cachedSampleResult = BillboardOcclusionMask.CellResult.VISIBLE;
 			int cachedSampleX = Integer.MIN_VALUE;
 			int cachedSampleStartX = 0;
+			int cachedSampleEndX = Integer.MIN_VALUE;
 			int endX = quad == null ? Math.min(clipRight, rowLeft + drawWidth) : clipRight;
 			for (int x = quad == null ? Math.max(clipLeft, rowLeft) : clipLeft; x < endX; x++)
 			{
 				int destinationIndex = destinationRow + (x - viewportX);
 				if (paintOrder[destinationIndex] > drawPaintOrder)
 				{
+					if (checkBlocks && (destinationIndex & (BLOCK_WIDTH - 1)) == 0
+						&& coveredBlock(destinationIndex, drawPaintOrder))
+					{
+						int skip = Math.min(BLOCK_WIDTH, endX - x);
+						skippedPixels += skip;
+						x += skip - 1;
+					}
 					continue;
 				}
 
@@ -201,7 +330,7 @@ public final class BillboardFrameBuffer
 				else
 				{
 					int rowX = x - rowLeft;
-					sourceX = (int) (((long) rowX * sourceWidth) / drawWidth);
+					sourceX = cachedColumns ? sourceColumns[rowX] : (int) ((long) rowX * sourceWidth / drawWidth);
 				}
 				int sourcePixel = sourcePixels[sourceRow + sourceX];
 				int sourceAlpha = (sourcePixel >>> 24) & 0xFF;
@@ -228,10 +357,10 @@ public final class BillboardFrameBuffer
 					// cell classification made at a different point on that plane.
 					if (occlusionSampleStep > 1 && quad == null)
 					{
-						int sampleX = occlusionMask.sampleX(x);
-						if (sampleX != cachedSampleX)
+						if (x >= cachedSampleEndX)
 						{
-							cachedSampleX = sampleX;
+							int sampleX = occlusionMask.sampleX(x);
+							cachedSampleEndX = occlusionMask.sampleEndX(x, sampleX, endX);
 							cachedSampleResult = occlusionMask.classifySample(sampleX, y, pixelDepth, ignoredTileObject, draw.supportingGround);
 							if (cachedSampleResult == BillboardOcclusionMask.CellResult.REFINE)
 							{
@@ -298,6 +427,7 @@ public final class BillboardFrameBuffer
 		Rectangle output = viewport.intersection(region);
 		output.height = Math.min(output.height, (int) Math.min(Integer.MAX_VALUE, (long) draw.surfaceOcclusionRow - output.y));
 		if (output.isEmpty()) return;
+		touch(output, viewportX, viewportY);
 		viewport.grow(radius, radius);
 		region = region.intersection(viewport);
 		int stride = region.width;
@@ -412,6 +542,8 @@ public final class BillboardFrameBuffer
 		image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
 		pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
 		paintOrder = new char[width * height];
+		blockOrder = new char[(paintOrder.length + BLOCK_WIDTH - 1) >>> BLOCK_SHIFT];
+		touched.setSize(0, 0);
 		this.width = width;
 		this.height = height;
 	}

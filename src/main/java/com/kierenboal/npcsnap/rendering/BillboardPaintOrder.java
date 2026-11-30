@@ -24,9 +24,11 @@ public final class BillboardPaintOrder
 
 		int size = entries.size();
 		int[] parent = new int[size];
+		List<List<Entry<T>>> groupEntriesByRoot = new ArrayList<>(size);
 		for (int i = 0; i < size; i++)
 		{
 			parent[i] = i;
+			groupEntriesByRoot.add(null);
 		}
 
 		for (int i = 0; i < size; i++)
@@ -47,25 +49,26 @@ public final class BillboardPaintOrder
 			}
 		}
 
-		List<Group<T>> groups = new ArrayList<>();
 		for (int i = 0; i < size; i++)
 		{
-			if (find(parent, i) != i)
+			int root = find(parent, i);
+			List<Entry<T>> groupEntries = groupEntriesByRoot.get(root);
+			if (groupEntries == null)
 			{
-				continue;
+				groupEntries = new ArrayList<>();
+				groupEntriesByRoot.set(root, groupEntries);
 			}
+			groupEntries.add(entries.get(i));
+		}
 
-			List<Entry<T>> groupEntries = new ArrayList<>();
-			for (int j = 0; j < size; j++)
+		List<Group<T>> groups = new ArrayList<>();
+		for (List<Entry<T>> groupEntries : groupEntriesByRoot)
+		{
+			if (groupEntries != null)
 			{
-				if (find(parent, j) == i)
-				{
-					groupEntries.add(entries.get(j));
-				}
+				groupEntries.sort(BillboardPaintOrder::compareWithinGroup);
+				groups.add(Group.of(groupEntries));
 			}
-
-			groupEntries.sort(BillboardPaintOrder::compareWithinGroup);
-			groups.add(Group.of(groupEntries));
 		}
 
 		groups.sort(Comparator

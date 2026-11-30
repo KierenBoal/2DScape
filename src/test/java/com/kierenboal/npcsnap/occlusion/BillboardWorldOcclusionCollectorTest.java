@@ -8,10 +8,8 @@ import com.kierenboal.npcsnap.TestProxies;
 
 import java.awt.Rectangle;
 import java.awt.geom.Rectangle2D;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
-import java.util.List;
 import java.util.Set;
 import net.runelite.api.Renderable;
 import net.runelite.api.Model;
@@ -152,15 +150,6 @@ public class BillboardWorldOcclusionCollectorTest
 	}
 
 	@Test
-	public void triangleBoundsIncludesAllEdgePixelsWithoutPolygonAllocation()
-	{
-		assertEquals(
-			new Rectangle(2, 3, 9, 10),
-			BillboardWorldOcclusionCollector.triangleBounds(
-				new Point(2, 8), new Point(10, 3), new Point(6, 12)));
-	}
-
-	@Test
 	public void occlusionKeepsFrontWindingAndDropsBackWinding()
 	{
 		Point frontA = new Point(100, 100);
@@ -195,21 +184,6 @@ public class BillboardWorldOcclusionCollectorTest
 	}
 
 	@Test
-	public void addsDirectTileAndBridgeTileOnDifferentPlane()
-	{
-		Tile bridge = proxy(Tile.class, method("getPlane", 1));
-		Tile direct = proxy(Tile.class, method("getPlane", 0), method("getBridge", bridge));
-		List<Tile> tiles = new ArrayList<>();
-
-		int bridgeTilesAdded = BillboardWorldOcclusionCollector.addTileAndBridgeTiles(direct, identitySet(), tiles);
-
-		assertEquals(1, bridgeTilesAdded);
-		assertEquals(2, tiles.size());
-		assertSame(direct, tiles.get(0));
-		assertSame(bridge, tiles.get(1));
-	}
-
-	@Test
 	public void linkedTileUsesContainingSceneSlotForRoofGroup()
 	{
 		SceneFixture fixture = sceneFixture();
@@ -219,47 +193,6 @@ public class BillboardWorldOcclusionCollectorTest
 		fixture.settings[1][fixture.offset][fixture.offset] = (byte) Constants.TILE_FLAG_BRIDGE;
 		fixture.roofs[0][fixture.offset][fixture.offset] = 17;
 		assertEquals(17, BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, linked, 0).roofId);
-	}
-
-	@Test
-	public void sharedBridgeTileIsIncludedOnce()
-	{
-		Tile bridge = proxy(Tile.class);
-		Tile first = proxy(Tile.class, method("getBridge", bridge));
-		Tile second = proxy(Tile.class, method("getBridge", bridge));
-		List<Tile> tiles = new ArrayList<>();
-		Set<Tile> visitedTiles = identitySet();
-
-		assertEquals(1, BillboardWorldOcclusionCollector.addTileAndBridgeTiles(first, visitedTiles, tiles));
-		assertEquals(0, BillboardWorldOcclusionCollector.addTileAndBridgeTiles(second, visitedTiles, tiles));
-		assertEquals(3, tiles.size());
-		assertSame(bridge, tiles.get(1));
-	}
-
-	@Test
-	public void cyclicBridgeChainStopsAfterEachTileIsIncluded()
-	{
-		Tile[] cycle = new Tile[2];
-		cycle[0] = proxy(Tile.class, methodSupplier("getBridge", () -> cycle[1]));
-		cycle[1] = proxy(Tile.class, methodSupplier("getBridge", () -> cycle[0]));
-		List<Tile> tiles = new ArrayList<>();
-
-		assertEquals(1, BillboardWorldOcclusionCollector.addTileAndBridgeTiles(cycle[0], identitySet(), tiles));
-		assertEquals(2, tiles.size());
-		assertSame(cycle[0], tiles.get(0));
-		assertSame(cycle[1], tiles.get(1));
-	}
-
-	@Test
-	public void rejectsTriangleWhollyBehindOrOnNearPlane()
-	{
-		assertFalse(BillboardWorldOcclusionCollector.hasForwardVertex(-120.0d, 0.0d, BillboardConstants.MIN_FORWARD_VISIBLE_DEPTH));
-	}
-
-	@Test
-	public void keepsTriangleThatCrossesIntoCameraFrustum()
-	{
-		assertTrue(BillboardWorldOcclusionCollector.hasForwardVertex(-120.0d, 0.0d, BillboardConstants.MIN_FORWARD_VISIBLE_DEPTH + 0.1d));
 	}
 
 	@Test
@@ -341,11 +274,6 @@ public class BillboardWorldOcclusionCollectorTest
 		assertFalse(BillboardWorldOcclusionCollector.isUsableFallbackShape(null));
 		assertFalse(BillboardWorldOcclusionCollector.isUsableFallbackShape(new Rectangle2D.Double(10, 10, 0, 20)));
 		assertTrue(BillboardWorldOcclusionCollector.isUsableFallbackShape(new Rectangle(10, 10, 20, 20)));
-	}
-
-	private static Set<Tile> identitySet()
-	{
-		return Collections.newSetFromMap(new IdentityHashMap<>());
 	}
 
 	private static SceneFixture sceneFixture()

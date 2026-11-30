@@ -440,17 +440,13 @@ public final class RetroModelCompatibility
 		return actor.getModel();
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 	private static final class SceneryCapture
 	{
 		private static final SceneryCapture EMPTY = new SceneryCapture(null, Collections.emptyList());
 		private final ObservedTileObject observed;
 		private final List<Placement> placements;
 
-		private SceneryCapture(ObservedTileObject observed, List<Placement> placements)
-		{
-			this.observed = observed;
-			this.placements = placements;
-		}
 	}
 
 	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)

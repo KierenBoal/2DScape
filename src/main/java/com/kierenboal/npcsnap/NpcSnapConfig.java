@@ -39,12 +39,6 @@ public interface NpcSnapConfig extends Config
 	@ConfigSection(name = "Debug logging", description = "Log extra information for finding problems with the plugin.", position = 10, closedByDefault = true)
 	String debugLoggingSection = "debugLoggingSection";
 
-	@ConfigItem(keyName = "enableAnimationFrameSnapping", name = "Limit frame rate", description = "Make animations update in visible steps instead of every game frame.", section = snappingSection, position = 0)
-	default boolean enableAnimationFrameSnapping()
-	{
-		return true;
-	}
-
 	@Range(min = 0, max = 100)
 	@ConfigItem(keyName = "redrawOnClickboxResizePercent", name = "Redraw on clickbox resize", description = "Redraw animated billboards immediately when their model width or height changes by more than this percentage. 0 disables the check.", section = renderingSection, position = 0)
 	default int redrawOnClickboxResizePercent()
@@ -216,6 +210,12 @@ public interface NpcSnapConfig extends Config
 		return 64;
 	}
 
+	@ConfigItem(keyName = "adaptiveCrowdAnimation", name = "Adaptive crowd animation", description = "Spread distant player and NPC animation updates across frames in busy crowds.", section = renderingSection, position = 10)
+	default boolean adaptiveCrowdAnimation()
+	{
+		return true;
+	}
+
 	@Range(min = 1, max = 100)
 	@ConfigItem(keyName = "renderBillboardQuality", name = "Render quality", description = "How sharp newly made sprites are. Lower values can improve performance.", section = renderingSection, position = 8)
 	default double renderBillboardQuality()
@@ -229,7 +229,13 @@ public interface NpcSnapConfig extends Config
 		return false;
 	}
 
-	@ConfigItem(keyName = "enableActorWorldPlaneProjection", name = "Improved click accuracy mode", description = "Project NPC and player sprites as camera-facing world planes, keeping at least 25% of their upright height near overhead views.", position = 0)
+	@ConfigItem(keyName = "enableAnimationFrameSnapping", name = "Limit frame rate", description = "Make animations update in visible steps instead of every game frame.", position = 0)
+	default boolean enableAnimationFrameSnapping()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "enableActorWorldPlaneProjection", name = "Improved click accuracy mode", description = "Project NPC and player sprites as camera-facing world planes, keeping at least 25% of their upright height near overhead views.", position = 1)
 	default boolean enableActorWorldPlaneProjection()
 	{
 		return false;

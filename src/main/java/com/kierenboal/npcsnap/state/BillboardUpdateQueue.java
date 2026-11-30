@@ -51,6 +51,13 @@ public final class BillboardUpdateQueue implements Iterable<BillboardTargetKey>
 		return key;
 	}
 
+	public BillboardTargetKey rotateFirst()
+	{
+		BillboardTargetKey key = entries.pollFirst();
+		if (key != null) entries.addLast(key);
+		return key;
+	}
+
 	public void addLast(BillboardTargetKey key)
 	{
 		if (membership.add(key))
@@ -93,6 +100,13 @@ public final class BillboardUpdateQueue implements Iterable<BillboardTargetKey>
 		{
 			addLast(target.key);
 		}
+	}
+
+	/** Applies a permutation of the current queue, leaving its membership intact. */
+	public void reorder(List<QueuedBillboardTarget> prioritizedTargets)
+	{
+		entries.clear();
+		for (QueuedBillboardTarget target : prioritizedTargets) entries.addLast(target.key);
 	}
 
 	public void putDebugScore(BillboardTargetKey key, double score)

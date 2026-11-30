@@ -9,21 +9,21 @@ public class BillboardColorUtilsTest
 	@Test
 	public void skipsExactCapeArtifactFaceColor()
 	{
-		Assert.assertTrue(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 143, 143, 255)));
+		Assert.assertTrue(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 143, 143, 255).getRGB()));
 	}
 
 	@Test
 	public void doesNotSkipCapeArtifactRgbWithDifferentAlpha()
 	{
-		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 143, 143, 254)));
+		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 143, 143, 254).getRGB()));
 	}
 
 	@Test
 	public void doesNotSkipNearbyGrayFaceColors()
 	{
-		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(146, 143, 143, 255)));
-		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 142, 143, 255)));
-		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 143, 142, 255)));
+		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(146, 143, 143, 255).getRGB()));
+		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 142, 143, 255).getRGB()));
+		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 143, 142, 255).getRGB()));
 	}
 
 	@Test
@@ -45,7 +45,7 @@ public class BillboardColorUtilsTest
 	@Test
 	public void applyLightBoostScalesRgbAndPreservesAlpha()
 	{
-		Color color = BillboardColorUtils.applyLightBoost(new Color(80, 100, 120, 150), 125.0d);
+		Color color = new Color(BillboardColorUtils.applyLightBoost(new Color(80, 100, 120, 150).getRGB(), 125.0d), true);
 
 		Assert.assertEquals(new Color(100, 125, 150, 150), color);
 	}
@@ -53,7 +53,7 @@ public class BillboardColorUtilsTest
 	@Test
 	public void applyLightBoostClampsRgbToMaximum()
 	{
-		Color color = BillboardColorUtils.applyLightBoost(new Color(200, 220, 240, 255), 150.0d);
+		Color color = new Color(BillboardColorUtils.applyLightBoost(new Color(200, 220, 240, 255).getRGB(), 150.0d), true);
 
 		Assert.assertEquals(new Color(255, 255, 255, 255), color);
 	}
@@ -63,7 +63,7 @@ public class BillboardColorUtilsTest
 	{
 		int expected = NpcSnapColorBanding.snapTexturePixel(0x402020C0, 8);
 
-		int pixel = BillboardColorUtils.modulateTexturePixel(0x804080C0, new Color(128, 64, 255, 128), 8);
+		int pixel = BillboardColorUtils.modulateTexturePixel(0x804080C0, new Color(128, 64, 255, 128).getRGB(), 8);
 
 		Assert.assertEquals(expected, pixel);
 	}
@@ -73,7 +73,7 @@ public class BillboardColorUtilsTest
 	{
 		int expected = NpcSnapColorBanding.snapTexturePixel(0xFF010203, 8);
 
-		int pixel = BillboardColorUtils.modulateTexturePixel(0x00010203, new Color(255, 255, 255, 255), 8);
+		int pixel = BillboardColorUtils.modulateTexturePixel(0x00010203, new Color(255, 255, 255, 255).getRGB(), 8);
 
 		Assert.assertEquals(expected, pixel);
 	}
@@ -81,14 +81,14 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorPrefersUnlitMaterialColorWhenLitIsNotMoreColorful()
 	{
-		Color color = BillboardColorUtils.resolveFaceColor(
+		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
 			0,
 			new int[] {40},
 			new int[] {40},
 			new int[] {40},
 			new short[] {80},
-			200
-		);
+			200, null
+		), true);
 
 		Assert.assertEquals(new Color(159, 159, 159, 200), color);
 	}
@@ -96,14 +96,14 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorPrefersColorfulLitColorOverGrayUnlitColor()
 	{
-		Color color = BillboardColorUtils.resolveFaceColor(
+		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
 			0,
 			new int[] {(1 << 10) | (7 << 7) | 16},
 			new int[] {(1 << 10) | (7 << 7) | 16},
 			new int[] {(1 << 10) | (7 << 7) | 16},
 			new short[] {13},
-			255
-		);
+			255, null
+		), true);
 
 		Assert.assertTrue(color.getRed() > color.getGreen());
 		Assert.assertTrue(color.getGreen() > color.getBlue());
@@ -112,14 +112,14 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorDoesNotTreatPackedFaceColorsAsDirectRgb()
 	{
-		Color color = BillboardColorUtils.resolveFaceColor(
+		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
 			0,
 			new int[] {63},
 			new int[] {5},
 			new int[] {0},
 			new short[] {13},
-			255
-		);
+			255, null
+		), true);
 
 		Assert.assertEquals(new Color(26, 26, 26, 255), color);
 	}
@@ -127,14 +127,14 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorKeepsGrayUnlitColorWhenLitColorIsBlack()
 	{
-		Color color = BillboardColorUtils.resolveFaceColor(
+		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
 			0,
 			new int[] {0},
 			new int[] {0},
 			new int[] {0},
 			new short[] {13},
-			255
-		);
+			255, null
+		), true);
 
 		Assert.assertEquals(new Color(26, 26, 26, 255), color);
 	}
@@ -142,14 +142,14 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorUsesFlatPackedColorWhenThirdFaceColorIsMissing()
 	{
-		Color color = BillboardColorUtils.resolveFaceColor(
+		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
 			0,
 			new int[] {912},
 			new int[] {0},
 			new int[] {-1},
 			null,
-			255
-		);
+			255, null
+		), true);
 
 		Assert.assertTrue(color.getRed() > 0);
 		Assert.assertEquals(0, color.getGreen());
@@ -159,14 +159,14 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorFallsBackToUnlitColorWhenLitColorsAreMissing()
 	{
-		Color color = BillboardColorUtils.resolveFaceColor(
+		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
 			0,
 			new int[] {-1},
 			new int[] {-1},
 			new int[] {-1},
 			new short[] {80},
-			200
-		);
+			200, null
+		), true);
 
 		Assert.assertEquals(new Color(159, 159, 159, 200), color);
 	}
@@ -174,14 +174,14 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorUnpacksMaxSaturationWithoutWashingOutRed()
 	{
-		Color color = BillboardColorUtils.resolveFaceColor(
+		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
 			0,
 			new int[] {-1},
 			new int[] {-1},
 			new int[] {-1},
 			new short[] {(short) ((7 << 7) | 32)},
-			255
-		);
+			255, null
+		), true);
 
 		Assert.assertTrue(color.getRed() >= 120);
 		Assert.assertTrue(color.getGreen() <= 4);

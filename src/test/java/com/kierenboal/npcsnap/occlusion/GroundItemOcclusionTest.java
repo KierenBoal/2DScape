@@ -69,8 +69,8 @@ public class GroundItemOcclusionTest
 		float occluderDepth, int transmittance, int expectedCoveredPixel)
 	{
 		BillboardOcclusionMask mask = new BillboardOcclusionMask();
-		mask.prepare(Collections.singletonList(new BillboardOcclusionMask.Occluder(
-			new Rectangle(0, 0, 2, 4), occluderDepth, "wall", transmittance)),
+		MaskFixture.prepare(mask, Collections.singletonList(new BillboardOcclusionMask.Occluder(
+			new Rectangle(0, 0, 2, 4), occluderDepth, "wall", transmittance, 0xFFFFFF, null)),
 			quality, 0, 0, 4, 4, BOUNDS, Collections.singletonList(BOUNDS));
 		BufferedImage image = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
 		for (int y = 0; y < 4; y++)

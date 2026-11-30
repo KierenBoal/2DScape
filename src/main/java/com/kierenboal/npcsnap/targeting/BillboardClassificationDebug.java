@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.targeting;
 
+import lombok.RequiredArgsConstructor;
+
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.rendering.BillboardProjectileGeometry;
 
@@ -24,19 +26,13 @@ import net.runelite.api.WallObject;
 import net.runelite.api.coords.LocalPoint;
 import org.slf4j.Logger;
 
+@RequiredArgsConstructor
 public final class BillboardClassificationDebug
 {
 	private final Client client;
 	private final NpcSnapConfig config;
 	private final Logger log;
 	private final Map<Object, String> previousMessages = new IdentityHashMap<>();
-
-	public BillboardClassificationDebug(Client client, NpcSnapConfig config, Logger log)
-	{
-		this.client = client;
-		this.config = config;
-		this.log = log;
-	}
 
 	public void clear()
 	{
@@ -62,18 +58,25 @@ public final class BillboardClassificationDebug
 		return classifiedType;
 	}
 
-	public void logDecision(Object source, ObjectClassifier.ClassificationDecision decision)
+	public void logDecision(Object source)
 	{
-		logDecision(source, decision, null);
+		if (log.isDebugEnabled() && config.debugLogClassifications() && source != null)
+		{
+			logDecision(source, ObjectClassifier.classifyDecision(source, client), null);
+		}
 	}
 
-	public void logDecision(Object source, ObjectClassifier.ClassificationDecision decision, String extraTypes)
+	public void logDecision(ActorSpotAnim effect, Actor actor)
 	{
-		if (!log.isDebugEnabled() || !config.debugLogClassifications() || source == null || decision == null)
+		if (log.isDebugEnabled() && config.debugLogClassifications() && effect != null)
 		{
-			return;
+			String owner = classificationDebugApiType(actor) + ":" + classificationDebugId(actor) + ":" + classificationDebugName(actor);
+			logDecision(effect, ObjectClassifier.classifyDecision(effect, client), owner);
 		}
+	}
 
+	private void logDecision(Object source, ObjectClassifier.ClassificationDecision decision, String extraTypes)
+	{
 		String message = classificationDebugMessage(source, decision, extraTypes);
 		String previousMessage = previousMessages.put(source, message);
 		if (message.equals(previousMessage))
@@ -82,11 +85,6 @@ public final class BillboardClassificationDebug
 		}
 
 		log.debug(message);
-	}
-
-	public String actorDebugKey(Actor actor)
-	{
-		return classificationDebugApiType(actor) + ":" + classificationDebugId(actor) + ":" + classificationDebugName(actor);
 	}
 
 	private ObjectClassifier.ClassificationDecision classifyObservedTileObjectDecision(ObservedTileObject observed)
@@ -98,34 +96,15 @@ public final class BillboardClassificationDebug
 
 		boolean hasEffectLikePart = observedHasEffectLikePart(observed);
 		TileObject tileObject = observed.tileObject;
-		if (tileObject instanceof GameObject)
+		if (tileObject instanceof GameObject || tileObject instanceof DecorativeObject
+			|| tileObject instanceof WallObject || tileObject instanceof GroundObject)
 		{
-			return hasEffectLikePart
-				? ObjectClassifier.ClassificationDecision.of(ClassifiedObjectType.EFFECT, "observed GameObject has effect-like part")
-				: ObjectClassifier.ClassificationDecision.of(ClassifiedObjectType.OBJECT, "observed GameObject has no effect-like part");
+			String wrapper = classificationDebugApiType(tileObject);
+			ClassifiedObjectType fallback = tileObject instanceof GameObject
+				? ClassifiedObjectType.OBJECT : ClassifiedObjectType.UNKNOWN;
+			return ObjectClassifier.ClassificationDecision.of(hasEffectLikePart ? ClassifiedObjectType.EFFECT : fallback,
+				"observed " + wrapper + (hasEffectLikePart ? " has effect-like part" : " has no effect-like part"));
 		}
-
-		if (tileObject instanceof DecorativeObject)
-		{
-			return hasEffectLikePart
-				? ObjectClassifier.ClassificationDecision.of(ClassifiedObjectType.EFFECT, "observed DecorativeObject has effect-like part")
-				: ObjectClassifier.ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "observed DecorativeObject has no effect-like part");
-		}
-
-		if (tileObject instanceof WallObject)
-		{
-			return hasEffectLikePart
-				? ObjectClassifier.ClassificationDecision.of(ClassifiedObjectType.EFFECT, "observed WallObject has effect-like part")
-				: ObjectClassifier.ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "observed WallObject has no effect-like part");
-		}
-
-		if (tileObject instanceof GroundObject)
-		{
-			return hasEffectLikePart
-				? ObjectClassifier.ClassificationDecision.of(ClassifiedObjectType.EFFECT, "observed GroundObject has effect-like part")
-				: ObjectClassifier.ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "observed GroundObject has no effect-like part");
-		}
-
 		return ObjectClassifier.ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "observed tileObject wrapper not handled");
 	}
 
@@ -143,7 +122,7 @@ public final class BillboardClassificationDebug
 				continue;
 			}
 
-			if (ObjectClassifier.classifyRenderable(part.renderable) == ClassifiedObjectType.EFFECT)
+			if (ObjectClassifier.isEffectRenderable(part.renderable))
 			{
 				return true;
 			}
@@ -370,9 +349,10 @@ public final class BillboardClassificationDebug
 		observed.lastLoggedClassification = decision.classification;
 		observed.lastLoggedClassificationReason = decision.reason;
 
-		TileObject tileObject = observed.tileObject;
-		String renderableTypes = observedRenderableTypes(observed);
-		logDecision(tileObject, decision, renderableTypes);
+		if (config.debugLogClassifications())
+		{
+			logDecision(observed.tileObject, decision, observedRenderableTypes(observed));
+		}
 	}
 
 	private String observedRenderableTypes(ObservedTileObject observed)

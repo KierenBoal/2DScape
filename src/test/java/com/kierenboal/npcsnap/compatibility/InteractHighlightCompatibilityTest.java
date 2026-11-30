@@ -105,8 +105,8 @@ public class InteractHighlightCompatibilityTest
 			event.setGroup("interacthighlight");
 			event.setKey(type + "ShowHover");
 			event.setNewValue("true");
-			assertTrue(compatibility.isUserOverride(event));
 			compatibility.put(event.getKey(), "true");
+			assertTrue(compatibility.isUserOverride(event));
 			compatibility.optOut(event.getKey());
 			assertEquals("true", compatibility.live(event.getKey()));
 			assertEquals(1, compatibility.values.size());
@@ -148,10 +148,38 @@ public class InteractHighlightCompatibilityTest
 		assertEquals(1, compatibility.values.size());
 	}
 
+	@Test
+	public void startupEitherOrderTakesOverOnceAndRestoresSavedSettings()
+	{
+		for (boolean nativeStartsFirst : new boolean[] {false, true})
+		{
+			Memory compatibility = new Memory();
+			compatibility.active = nativeStartsFirst;
+			compatibility.put("npcShowHover", "true");
+			Map<String, String> original = new HashMap<>(compatibility.values);
+			compatibility.restoreStaleStash();
+			compatibility.synchronize(true, true, false, false, false);
+			assertEquals(nativeStartsFirst ? "false" : "true", compatibility.live("npcShowHover"));
+			assertNotNull(compatibility.color(TARGETS[0], false, false, 0));
+
+			compatibility.active = true;
+			compatibility.synchronize(true, true, false, false, false);
+			int writes = compatibility.writes;
+			compatibility.synchronize(true, true, false, false, false);
+			assertEquals(writes, compatibility.writes);
+			assertEquals("false", compatibility.live("npcShowHover"));
+			assertNotNull(compatibility.color(TARGETS[0], false, false, 0));
+
+			compatibility.restore();
+			assertEquals(original, compatibility.values);
+		}
+	}
+
 	private static final class Memory extends InteractHighlightCompatibility
 	{
 		Map<String, String> values = new HashMap<>();
 		boolean active = true;
+		int writes;
 		@Override net.runelite.client.plugins.interacthighlight.InteractHighlightConfig settings()
 		{
 			return new net.runelite.client.plugins.interacthighlight.InteractHighlightConfig() {};
@@ -159,7 +187,11 @@ public class InteractHighlightCompatibilityTest
 		void put(String key, String value) { setConfiguration("interacthighlight", key, value); }
 		String live(String key) { return getConfiguration("interacthighlight", key); }
 		@Override String getConfiguration(String group, String key) { return values.get(group + "." + key); }
-		@Override void setConfiguration(String group, String key, String value) { values.put(group + "." + key, value); }
+		@Override void setConfiguration(String group, String key, String value)
+		{
+			writes++;
+			values.put(group + "." + key, value);
+		}
 		@Override void unsetConfiguration(String group, String key) { values.remove(group + "." + key); }
 		@Override boolean isInteractHighlightActive() { return active; }
 		@Override void onClientThread(Runnable action) { action.run(); }

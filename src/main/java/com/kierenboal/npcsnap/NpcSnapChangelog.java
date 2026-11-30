@@ -29,7 +29,9 @@ final class NpcSnapChangelog
 		new Release("1.3.0", "Support for rendering more world objects like trees and rocks (Thanks AJD!)"),
 		new Release("1.3.1", "Better shadows"),
 		new Release("1.3.2", "Removed more unused features;Improved directional shadows; Ground items more efficient"),
-		new Release("1.3.3", "Performance improvements;Render order stability improved"));
+		new Release("1.3.3", "Performance improvements;Render order stability improved"),
+		new Release("1.3.5", "Performance improvements;Backface culling improvements;Fixes to interaction highlights;Less flicker;Code size reduction"));
+
 	static final String CURRENT_VERSION = RELEASES.get(RELEASES.size() - 1).version;
 
 	private final List<Release> releases;

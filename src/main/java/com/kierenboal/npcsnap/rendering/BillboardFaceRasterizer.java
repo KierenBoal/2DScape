@@ -1,6 +1,5 @@
 package com.kierenboal.npcsnap.rendering;
 
-import java.awt.Color;
 import java.awt.Rectangle;
 
 public final class BillboardFaceRasterizer
@@ -46,7 +45,7 @@ public final class BillboardFaceRasterizer
 			return;
 		}
 
-		Color shade = NpcSnapColorBanding.snapToRamp(face.getColor(), colorBands);
+		int shade = NpcSnapColorBanding.snapFacePixel(face.getArgb(), colorBands);
 		TextureUvs textureUvs = face.getTextureUvs();
 		float inverseArea = 1.0f / area;
 		float w0StepX = (y2 - y1) * inverseArea;

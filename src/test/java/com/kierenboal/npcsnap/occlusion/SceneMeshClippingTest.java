@@ -53,10 +53,10 @@ public class SceneMeshClippingTest
 			{
 				if (quality == BillboardOcclusionQuality.OFF) continue;
 				BillboardOcclusionMask mask = new BillboardOcclusionMask();
-				mask.prepare(collector.occluders(), quality, 0, 0, 400, 400);
+				MaskFixture.prepare(mask, collector.occluders(), quality, 0, 0, 400, 400);
 				for (int y = 0; y < 400; y++) for (int x = 0; x < 400; x++)
 				{
-					int t = mask.transmittanceAt(x, y, 1000);
+					int t = mask.transmittanceAt(x, y, 1000, null, null);
 					assertTrue("Split face must only blend once", t == 128 || t == 255);
 				}
 			}
@@ -95,13 +95,13 @@ public class SceneMeshClippingTest
 				if (quality == BillboardOcclusionQuality.OFF) continue;
 				BillboardOcclusionMask mask = new BillboardOcclusionMask();
 				mask.prepare(collector.occluders(), quality, collector.interest());
-				assertEquals("A transparent texel does not block", 255, mask.transmittanceAt(174, 180, 1000));
-				assertNull(mask.sourceAt(174, 180));
+				assertEquals("A transparent texel does not block", 255, mask.transmittanceAt(174, 180, 1000, null, null));
+				assertNull(mask.sourceAt(174, 180, null, null));
 				assertEquals("Perspective interpolation places this pixel on the opaque side", 0,
-					mask.transmittanceAt(203, 180, 1000));
-				assertEquals("spray", mask.sourceAt(203, 180));
-				assertFalse(mask.isOccluded(174, 180, 1000));
-				assertTrue(mask.isOccluded(203, 180, 1000));
+					mask.transmittanceAt(203, 180, 1000, null, null));
+				assertEquals("spray", mask.sourceAt(203, 180, null, null));
+				assertFalse(mask.transmittanceAt(174, 180, 1000, null, null) == 0);
+				assertTrue(mask.transmittanceAt(203, 180, 1000, null, null) == 0);
 			}
 		}
 	}
@@ -114,28 +114,28 @@ public class SceneMeshClippingTest
 		regions.add(new Rectangle(145, 100, 3, 3), viewport);
 		TextureSample cutout = new TextureSample(new TextureCacheEntry(new int[] {0, 1, 0, 1}, 2, 2, 0), 0, 0, 0);
 		BillboardOcclusionMask.Occluder spray = BillboardOcclusionMask.Occluder.triangle(
-			96, 96, 200, 160, 96, 200, 96, 160, 200, "spray", 128, 0x00FF00);
+			96, 96, 200, 160, 96, 200, 96, 160, 200, "spray", 128, 0x00FF00, null);
 		spray.cutout(cutout, new double[] {.05, .2}, new double[] {.95, .2}, new double[] {.05, .2}, false);
 		BillboardOcclusionMask.Occluder opaque = BillboardOcclusionMask.Occluder.triangle(
-			96, 96, 250, 160, 96, 250, 96, 160, 250, "stone");
+			96, 96, 250, 160, 96, 250, 96, 160, 250, "stone", 0, 0xFFFFFF, null);
 		for (BillboardOcclusionQuality quality : BillboardOcclusionQuality.values())
 		{
 			if (quality == BillboardOcclusionQuality.OFF) continue;
 			BillboardOcclusionMask mask = new BillboardOcclusionMask();
 			mask.prepare(List.of(spray, opaque), quality, regions, true);
-			assertEquals("stone", mask.sourceAt(111, 101));
-			assertEquals("spray", mask.sourceAt(146, 101));
-			assertEquals(250, mask.depthAt(111, 101), 0);
-			assertEquals(200, mask.depthAt(146, 101), 0);
-			assertEquals(0, mask.transmittanceAt(111, 101, 1000));
-			assertEquals(255, mask.transmittanceAt(111, 101, 240));
-			assertEquals(128, mask.transmittanceAt(146, 101, 240));
-			assertEquals(0xFF007F00, mask.tintPixel(146, 101, 240, 0xFF000000));
-			assertNull(mask.sourceAt(130, 101));
-			assertTrue(Float.isNaN(mask.depthAt(130, 101)));
+			assertEquals("stone", mask.sourceAt(111, 101, null, null));
+			assertEquals("spray", mask.sourceAt(146, 101, null, null));
+			assertEquals(250, mask.depthAt(111, 101, null, null), 0);
+			assertEquals(200, mask.depthAt(146, 101, null, null), 0);
+			assertEquals(0, mask.transmittanceAt(111, 101, 1000, null, null));
+			assertEquals(255, mask.transmittanceAt(111, 101, 240, null, null));
+			assertEquals(128, mask.transmittanceAt(146, 101, 240, null, null));
+			assertEquals(0xFF007F00, mask.tintPixel(146, 101, 240, 0xFF000000, null, null));
+			assertNull(mask.sourceAt(130, 101, null, null));
+			assertTrue(Float.isNaN(mask.depthAt(130, 101, null, null)));
 
 			int[] row = new int[quality.sampleStep()];
-			mask.refinedSampleTransmittance(mask.sampleX(146), 101, 240, row);
+			mask.refinedSampleTransmittance(mask.sampleX(146), 101, 240, row, null, null);
 			assertEquals(128, row[mask.sampleOffset(146)]);
 			assertEquals(255, row[mask.sampleOffset(148)]);
 			assertTrue(mask.drainDebugStats().endsWith("cutoutTexelTests=18"));

@@ -19,4 +19,14 @@ public class SceneryModelRotationTest
 		assertEquals(SceneryModelRotation.x(512, 40f, 60f),
 			SceneryModelRotation.x(2560, 40f, 60f), 0.001f);
 	}
+	@Test
+	public void gpuStaticVerticesTruncateBeforeFixedPointRotation()
+	{
+		assertEquals(100, SceneryModelRotation.gpuStaticX(0, 100.9f, -2.9f));
+		assertEquals(-2, SceneryModelRotation.gpuStaticZ(0, 100.9f, -2.9f));
+		assertEquals(-2, SceneryModelRotation.gpuStaticX(512, 100.9f, -2.9f));
+		assertEquals(-100, SceneryModelRotation.gpuStaticZ(512, 100.9f, -2.9f));
+		assertEquals(-1, SceneryModelRotation.gpuStaticX(256, -1.9f, 0));
+	}
+
 }
