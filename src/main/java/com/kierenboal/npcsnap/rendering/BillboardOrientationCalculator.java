@@ -50,22 +50,8 @@ public final class BillboardOrientationCalculator
 
 	public int actorBodyRawYaw(int actorOrientation, LocalPoint mainWorldLocation)
 	{
-		int viewYaw = cameraYaw();
-		if (mainWorldLocation != null)
-		{
-			double cameraX = client.isGpu() ? client.getCameraFpX() : client.getCameraX();
-			double cameraY = client.isGpu() ? client.getCameraFpY() : client.getCameraY();
-			double dx = mainWorldLocation.getX() - cameraX;
-			double dy = mainWorldLocation.getY() - cameraY;
-			if (Double.isFinite(dx) && Double.isFinite(dy) && Math.hypot(dx, dy) > 1.0d)
-			{
-				// Camera right = x*cos(yaw) + y*sin(yaw), so the viewing
-				// direction that centers this actor has yaw = atan2(-dx, dy).
-				viewYaw = Math.floorMod((int) Math.round(Math.atan2(-dx, dy)
-					* BillboardAngleUtils.BILLBOARD_FULL_CIRCLE / (2.0d * Math.PI)),
-					BillboardAngleUtils.BILLBOARD_FULL_CIRCLE);
-			}
-		}
+		double bearing = ActorWorldPlane.viewingBearing(client, mainWorldLocation);
+		int viewYaw = (int) Math.round(bearing * BillboardAngleUtils.BILLBOARD_FULL_CIRCLE / (2.0d * Math.PI));
 		return Math.floorMod(viewYaw + BillboardAngleUtils.angleToBillboardUnits(actorOrientation,
 			BillboardAngleUtils.ACTOR_FULL_CIRCLE), BillboardAngleUtils.BILLBOARD_FULL_CIRCLE);
 	}

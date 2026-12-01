@@ -206,6 +206,38 @@ public class NpcBillboardCadenceTest
 	}
 
 	@Test
+	public void aCapturedFlyingNpcReachesItsGroundAnchorOverheadWithoutRecapturing()
+	{
+		for (boolean worldPlane : new boolean[] {false, true})
+		{
+			Fixture f = new Fixture(BillboardTargetType.NPC, 1, true);
+			f.improved = worldPlane;
+			f.snapRotation = true;
+			f.cameraZ = -1024;
+			f.modelLift = 160;
+			f.pitch.set(2048);
+			int captures = f.frame(0);
+			assertTrue(captures > 0);
+
+			int width = f.canvas.getWidth();
+			int height = f.canvas.getHeight();
+			f.canvas.setRGB(0, 0, width, height, new int[width * height], 0, width);
+			f.cameraY = 896;
+			f.pitch.set(4096);
+			f.actorModelAvailable = false;
+			assertEquals(captures, f.frame(1));
+			LocalPoint location = ((NPC) f.renderable).getLocalLocation();
+			int groundY = new BillboardDepthCalculator(f.client).localToCanvas(location.getX(), location.getY(), 0).getY();
+			int bottom = -1;
+			for (int y = 0; y < height; y++)
+			{
+				if (f.canvas.getRGB(width / 2, y) != 0) bottom = y;
+			}
+			assertEquals(groundY, bottom, 2);
+		}
+	}
+
+	@Test
 	public void pitchDependentShadowsNeverRecaptureHeldActorFrames()
 	{
 		for (SpriteShadowType shadows : SpriteShadowType.values())
@@ -408,6 +440,10 @@ public class NpcBillboardCadenceTest
 		final AtomicInteger orientation = new AtomicInteger();
 		final AtomicInteger yaw = new AtomicInteger();
 		final AtomicInteger pitch = new AtomicInteger();
+		int cameraY;
+		Integer cameraZ;
+		int modelLift;
+		boolean snapRotation;
 		boolean improved;
 		boolean actorModelAvailable = true;
 		int maxShadows = 32;
@@ -432,7 +468,8 @@ public class NpcBillboardCadenceTest
 		{
 			Model model = proxy(Model.class, method("getVerticesCount", 3), method("getModelHeight", 100),
 				methodSupplier("getVerticesX", () -> new float[] {-50 * size.get(), 50 * size.get(), cycle.get() % 7}),
-				method("getVerticesY", new float[] {0, 0, -100}), method("getVerticesZ", new float[3]),
+				methodSupplier("getVerticesY", () -> new float[] {-modelLift, -modelLift, -100 - modelLift}),
+				method("getVerticesZ", new float[3]),
 				methodSupplier("getFaceCount", faceCount::get),
 				methodSupplier("getFaceIndices1", () -> { faceReads.incrementAndGet(); return new int[] {0}; }),
 				method("getFaceIndices2", new int[] {1}), method("getFaceIndices3", new int[] {2}),
@@ -493,7 +530,9 @@ public class NpcBillboardCadenceTest
 				method("getObjectDefinition", proxy(net.runelite.api.ObjectComposition.class,
 					method("getName", "Crate"), method("getOps", proxy(net.runelite.api.EntityOps.class)), method("getActions", new String[] {"Search"}))),
 				method("getLocalPlayer", local), method("getGameState", GameState.LOGGED_IN), method("isClientThread", true),
-				methodSupplier("getCameraX", cameraX::get), methodSupplier("getCameraZ", () -> improved ? -1024 : 0), method("getScale", 512), method("get3dZoom", 512),
+				methodSupplier("getCameraX", cameraX::get), methodSupplier("getCameraY", () -> cameraY),
+				methodSupplier("getCameraZ", () -> cameraZ != null ? cameraZ : improved ? -1024 : 0),
+				method("getScale", 512), method("get3dZoom", 512),
 				method("getViewportWidth", 320), method("getViewportHeight", 240), methodSupplier("getGameCycle", cycle::get),
 				methodSupplier("getCameraPitch", pitch::get), methodSupplier("getCameraYaw", yaw::get), method("getProjectiles", proxy(Deque.class,
 					methodSupplier("iterator", () -> type == BillboardTargetType.PROJECTILE
@@ -515,7 +554,7 @@ public class NpcBillboardCadenceTest
     @Override public ShadowLighting shadowLighting() { return lighting; }
     @Override public java.awt.Color shadowColor() { return shadowColor; }
 				@Override public boolean useInteractionHighlight() { return false; }
-				@Override public boolean enableRotationSnapping() { return false; }
+				@Override public boolean enableRotationSnapping() { return snapRotation; }
 				@Override public boolean enableAnimationFrameSnapping() { return limited; }
 				@Override public int animationFrameCount() { return fps; }
 				@Override public int redrawOnClickboxResizePercent() { return resizePercent.get(); }

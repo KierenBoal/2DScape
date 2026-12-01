@@ -153,9 +153,9 @@ public final class BillboardGeometryUtils
 	}
 
 	/**
-	 * Transform model vertices into billboard space without allocating scratch arrays.
+	 * Transform model vertices into billboard space and return the lowest model-space Y.
 	 */
-	public static void transformVertices(
+	public static float transformVertices(
 		Model model,
 		int yaw,
 		int pitch,
@@ -174,6 +174,7 @@ public final class BillboardGeometryUtils
 		int inversePitch = Math.floorMod(-pitch, BillboardAngleUtils.BILLBOARD_FULL_CIRCLE);
 		double pitchSin = Perspective.SINE14[inversePitch] / 65536.0;
 		double pitchCos = Perspective.COSINE14[inversePitch] / 65536.0;
+		float lowestY = Float.NEGATIVE_INFINITY;
 		for (int i = 0; i < vertexCount; i++)
 		{
 			double modelX = verticesX[i] + offsetX;
@@ -183,7 +184,9 @@ public final class BillboardGeometryUtils
 			spriteX[i] = (float) rotatedX;
 			spriteY[i] = (float) ((verticesY[i] * pitchCos) - (rotatedZ * pitchSin));
 			spriteDepth[i] = (float) ((rotatedZ * pitchCos) + (verticesY[i] * pitchSin));
+			lowestY = Math.max(lowestY, verticesY[i]);
 		}
+		return lowestY;
 	}
 
 	public static boolean isBackFace(float[] spriteX, float[] spriteY, float[] spriteDepth, int a, int b, int c)

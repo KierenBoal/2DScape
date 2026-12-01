@@ -1,6 +1,7 @@
 package com.kierenboal.npcsnap.features;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.ScreenFade;
 import com.kierenboal.npcsnap.targeting.BillboardWorldViewVisibility;
 
 import java.awt.AlphaComposite;
@@ -62,6 +63,7 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 	private final Map<Skill, BufferedImage> skillImages = new EnumMap<>(Skill.class);
 	private volatile boolean active;
 	private final BillboardWorldViewVisibility worldViewVisibility;
+	@Inject private ScreenFade screenFade;
 
 	SkillingThoughtBubbleOverlay(
 		Client client,
@@ -130,7 +132,16 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 			return null;
 		}
 
-		drawBubble(graphics, player, anchor, activeSkills, nowMillis, alpha);
+		ScreenFade.Tint tint = screenFade == null ? null : screenFade.currentTint();
+		if (tint == null)
+		{
+			drawBubble(graphics, player, anchor, activeSkills, nowMillis, alpha);
+		}
+		else
+		{
+			screenFade.drawTinted(graphics, tint,
+				layer -> drawBubble(layer, player, anchor, activeSkills, nowMillis, alpha));
+		}
 		return null;
 	}
 

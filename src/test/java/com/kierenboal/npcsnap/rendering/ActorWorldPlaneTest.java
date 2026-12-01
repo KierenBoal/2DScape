@@ -212,6 +212,7 @@ public class ActorWorldPlaneTest
 						method("getCameraY", cameraY), method("getCameraFpY", (float) cameraY),
 						method("getCameraZ", cameraZ), method("getCameraFpZ", (float) cameraZ),
 						method("getCameraPitch", pitch), method("getCameraFpPitch", (float) angle),
+						method("getCameraFocalPointY", 1000.0f),
 						method("getScale", 500), method("getViewportWidth", 800), method("getViewportHeight", 600));
 					BillboardDepthCalculator camera = new BillboardDepthCalculator(client);
 					double bearing = ActorWorldPlane.viewingBearing(client, location);
@@ -286,6 +287,7 @@ public class ActorWorldPlaneTest
 							method("getCameraZ", cameraZ), method("getCameraFpZ", (float) cameraZ),
 							method("getCameraYaw", yaw), method("getCameraFpYaw", (float) yawAngle),
 							method("getCameraPitch", pitch), method("getCameraFpPitch", (float) pitchAngle),
+							method("getCameraFocalPointY", 1000.0f),
 							method("getScale", 500), method("getViewportWidth", 800), method("getViewportHeight", 600));
 						BillboardDepthCalculator camera = new BillboardDepthCalculator(client);
 						double bearing = ActorWorldPlane.viewingBearing(client, location);

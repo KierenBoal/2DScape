@@ -33,6 +33,7 @@ import com.kierenboal.npcsnap.rendering.BillboardFrameBuffer;
 import com.kierenboal.npcsnap.rendering.BillboardGeometryUtils;
 import com.kierenboal.npcsnap.rendering.BillboardOrientationCalculator;
 import com.kierenboal.npcsnap.rendering.BillboardOutlineRenderer;
+import com.kierenboal.npcsnap.rendering.ScreenFade;
 import com.kierenboal.npcsnap.rendering.SpriteShadowRenderer;
 import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.rendering.SpriteShadowMask;
@@ -217,6 +218,7 @@ class NpcBillboardOverlay extends Overlay
 	}
 
 	@Inject private com.kierenboal.npcsnap.compatibility.InteractHighlightCompatibility highlights;
+	@Inject private ScreenFade screenFade;
 	private final BillboardTargetEligibility targetEligibility;
 	private final ActorOverheadRenderer actorOverheadRenderer;
 	private volatile boolean active;
@@ -344,11 +346,19 @@ class NpcBillboardOverlay extends Overlay
 			preparedDraws.removeIf(draw -> staticScenery.manages(draw.occlusionIgnoredTileObject)
 				&& !staticScenery.isReplaced(draw.occlusionIgnoredTileObject)
                 && (modelCompatibility == null || !modelCompatibility.replaces(draw.occlusionIgnoredTileObject)));
-			compositePreparedDraws(graphics, preparedDraws);
+			ScreenFade.Tint tint = screenFade == null ? null : screenFade.currentTint();
+			compositePreparedDraws(graphics, preparedDraws, tint);
 
 			try (Timer timer = performanceMetrics.time("Render actor overheads"))
 			{
-				actorOverheadRenderer.render(graphics, preparedDraws);
+				if (tint != null && config.useRetroOverheads() && !preparedDraws.isEmpty())
+				{
+					screenFade.drawTinted(graphics, tint, layer -> actorOverheadRenderer.render(layer, preparedDraws));
+				}
+				else
+				{
+					actorOverheadRenderer.render(graphics, preparedDraws);
+				}
 			}
 			publishDrawableActor2d(preparedDraws);
 
@@ -1449,7 +1459,7 @@ class NpcBillboardOverlay extends Overlay
 		return NpcSnapDebug.readyToRedrawColor(score, minScore, maxScore);
 	}
 
-	private void compositePreparedDraws(Graphics2D graphics, List<PreparedBillboardDraw> preparedDraws)
+	private void compositePreparedDraws(Graphics2D graphics, List<PreparedBillboardDraw> preparedDraws, ScreenFade.Tint tint)
 	{
 		try (Timer ignored = performanceMetrics.time("Composite prepared draws"))
 		{
@@ -1541,7 +1551,7 @@ class NpcBillboardOverlay extends Overlay
 				}
 			}
 
-			frameBuffer.present(graphics, viewportX, viewportY);
+			frameBuffer.present(graphics, viewportX, viewportY, tint);
 			for (PreparedBillboardDraw draw : preparedDraws)
 			{
 				drawRenderDebug(graphics, draw.result, draw.request, draw.paintOrder, draw.shadow);
@@ -1725,17 +1735,14 @@ class NpcBillboardOverlay extends Overlay
 		}
 
 		CachedBillboard cached = billboardCache.get(request.renderable);
-		Rectangle bounds = cached != null ? cached.bounds : estimateBillboardImageBounds(request);
-		Rectangle contentBounds = cached != null ? cached.contentBounds : bounds;
-		BillboardDrawGeometry geometry = bounds != null
-			? buildDrawGeometry(request, request.renderable, bounds, contentBounds)
-			: null;
+		BillboardDrawGeometry geometry = cached != null
+			? buildCachedDrawGeometry(request, cached) : estimateBillboardGeometry(request);
 		if (cached != null && request.renderable instanceof Actor && geometry != null)
 			actorPreviewGeometry.put(request.renderable, geometry);
 		return geometry != null ? geometry.bounds : null;
 	}
 
-	private Rectangle estimateBillboardImageBounds(BillboardRenderRequest request)
+	private BillboardDrawGeometry estimateBillboardGeometry(BillboardRenderRequest request)
 	{
 		Model model = request != null ? request.model : null;
 		if (model == null)
@@ -1761,6 +1768,7 @@ class NpcBillboardOverlay extends Overlay
 		int minY = Integer.MAX_VALUE;
 		int maxX = Integer.MIN_VALUE;
 		int maxY = Integer.MIN_VALUE;
+		float lowestY = Float.NEGATIVE_INFINITY;
 		for (int i = 0; i < vertexCount; i++)
 		{
 			double rotatedX = (verticesX[i] * yawCos) + (verticesZ[i] * yawSin);
@@ -1777,6 +1785,7 @@ class NpcBillboardOverlay extends Overlay
 			minY = Math.min(minY, projectedY);
 			maxX = Math.max(maxX, projectedX);
 			maxY = Math.max(maxY, projectedY);
+			lowestY = Math.max(lowestY, verticesY[i]);
 		}
 
 		if (minX == Integer.MAX_VALUE)
@@ -1790,7 +1799,8 @@ class NpcBillboardOverlay extends Overlay
 			return null;
 		}
 
-		return BillboardGeometryUtils.expandedBounds(sourceBounds, outlinePadding());
+		Rectangle imageBounds = BillboardGeometryUtils.expandedBounds(sourceBounds, outlinePadding());
+		return buildDrawGeometry(request, request.renderable, imageBounds, imageBounds, lowestY, request.relativePitch);
 	}
 
 	private void ensureActiveBillboardsCurrent(WorldView worldView)
@@ -3165,7 +3175,7 @@ class NpcBillboardOverlay extends Overlay
 			float[] spriteX = spriteXScratch;
 			float[] spriteY = spriteYScratch;
 			float[] spriteDepth = spriteDepthScratch;
-			BillboardGeometryUtils.transformVertices(model, request.relativeYaw, request.relativePitch,
+			float lowestY = BillboardGeometryUtils.transformVertices(model, request.relativeYaw, request.relativePitch,
 				0, 0, spriteX, spriteY, spriteDepth);
 
 			BuiltFaces builtFaces;
@@ -3184,7 +3194,7 @@ class NpcBillboardOverlay extends Overlay
 					int outlinePadding = outlinePadding(updatePlan.qualityScale);
 					Rectangle imageBounds = BillboardGeometryUtils.expandedBounds(sourceBounds, outlinePadding);
 					BillboardDrawGeometry previewGeometry;
-					previewGeometry = buildDrawGeometry(request, renderable, imageBounds, sourceBounds);
+					previewGeometry = buildDrawGeometry(request, renderable, imageBounds, sourceBounds, lowestY, request.relativePitch);
 					if (previewGeometry == null)
 					{
 						return cached == null ? null : drawCachedBillboard(request, renderable, cached, nowMillis, null);
@@ -3209,7 +3219,8 @@ class NpcBillboardOverlay extends Overlay
 					{
 						cached.touch(nowMillis);
 						updatePlanSucceeded = true;
-						if (imageBounds.equals(cached.bounds) && sourceBounds.equals(cached.contentBounds))
+						if (imageBounds.equals(cached.bounds) && sourceBounds.equals(cached.contentBounds)
+							&& (!(renderable instanceof NPC) || Float.compare(lowestY, cached.lowestY) == 0))
 						{
 							reusableGeometry = previewGeometry;
 						}
@@ -3227,7 +3238,7 @@ class NpcBillboardOverlay extends Overlay
 						if (rendered != null)
 						{
 							BillboardModelBounds modelBounds = BillboardModelBounds.sample(model, renderable instanceof Projectile);
-							cached = new CachedBillboard(cacheKey, imageBounds, sourceBounds, rendered, nowMillis, modelBounds);
+							cached = new CachedBillboard(cacheKey, imageBounds, sourceBounds, rendered, nowMillis, modelBounds, lowestY);
 							debug.recordBillboardRedraw(cached, updatePlan.redrawReasons);
 							billboardCache.put(renderable, cached);
 							actorResizeObservations.remove(renderable);
@@ -3269,9 +3280,15 @@ class NpcBillboardOverlay extends Overlay
 			debug.recordActorFrames((Actor) renderable, request.animationId, request.animationFrame,
 				cached.key.animationFrame, request.poseAnimationFrame, cached.key.poseAnimationFrame);
 		BillboardDrawGeometry geometry = reusableGeometry != null ? reusableGeometry
-			: buildDrawGeometry(request, renderable, cached.bounds, cached.contentBounds);
+			: buildCachedDrawGeometry(request, cached);
 		if (geometry == null) return null;
 		return new BillboardRenderResult(geometry, cached.image, cached.bounds);
+	}
+
+	BillboardDrawGeometry buildCachedDrawGeometry(BillboardRenderRequest request, CachedBillboard cached)
+	{
+		return buildDrawGeometry(request, request.renderable, cached.bounds, cached.contentBounds,
+			cached.lowestY, cached.key.relativePitch);
 	}
 
 	private void prepareShadows(List<PreparedBillboardDraw> draws, Rectangle viewport)
@@ -3444,11 +3461,32 @@ class NpcBillboardOverlay extends Overlay
 		Rectangle billboardBounds,
 		Rectangle contentBounds)
 	{
+		return buildDrawGeometry(request, renderable, billboardBounds, contentBounds, Float.NaN, request.relativePitch);
+	}
+
+	private BillboardDrawGeometry buildDrawGeometry(BillboardRenderRequest request, Renderable renderable,
+		Rectangle billboardBounds, Rectangle contentBounds, float lowestY, int capturedPitch)
+	{
 		boolean actor = renderable instanceof Actor;
-		if (actor && config.enableActorWorldPlaneProjection())
+		boolean worldPlane = actor && config.enableActorWorldPlaneProjection();
+		double actorHeight = actor && request.localPoint != null ? actorWorldHeight((Actor) renderable, request) : Double.NaN;
+		BillboardCanvasPoint flightGround = null;
+		if (renderable instanceof NPC && Float.isFinite(lowestY))
 		{
-			BillboardDrawGeometry projected = actorWorldPlaneGeometry((Actor) renderable, request,
-				billboardBounds, contentBounds);
+			ActorGroundAnchor ground = actorGroundAnchor((NPC) renderable);
+			// Model Y increases downward. A negative lowest Y can encode flight even
+			// when RuneLite reports no animation height offset.
+			if (ground != null && ground.localPoint.equals(request.localPoint) && actorHeight + lowestY < ground.height)
+			{
+				flightGround = ground.canvas;
+			}
+		}
+		if (worldPlane)
+		{
+			LocalPoint location = request.localPoint;
+			if (location == null) return null;
+			BillboardDrawGeometry projected = ActorWorldPlane.project(depthCalculator, location, actorHeight,
+				ActorWorldPlane.viewingBearing(client, location), billboardBounds, contentBounds, flightGround, lowestY);
 			if (projected == null) return null;
 			Rectangle visible = projected.bounds;
 			return config.shadowType()!=SpriteShadowType.OFF
@@ -3459,8 +3497,7 @@ class NpcBillboardOverlay extends Overlay
 		boolean modelOrigin = !(renderable instanceof Projectile)
 			&& !(renderable instanceof ActorSpotAnim) && !(renderable instanceof GraphicsObject);
 		BillboardCanvasPoint base = actor && request.localPoint != null
-			? depthCalculator.projectCanvasPoint(request.localPoint.getX(), request.localPoint.getY(),
-				actorWorldHeight((Actor) renderable, request))
+			? depthCalculator.projectCanvasPoint(request.localPoint.getX(), request.localPoint.getY(), actorHeight)
 			: modelOrigin ? depthCalculator.projectCanvasPoint(request.localPoint, request.plane, request.verticalOffset) : null;
 		double canvasScale = client.getScale();
 		Rectangle drawRect = renderable instanceof Projectile
@@ -3484,29 +3521,35 @@ class NpcBillboardOverlay extends Overlay
 			}
 		}
 
-		BillboardDrawGeometry geometry = BillboardDrawGeometry.rectangular(drawRect);
-		if (actor && base != null && !config.enableActorWorldPlaneProjection())
+		BillboardDrawGeometry geometry;
+		if (actor && base != null)
 		{
 			double slope = BillboardGeometryUtils.projectionShearSlope(base.verticalRight, base.verticalUp);
+			if (flightGround != null)
+			{
+				// Locate the flight pivot in the held image, then translate the
+				// sprite without changing its scale or shear.
+				int pitch = Math.floorMod(capturedPitch, BILLBOARD_FULL_CIRCLE);
+				double pivotY = lowestY * (Perspective.COSINE14[pitch] / 65536.0d);
+				double scaleY = drawRect.height / (double) billboardBounds.height;
+				double scaleX = drawRect.width / (double) billboardBounds.width;
+				double flightX = drawRect.x - billboardBounds.x * scaleX - pivotY * scaleY * slope;
+				double flightY = drawRect.y + (pivotY - billboardBounds.y) * scaleY;
+				double blend = depthCalculator.overheadBlend();
+				drawRect.translate((int) Math.round((flightGround.x - flightX) * blend),
+					(int) Math.round((flightGround.y - flightY) * blend));
+			}
 			geometry = BillboardDrawGeometry.actorSkew(drawRect, billboardBounds, contentBounds, slope);
+		}
+		else
+		{
+			geometry = BillboardDrawGeometry.rectangular(drawRect);
 		}
 		Rectangle visibleBounds = geometry.bounds;
 		return config.shadowType()!=SpriteShadowType.OFF
 			|| !isOutsideViewport(visibleBounds.x, visibleBounds.y, visibleBounds.width, visibleBounds.height)
 			? geometry
 			: null;
-	}
-
-	private BillboardDrawGeometry actorWorldPlaneGeometry(Actor actor, BillboardRenderRequest request,
-		Rectangle image, Rectangle content)
-	{
-		LocalPoint location = request.localPoint;
-		if (location == null)
-		{
-			return null;
-		}
-		double viewBearing = ActorWorldPlane.viewingBearing(client, location);
-		return ActorWorldPlane.project(depthCalculator, location, actorWorldHeight(actor, request), viewBearing, image, content);
 	}
 
 	private double actorWorldHeight(Actor actor, BillboardRenderRequest request)

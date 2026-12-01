@@ -9,6 +9,8 @@ import net.runelite.api.coords.LocalPoint;
 public final class ActorWorldPlane
 {
 	public static final double MIN_HEIGHT_RATIO = 0.25d;
+	private static final double CAMERA_RADIANS_PER_UNIT = 2.0d * Math.PI / BillboardAngleUtils.CAMERA_FULL_CIRCLE;
+	private static final double MIN_ORBIT_FORWARD_FRACTION = Math.sin(Math.PI / 32.0d);
 
 	private ActorWorldPlane()
 	{
@@ -17,19 +19,72 @@ public final class ActorWorldPlane
 	/** Horizontal camera-facing right axis, using the same camera conventions as projection. */
 	public static double viewingBearing(Client client, LocalPoint location)
 	{
-		double cameraX = client.isGpu() ? client.getCameraFpX() : client.getCameraX();
-		double cameraY = client.isGpu() ? client.getCameraFpY() : client.getCameraY();
+		boolean gpu = client.isGpu();
+		double yaw = gpu ? client.getCameraFpYaw() : client.getCameraYaw() * CAMERA_RADIANS_PER_UNIT;
+		if (!Double.isFinite(yaw))
+		{
+			yaw = client.getCameraYaw() * CAMERA_RADIANS_PER_UNIT;
+		}
+		if (location == null)
+		{
+			return yaw;
+		}
+
+		double cameraX = gpu ? client.getCameraFpX() : client.getCameraX();
+		double cameraY = gpu ? client.getCameraFpY() : client.getCameraY();
 		double dx = location.getX() - cameraX, dy = location.getY() - cameraY;
-		if (Math.hypot(dx, dy) > 1.0d)
+		double retreat = overheadRetreat(client, gpu, cameraX, cameraY);
+		if (retreat > 0.0d)
+		{
+			dx -= retreat * Math.sin(yaw);
+			dy += retreat * Math.cos(yaw);
+		}
+		if (Double.isFinite(retreat) && Double.isFinite(dx) && Double.isFinite(dy) && Math.hypot(dx, dy) > 1.0d)
 		{
 			return Math.atan2(-dx, dy);
 		}
-		return client.isGpu() ? client.getCameraFpYaw()
-			: client.getCameraYaw() * (2.0d * Math.PI / BillboardAngleUtils.CAMERA_FULL_CIRCLE);
+		return yaw;
+	}
+
+	private static double overheadRetreat(Client client, boolean gpu, double cameraX, double cameraY)
+	{
+		double pitch = gpu ? client.getCameraFpPitch() : client.getCameraPitch() * CAMERA_RADIANS_PER_UNIT;
+		if (!Double.isFinite(pitch))
+		{
+			return Double.NaN;
+		}
+		if (pitch <= 0.0d || pitch >= Math.PI)
+		{
+			return 0.0d;
+		}
+
+		// Near vertical, half the viewport height divided by the projection scale
+		// approximates the visible depth along the ground as a fraction of the orbit radius.
+		int scale = client.getScale();
+		double viewportFraction = scale > 0 ? client.getViewportHeight() / (2.0d * scale) : 0.0d;
+		double safeForwardFraction = Math.max(MIN_ORBIT_FORWARD_FRACTION, Math.min(1.0d, viewportFraction));
+		double extraForwardFraction = safeForwardFraction - Math.cos(pitch);
+		if (extraForwardFraction <= 0.0d)
+		{
+			return 0.0d;
+		}
+
+		double cameraZ = gpu ? client.getCameraFpZ() : client.getCameraZ();
+		double horizontalRadius = Math.hypot(client.getCameraFocalPointX() - cameraX,
+			client.getCameraFocalPointY() - cameraY);
+		double radius = Math.hypot(horizontalRadius, client.getCameraFocalPointZ() - cameraZ);
+		// Only the horizontal component of the virtual orbit is needed for the bearing.
+		return Double.isFinite(radius) && radius > 1.0d ? radius * extraForwardFraction : Double.NaN;
 	}
 
 	public static BillboardDrawGeometry project(BillboardDepthCalculator calculator, LocalPoint location, double baseWorldZ,
 		double viewingBearing, Rectangle image, Rectangle content)
+	{
+		return project(calculator, location, baseWorldZ, viewingBearing, image, content, null, 0);
+	}
+
+	public static BillboardDrawGeometry project(BillboardDepthCalculator calculator, LocalPoint location, double baseWorldZ,
+		double viewingBearing, Rectangle image, Rectangle content, BillboardCanvasPoint ground, double lowestY)
 	{
 		if (location == null || image == null || image.isEmpty() || content == null || content.isEmpty()
 			|| !Double.isFinite(baseWorldZ) || !Double.isFinite(viewingBearing))
@@ -44,13 +99,27 @@ public final class ActorWorldPlane
 		// dimensions and their offset from model zero, including outline padding.
 		ProjectionBasis basis = projectionBasis(calculator, location, baseWorldZ, rightX, rightY);
 		if (basis == null) return null;
+		double shiftX = 0.0d, shiftY = 0.0d;
+		if (ground != null)
+		{
+			// The height floor applies to the body and the flight pivot alike.
+			// Move the entire quad so the floor cannot leave the pivot elevated overhead.
+			BillboardCanvasPoint flight = corner(calculator, location, baseWorldZ, rightX, rightY, 0, lowestY, basis, 0, 0);
+			if (flight != null)
+			{
+				double blend = calculator.overheadBlend();
+				shiftX = (ground.x - flight.x) * blend;
+				shiftY = (ground.y - flight.y) * blend;
+			}
+		}
 		double left = image.x, right = image.getMaxX();
 		double top = image.y, bottom = image.getMaxY();
 		return BillboardDrawGeometry.projected(BillboardProjectedQuad.create(
-			corner(calculator, location, baseWorldZ, rightX, rightY, left, top, basis),
-			corner(calculator, location, baseWorldZ, rightX, rightY, right, top, basis),
-			corner(calculator, location, baseWorldZ, rightX, rightY, right, bottom, basis),
-			corner(calculator, location, baseWorldZ, rightX, rightY, left, bottom, basis), image, content));
+			corner(calculator, location, baseWorldZ, rightX, rightY, left, top, basis, shiftX, shiftY),
+			corner(calculator, location, baseWorldZ, rightX, rightY, right, top, basis, shiftX, shiftY),
+			corner(calculator, location, baseWorldZ, rightX, rightY, right, bottom, basis, shiftX, shiftY),
+			corner(calculator, location, baseWorldZ, rightX, rightY, left, bottom, basis, shiftX, shiftY),
+			image, content));
 	}
 
 	public static double heightRatio(BillboardDepthCalculator calculator, LocalPoint location,
@@ -91,7 +160,8 @@ public final class ActorWorldPlane
 	}
 
 	private static BillboardCanvasPoint corner(BillboardDepthCalculator calculator, LocalPoint location,
-		double baseWorldZ, double rightX, double rightY, double horizontal, double vertical, ProjectionBasis basis)
+		double baseWorldZ, double rightX, double rightY, double horizontal, double vertical, ProjectionBasis basis,
+		double shiftX, double shiftY)
 	{
 		BillboardCanvasPoint point = calculator.projectCanvasPoint(location.getX() + rightX * horizontal,
 			location.getY() + rightY * horizontal, baseWorldZ + vertical);
@@ -102,8 +172,8 @@ public final class ActorWorldPlane
 		double dx = point.x - basis.base.x, dy = point.y - basis.base.y;
 		double lift = vertical * basis.missingHeight * calculator.projectionScale() / point.depth;
 		return new BillboardCanvasPoint(
-			basis.base.x + basis.axisX * dx + basis.axisY * dy,
-			basis.base.y - basis.axisY * dx + basis.axisX * dy + lift,
+			basis.base.x + basis.axisX * dx + basis.axisY * dy + shiftX,
+			basis.base.y - basis.axisY * dx + basis.axisX * dy + lift + shiftY,
 			point.depth,
 			basis.axisX * point.verticalRight - basis.axisY * point.verticalUp,
 			basis.axisY * point.verticalRight + basis.axisX * point.verticalUp + basis.missingHeight);

@@ -18,6 +18,7 @@ public final class CachedBillboard implements TimedCacheEntry
 	public final Rectangle contentBounds;
 	public final BufferedImage image;
 	public final BillboardModelBounds modelBounds;
+	public final float lowestY;
 	public final SpriteShadowMask shadow;
 	private long lastUsedMillis;
 	private long lastRedrawMillis;
@@ -40,8 +41,15 @@ public final class CachedBillboard implements TimedCacheEntry
 	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds,
 		SpriteCapture capture, long lastUsedMillis, BillboardModelBounds modelBounds)
 	{
+		this(key, bounds, contentBounds, capture, lastUsedMillis, modelBounds, Float.NaN);
+	}
+
+	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds,
+		SpriteCapture capture, long lastUsedMillis, BillboardModelBounds modelBounds, float lowestY)
+	{
 		this.shadow = capture.shadow;
 		this.modelBounds = modelBounds;
+		this.lowestY = lowestY;
 		this.key = key;
 		this.bounds = new Rectangle(bounds);
 		this.contentBounds = new Rectangle(contentBounds);

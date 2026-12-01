@@ -9,6 +9,7 @@ import com.kierenboal.npcsnap.export.BillboardExportPaths;
 import com.kierenboal.npcsnap.export.BillboardPngExporter;
 import com.kierenboal.npcsnap.export.BillboardObjectExportTarget;
 import com.kierenboal.npcsnap.compatibility.InteractHighlightCompatibility;
+import com.kierenboal.npcsnap.rendering.ScreenFade;
 import com.kierenboal.npcsnap.targeting.BillboardHoverInteractionResolver;
 import com.kierenboal.npcsnap.targeting.BillboardSceneDrawCallbacks;
 
@@ -148,6 +149,9 @@ public class NpcSnapPlugin extends Plugin
 	private OverlayManager overlayManager;
 
 	@Inject
+	private ScreenFade screenFade;
+
+	@Inject
 	private NpcBillboardOverlay billboardOverlay;
 
 	@Inject
@@ -247,6 +251,7 @@ public class NpcSnapPlugin extends Plugin
 			? CHANGELOG_LOGIN_DELAY_TICKS : 0;
 		overlayManager.add(billboardOverlay);
 		overlayManager.add(skillingThoughtBubbleOverlay);
+		screenFade.observers().forEach(overlayManager::add);
 		renderCallbackManager.register(this);
 		if (client.getGameState() == GameState.LOGGED_IN)
 		{
@@ -272,6 +277,11 @@ public class NpcSnapPlugin extends Plugin
 		cleanupStep("render callback", () -> renderCallbackManager.unregister(this));
 		cleanupStep("thought bubble overlay", () -> overlayManager.remove(skillingThoughtBubbleOverlay));
 		cleanupStep("billboard overlay", () -> overlayManager.remove(billboardOverlay));
+		cleanupStep("screen fade", () ->
+		{
+			screenFade.reset();
+			screenFade.observers().forEach(overlayManager::remove);
+		});
 		cleanupStep("ground item state", this::clearGroundItemState);
 		cleanupStep("tile object state", billboardOverlay::clearTileObjects);
 		cleanupStep("billboard cache", billboardOverlay::clearBillboardCache);
@@ -369,10 +379,12 @@ public class NpcSnapPlugin extends Plugin
 
 		if (client.getGameState() != GameState.LOGGED_IN)
 		{
+			screenFade.reset();
 			modelCompatibility.beginFrame(null);
 			return;
 		}
 
+		screenFade.beginFrame();
 		WorldView worldView = client.getTopLevelWorldView();
 		modelCompatibility.beginFrame(worldView == null ? null : worldView.getScene());
 		billboardOverlay.prepareStaticScenery(gpuPlugin != null && pluginManager.isPluginActive(gpuPlugin), worldView);
@@ -469,6 +481,7 @@ public class NpcSnapPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged gameStateChanged)
 	{
+		screenFade.reset();
 		clearGroundItemState();
 		if (gameStateChanged.getGameState() == GameState.LOGGED_IN)
 		{
@@ -507,6 +520,7 @@ public class NpcSnapPlugin extends Plugin
 	@Subscribe
 	public void onWorldChanged(WorldChanged worldChanged)
 	{
+		screenFade.reset();
 		reconcileSafetyState();
 	}
 

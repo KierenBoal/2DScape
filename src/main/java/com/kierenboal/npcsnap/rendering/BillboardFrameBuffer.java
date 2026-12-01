@@ -99,7 +99,17 @@ public final class BillboardFrameBuffer
 
 	public void present(Graphics2D graphics, int x, int y)
 	{
+		present(graphics, x, y, null);
+	}
+
+	public void present(Graphics2D graphics, int x, int y, ScreenFade.Tint tint)
+	{
 		if (touched.isEmpty()) return;
+		if (tint != null)
+		{
+			tint.apply(pixels, width, x, y, touched.x, touched.y,
+				touched.x + touched.width, touched.y + touched.height);
+		}
 		if (touched.width == width && touched.height == height)
 		{
 			graphics.drawImage(image, x, y, null);

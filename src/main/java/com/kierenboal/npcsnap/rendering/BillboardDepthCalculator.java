@@ -402,6 +402,11 @@ public final class BillboardDepthCalculator
 
 	public double projectionScale() { return camera().scale; }
 
+	public double overheadBlend()
+	{
+		return 1.0d - Math.max(0.0d, Math.min(1.0d, camera().pitchCos));
+	}
+
 	public int cameraYawIndex()
 	{
 		return cameraAngleIndex(camera().yaw);
