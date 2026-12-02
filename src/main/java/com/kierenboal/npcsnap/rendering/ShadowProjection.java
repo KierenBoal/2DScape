@@ -34,23 +34,21 @@ public final class ShadowProjection
 		Point oldAnchor=sprite.canvasPoint(mask.centerX/mask.sourceWidth,(mask.feet+1.0)/mask.sourceHeight);
 		double dx=receiver==null ? 0 : receiver.x-oldAnchor.getX();
 		double dy=receiver==null ? 0 : receiver.y-oldAnchor.getY();
-		double x=mask.offsetX, y=mask.offsetY;
 		double liftPixels=0;
 		if(lighting == ShadowLighting.DIRECTIONAL_DOWN)
 		{
 			if(sprite.projectedQuad==null) liftPixels=sprite.unskewedBounds.height/(double)mask.sourceHeight;
 			else
 			{
-				Point foot=sprite.canvasPoint(mask.centerX/mask.sourceWidth,(mask.feet+1.0)/mask.sourceHeight);
 				Point above=sprite.canvasPoint(mask.centerX/mask.sourceWidth,mask.feet/(double)mask.sourceHeight);
-				liftPixels=foot.getY()-above.getY();
+				liftPixels=oldAnchor.getY()-above.getY();
 			}
 		}
 		BillboardCanvasPoint[] corners=new BillboardCanvasPoint[4];
 		for(int i=0;i<4;i++)
 		{
-			double u=(x+(i==1 || i==2 ? mask.image.getWidth() : 0))/mask.sourceWidth;
-			double v=(y+(i>=2 ? mask.image.getHeight() : 0))/mask.sourceHeight;
+			double u = (double) mask.cornerX(i) / mask.sourceWidth;
+			double v = (double) mask.cornerY(i) / mask.sourceHeight;
 			Point point=sprite.canvasPoint(u,v);
 			double depth=receiver!=null || sprite.projectedQuad==null ? receiverDepth : sprite.projectedQuad.depthAt(u,v);
 			corners[i]=new BillboardCanvasPoint(point.getX()+dx,point.getY()+dy-liftPixels,depth,0,0);
@@ -78,8 +76,8 @@ public final class ShadowProjection
 		BillboardCanvasPoint[] corners=new BillboardCanvasPoint[4];
 		for(int i=0;i<4;i++)
 		{
-			double x=mask.offsetX+(i==1 || i==2 ? mask.image.getWidth() : 0)-mask.centerX;
-			double y=mask.offsetY+(i>=2 ? mask.image.getHeight() : 0)-(mask.feet+1);
+			double x = mask.cornerX(i) - mask.centerX;
+			double y = mask.cornerY(i) - (mask.feet + 1);
 			double wx=(x*basis[0]+y*basis[2])*unit;
 			double wy=(x*basis[1]+y*basis[3])*unit;
 			BillboardCanvasPoint p=calculator.projectCanvasPoint(localX+wx,localY+wy,groundZ);

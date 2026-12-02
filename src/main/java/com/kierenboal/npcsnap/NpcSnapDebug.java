@@ -21,6 +21,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.WeakHashMap;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,9 @@ public class NpcSnapDebug
 
 	private final NpcSnapConfig config;
 	private final Map<Actor, FrameDebugInfo> actorFrames = new IdentityHashMap<>();
+
+	// Rows are immutable and replaced together when a new timing snapshot is published.
+	private final Map<BillboardPerformanceMetrics.MetricRow, String[]> metricLabels = new WeakHashMap<>();
 
 	@Inject
 	public NpcSnapDebug(NpcSnapConfig config)
@@ -163,7 +167,7 @@ public class NpcSnapDebug
 
 	void drawPerformanceMetrics(Graphics2D graphics, Rectangle viewport, List<BillboardPerformanceMetrics.MetricRow> rows)
 	{
-		if (graphics == null || viewport == null)
+		if (graphics == null || viewport == null || rows == null)
 		{
 			return;
 		}
@@ -172,7 +176,17 @@ public class NpcSnapDebug
 		{
 			clipped.clip(new Rectangle(viewport.x + 8, viewport.y + 8,
 				Math.max(0, viewport.width - 16), Math.max(0, viewport.height - 16)));
-			drawPerformanceTable(clipped, viewport, rows);
+			clipped.setFont(metricsFont());
+			clipped.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+			clipped.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
+			if (rows.isEmpty())
+			{
+				drawPerformanceCalculating(clipped, viewport);
+			}
+			else
+			{
+				drawPerformanceTable(clipped, viewport, rows);
+			}
 		}
 		finally
 		{
@@ -182,24 +196,6 @@ public class NpcSnapDebug
 
 	private void drawPerformanceTable(Graphics2D graphics, Rectangle viewport, List<BillboardPerformanceMetrics.MetricRow> rows)
 	{
-		if (graphics == null || viewport == null || rows == null)
-		{
-			return;
-		}
-
-		if (rows.isEmpty())
-		{
-			drawPerformanceCalculating(graphics, viewport);
-			return;
-		}
-
-		Font font = metricsFont();
-		Font oldFont = graphics.getFont();
-		Object oldTextAntialiasing = graphics.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING);
-		Object oldFractionalMetrics = graphics.getRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS);
-		graphics.setFont(font);
-		graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-		graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
 		FontMetrics metrics = graphics.getFontMetrics();
 		int padding = 5;
 		int gap = 12;
@@ -213,7 +209,7 @@ public class NpcSnapDebug
 		}
 		for (BillboardPerformanceMetrics.MetricRow row : rows)
 		{
-			String[] values = metricValues(row);
+			String[] values = metricLabels.computeIfAbsent(row, this::metricValues);
 			for (int column = 0; column < values.length; column++)
 			{
 				columnWidths[column] = Math.max(columnWidths[column], metrics.stringWidth(values[column]));
@@ -248,7 +244,7 @@ public class NpcSnapDebug
 
 			int lineY = headerY + ((i + 1) * lineHeight);
 			graphics.setColor(row.color);
-			String[] values = metricValues(row);
+			String[] values = metricLabels.computeIfAbsent(row, this::metricValues);
 			graphics.drawString(values[0], columnX[0], lineY);
 			for (int column = 1; column < values.length; column++)
 			{
@@ -256,40 +252,19 @@ public class NpcSnapDebug
 				graphics.drawString(values[column], columnX[column], lineY);
 			}
 		}
-		graphics.setFont(oldFont);
-		restoreRenderingHint(graphics, RenderingHints.KEY_TEXT_ANTIALIASING, oldTextAntialiasing, RenderingHints.VALUE_TEXT_ANTIALIAS_DEFAULT);
-		restoreRenderingHint(graphics, RenderingHints.KEY_FRACTIONALMETRICS, oldFractionalMetrics, RenderingHints.VALUE_FRACTIONALMETRICS_DEFAULT);
 	}
 
 	private void drawPerformanceCalculating(Graphics2D graphics, Rectangle viewport)
 	{
-		Graphics2D statusGraphics = (Graphics2D) graphics.create();
-		try
-		{
-			statusGraphics.setFont(metricsFont());
-			statusGraphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-			statusGraphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
-			FontMetrics metrics = statusGraphics.getFontMetrics();
-			String text = "Calculating...";
-			int padding = 5;
-			int x = viewport.x + 8;
-			int y = viewport.y + 8;
-			int width = metrics.stringWidth(text) + padding * 2;
-			int height = metrics.getHeight() + padding * 2;
-			statusGraphics.setColor(TEXT_BACKGROUND);
-			statusGraphics.fillRect(x, y, width, height);
-			statusGraphics.setColor(TEXT_FOREGROUND);
-			statusGraphics.drawString(text, x + padding, y + padding + metrics.getAscent());
-		}
-		finally
-		{
-			statusGraphics.dispose();
-		}
-	}
-
-	private void restoreRenderingHint(Graphics2D graphics, RenderingHints.Key key, Object value, Object fallback)
-	{
-		graphics.setRenderingHint(key, value != null ? value : fallback);
+		FontMetrics metrics = graphics.getFontMetrics();
+		String text = "Calculating...";
+		int padding = 5;
+		int x = viewport.x + 8;
+		int y = viewport.y + 8;
+		graphics.setColor(TEXT_BACKGROUND);
+		graphics.fillRect(x, y, metrics.stringWidth(text) + padding * 2, metrics.getHeight() + padding * 2);
+		graphics.setColor(TEXT_FOREGROUND);
+		graphics.drawString(text, x + padding, y + padding + metrics.getAscent());
 	}
 
 	private Font metricsFont()

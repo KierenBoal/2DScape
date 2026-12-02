@@ -59,6 +59,9 @@ public final class BillboardWorldOcclusionCollector
 	private static final int DEBUG_OCCLUSION_SAMPLE_LIMIT = 8;
 	private static final int MAX_MODEL_GEOMETRY_CACHE_SIZE = 4096;
 	private static final int MAX_FALLBACK_SHAPE_CACHE_SIZE = 4096;
+	private static final int MAX_REUSABLE_TRIANGLES = 16_384;
+	private static final int NO_MODEL_BOUNDS = -1;
+	private static final int OUTSIDE_INTEREST = -2;
 	// RuneLite's scene rasterizer sentinel; this is a color value, not a game ID.
 	private static final int HIDDEN_TILE_COLOR = 12345678;
 	private static final String[] TERRAIN_OCCLUDER_SOURCES =
@@ -74,6 +77,8 @@ public final class BillboardWorldOcclusionCollector
 	private final Map<Integer, TextureSample> frameTextures = new HashMap<>();
 	private final SceneryFaceColors sceneryFaceColors = new SceneryFaceColors();
 	private final List<BillboardOcclusionMask.Occluder> worldOccluders = new ArrayList<>();
+	private final ArrayList<BillboardOcclusionMask.Occluder> trianglePool = new ArrayList<>();
+	private int usedTriangles;
 	private final BillboardOcclusionRegions interest = new BillboardOcclusionRegions();
 	private final BillboardTileVisits tileVisits = new BillboardTileVisits();
 	private final Set<TileObject> visitedObjects = IdentitySets.create();
@@ -143,7 +148,8 @@ public final class BillboardWorldOcclusionCollector
 		collectionProjection = null;
 		frameModels.clear();
 		frameScenery.clear();
-		worldOccluders.clear();
+		releaseOccluders();
+		dropTrianglePool();
 	}
 
 	public void collectNestedOccluders(WorldView top, BillboardWorldViewVisibility visibility,
@@ -244,6 +250,8 @@ public final class BillboardWorldOcclusionCollector
 	private int triangleCount;
 	private long[] modelScreenVertices = new long[0];
 	private int[] partBaseHeights = new int[2];
+	// Eligible planes share the same camera corridor and candidate plane list.
+	private final java.util.Set<LocalPoint> tracedEndpoints = new java.util.HashSet<>();
 	private int projectedVertices, cutoutUvFaces;
 	private final double[][] terrainCamera = new double[3][3];
 	private boolean[] modelVertexProjected = new boolean[0];
@@ -281,9 +289,31 @@ public final class BillboardWorldOcclusionCollector
 		frameScenery.clear();
 		frameTextures.clear();
 		collectedVisibility = "not-collected";
-		worldOccluders.clear();
+		releaseOccluders();
 		clearInterest();
 		clearDebugStats();
+	}
+
+	/** Release the triangles after the mask and compositor have finished reading them. */
+	public void releaseOccluders()
+	{
+		worldOccluders.clear();
+		for (int i = 0; i < usedTriangles; i++) trianglePool.get(i).releaseTriangle();
+		usedTriangles = 0;
+	}
+
+	private void dropTrianglePool()
+	{
+		trianglePool.clear();
+		trianglePool.trimToSize();
+		usedTriangles = 0;
+	}
+
+	private BillboardOcclusionMask.Occluder acquireTriangle()
+	{
+		if (usedTriangles == MAX_REUSABLE_TRIANGLES) return new BillboardOcclusionMask.Occluder();
+		if (usedTriangles == trianglePool.size()) trianglePool.add(new BillboardOcclusionMask.Occluder());
+		return trianglePool.get(usedTriangles++);
 	}
 
 	public void clearInterest()
@@ -342,6 +372,7 @@ public final class BillboardWorldOcclusionCollector
 		}
 		if (scene != cachedTerrainScene)
 		{
+			dropTrianglePool();
 			nestedScenes.clear();
 			terrainGeometryCache.clear();
 			modelGeometryCache.clear();
@@ -359,9 +390,10 @@ public final class BillboardWorldOcclusionCollector
 		int[] candidatePlanes = directCandidatePlanes(currentPlane, tiles.length);
 		int cameraX = (int) Math.round(cameraX());
 		int cameraY = (int) Math.round(cameraY());
+		tracedEndpoints.clear();
 		for (TraceTarget traceTarget : traceTargets)
 		{
-			if (traceTarget == null || !isPlaneEligible(traceTarget.plane))
+			if (traceTarget == null || !isPlaneEligible(traceTarget.plane) || !tracedEndpoints.add(traceTarget.localPoint))
 			{
 				continue;
 			}
@@ -370,23 +402,10 @@ public final class BillboardWorldOcclusionCollector
 		}
 		for (TileCandidate candidate : tileCandidates)
 		{
-			if (candidate.bridgeLinked)
-			{
-				collectTerrainTileOccluder(candidate.tile, candidate.bridgeLinked);
-			}
-			else
-			{
-				boolean upper = candidate.isUpperDirectPlane(currentPlane);
-				if (!upper && !candidate.terrainEligible) continue;
-				// Static GPU uploads are not evidence of this frame's roof visibility.
-				if (upper && collectionSnapshot == null) continue;
-				if (!collectionVisibility(scene, candidate, currentPlane, false).accepted)
-				{
-					if (upper) debugRoofSurfacesHidden++;
-					continue;
-				}
-				collectTerrainTileOccluder(candidate.tile, false, upper);
-			}
+			boolean upper = candidate.isUpperDirectPlane(currentPlane);
+			if (candidate.bridgeLinked || (!upper && !candidate.terrainEligible)) continue;
+			if (upper && collectionSnapshot == null) continue;
+			collectTerrainTileOccluder(scene, candidate, currentPlane, upper);
 		}
 		for (TileCandidate candidate : tileCandidates)
 		{
@@ -401,6 +420,7 @@ public final class BillboardWorldOcclusionCollector
 		}
 	}
 
+	/** Frame-local data, valid until the collector releases or resets the frame. */
 	public List<BillboardOcclusionMask.Occluder> occluders()
 	{
 		return worldOccluders;
@@ -545,58 +565,38 @@ public final class BillboardWorldOcclusionCollector
 		tileCandidates.add(candidate);
 	}
 
-	private void collectTerrainTileOccluder(
-		Tile tile,
-		boolean bridgeLinked)
+	private void collectTerrainTileOccluder(Scene scene, TileCandidate candidate, int currentPlane, boolean upper)
 	{
-		collectTerrainTileOccluder(tile, bridgeLinked, false);
-	}
-
-	private void collectTerrainTileOccluder(Tile tile, boolean bridgeLinked, boolean upperSurface)
-	{
-		if (tile == null)
+		Tile tile = candidate.tile;
+		LocalPoint point = tile.getLocalLocation();
+		if (point == null) return;
+		debugTerrainTilesConsidered++;
+		TerrainGeometry geometry = terrainGeometry(tile, point);
+		// Level ground on this floor contributes no terrain triangles to the mask.
+		if (!geometry.hasBounds || (!upper && geometry.minHeight == geometry.maxHeight)) return;
+		if (!collectionVisibility(scene, candidate, currentPlane, false).accepted)
 		{
+			if (upper) debugRoofSurfacesHidden++;
 			return;
 		}
-
-		LocalPoint localPoint = tile.getLocalLocation();
-		if (localPoint == null)
+		if (geometry.triangles.size() >= 4 && !terrainBroadPhaseIntersectsInterest(geometry))
 		{
+			debugTerrainTilesRejectedByBroadPhase++;
 			return;
 		}
-
-		if (!bridgeLinked)
+		TerrainSurface surface = null;
+		String source = null;
+		for (WorldTriangle triangle : geometry.triangles)
 		{
-			debugTerrainTilesConsidered++;
-			TerrainGeometry geometry;
-			geometry = terrainGeometry(tile, localPoint);
-			boolean intersects;
-			intersects = geometry.triangles.size() < 4 || terrainBroadPhaseIntersectsInterest(geometry);
-			if (!intersects)
+			if (!upper && !isUnevenTerrainTriangle(triangle.z0, triangle.z1, triangle.z2)) continue;
+			if (surface == null)
 			{
-				debugTerrainTilesRejectedByBroadPhase++;
+				Point location = tile.getSceneLocation();
+				if (location == null) return;
+				surface = new TerrainSurface(collectionView.getId(), tile.getPlane(), location.getX(), location.getY(), upper);
+				source = config.debugLogBillboardOcclusion() ? "terrain " + surface : terrainOccluderSource(tile.getPlane());
 			}
-			else
-			{
-				TerrainSurface surface = null;
-				String source = null;
-				for (WorldTriangle triangle : geometry.triangles)
-				{
-					if (!upperSurface && !nested() && !isUnevenTerrainTriangle(triangle.z0, triangle.z1, triangle.z2)) continue;
-					if (surface == null)
-					{
-						Point location = tile.getSceneLocation();
-						if (location == null)
-						{
-							return;
-						}
-						surface = new TerrainSurface(collectionView.getId(), tile.getPlane(),
-							location.getX(), location.getY(), upperSurface);
-						source = config.debugLogBillboardOcclusion() ? "terrain " + surface : terrainOccluderSource(tile.getPlane());
-					}
-					addTerrainTriangleOccluder(triangle, surface, source);
-				}
-			}
+			addTerrainTriangleOccluder(triangle, surface, source);
 		}
 	}
 
@@ -709,7 +709,8 @@ public final class BillboardWorldOcclusionCollector
 				partBaseHeights[i] = partBaseHeight(part);
 			}
 		}
-		if (!sceneryBroadPhaseIntersectsInterest(observed))
+		int acceptedPart = sceneryBroadPhase(observed);
+		if (acceptedPart == OUTSIDE_INTEREST)
 		{
 			debugSceneObjectsRejectedByBroadPhase++;
 			addDebugScenerySample(debugRejectedScenerySamples, tileObject, candidate, "broad-phase");
@@ -721,7 +722,8 @@ public final class BillboardWorldOcclusionCollector
 		String source = debugOccluderSource(tileObject, "model");
 		for (int i = 0; i < partCount; i++)
 		{
-			hasModelGeometry |= collectSceneObjectPartOccluders(observed.parts.get(i), partBaseHeights[i], source, tileObject);
+			hasModelGeometry |= collectSceneObjectPartOccluders(observed.parts.get(i), partBaseHeights[i],
+				source, tileObject, i == acceptedPart);
 		}
 
 		boolean acceptedModelOccluder = worldOccluders.size() > occludersBefore;
@@ -1100,7 +1102,7 @@ public final class BillboardWorldOcclusionCollector
 			+ " local=" + (localPoint == null ? "-" : localPoint.getX() + "," + localPoint.getY());
 	}
 
-	private boolean sceneryBroadPhaseIntersectsInterest(ObservedTileObject observed)
+	private int sceneryBroadPhase(ObservedTileObject observed)
 	{
 		boolean hadUsableBounds = false;
 		for (int i = 0; i < observed.parts.size(); i++)
@@ -1120,13 +1122,13 @@ public final class BillboardWorldOcclusionCollector
 			if (projectedModelBoundsIntersectsInterest(part, partBaseHeights[i], nativeGpu && part.renderable instanceof Model,
 				geometry.minX, geometry.maxX, geometry.minY, geometry.maxY, geometry.minZ, geometry.maxZ))
 			{
-				return true;
+				return i;
 			}
 		}
 
 		// Unknown or unavailable model bounds must remain eligible so fallbacks preserve
 		// the old behavior.
-		return !hadUsableBounds;
+		return hadUsableBounds ? OUTSIDE_INTEREST : NO_MODEL_BOUNDS;
 	}
 
 	private boolean terrainBroadPhaseIntersectsInterest(TerrainGeometry geometry)
@@ -1146,7 +1148,8 @@ public final class BillboardWorldOcclusionCollector
 			for (int yIndex = 0; yIndex < 2; yIndex++)
 			{
 				int localY = yIndex == 0 ? geometry.minY : geometry.maxY;
-				for (int zIndex = 0; zIndex < 2; zIndex++)
+				int heights = geometry.minHeight == geometry.maxHeight ? 1 : 2;
+				for (int zIndex = 0; zIndex < heights; zIndex++)
 				{
 					int height = zIndex == 0 ? geometry.minHeight : geometry.maxHeight;
 					long point = projectBoundsCorner(localX, localY, height);
@@ -1251,7 +1254,8 @@ public final class BillboardWorldOcclusionCollector
 		return captured != null ? captured.geometry : modelGeometry(model);
 	}
 
-	private boolean collectSceneObjectPartOccluders(ObjectRenderablePart part, int baseHeight, String source, TileObject owner)
+	private boolean collectSceneObjectPartOccluders(ObjectRenderablePart part, int baseHeight, String source,
+		TileObject owner, boolean boundsAccepted)
 	{
 		if (part == null || part.renderable == null || part.localPoint == null)
 		{
@@ -1280,8 +1284,10 @@ public final class BillboardWorldOcclusionCollector
 			Arrays.fill(visibleModelFaces, 0, geometry.faceCount, false);
 			if (geometry.faceTree == null) geometry.faceTree = new SceneryFaceBoundsTree(geometry.verticesX, geometry.verticesY,
 				geometry.verticesZ, geometry.faceIndices1, geometry.faceIndices2, geometry.faceIndices3, geometry.faceCount);
+			boolean rootAccepted = boundsAccepted && geometry.faceTree.rootMatches(
+				geometry.minX, geometry.maxX, geometry.minY, geometry.maxY, geometry.minZ, geometry.maxZ);
 			geometry.faceTree.markVisible(node -> projectedModelBoundsIntersectsInterest(part, baseHeight, gpuStatic,
-				node.minX, node.maxX, node.minY, node.maxY, node.minZ, node.maxZ), visibleModelFaces);
+				node.minX, node.maxX, node.minY, node.maxY, node.minZ, node.maxZ), visibleModelFaces, rootAccepted);
 		}
 		else Arrays.fill(visibleModelFaces, 0, geometry.faceCount, true);
 
@@ -1456,54 +1462,60 @@ public final class BillboardWorldOcclusionCollector
 	{
 		triangleCount = 0;
 		if (!finiteVertex(a) || !finiteVertex(b) || !finiteVertex(c)) return 0;
-		triangleInput[0] = a;
-		triangleInput[1] = b;
-		triangleInput[2] = c;
 		if (a[2] >= near && b[2] >= near && c[2] >= near)
 		{
+			if (pa == INVALID_CAMERA_POINT) pa = depthCalculator.projectCameraSpaceCoordinates(a);
+			if (pb == INVALID_CAMERA_POINT) pb = depthCalculator.projectCameraSpaceCoordinates(b);
+			if (pc == INVALID_CAMERA_POINT) pc = depthCalculator.projectCameraSpaceCoordinates(c);
+			if (!visibleTriangle(pa, pb, pc)) return 0;
 			addTriangleVertex(a, pa, 0, 0, 0);
 			addTriangleVertex(b, pb, 1, 1, 0);
 			addTriangleVertex(c, pc, 2, 2, 0);
+			return 1 << 1;
 		}
-		else
+		if (a[2] < near && b[2] < near && c[2] < near) return 0;
+		triangleInput[0] = a;
+		triangleInput[1] = b;
+		triangleInput[2] = c;
+		for (int i = 0; i < 3; i++)
 		{
-			if (a[2] < near && b[2] < near && c[2] < near) return 0;
-			for (int i = 0; i < 3; i++)
+			int previousIndex = (i + 2) % 3;
+			double[] previous = triangleInput[previousIndex], current = triangleInput[i];
+			boolean previousInside = previous[2] >= near, inside = current[2] >= near;
+			if (previousInside != inside)
 			{
-				int previousIndex = (i + 2) % 3;
-				double[] previous = triangleInput[previousIndex], current = triangleInput[i];
-				boolean previousInside = previous[2] >= near, inside = current[2] >= near;
-				if (previousInside != inside)
+				double fraction = (near - previous[2]) / (current[2] - previous[2]);
+				for (int axis = 0; axis < 2; axis++)
 				{
-					double fraction = (near - previous[2]) / (current[2] - previous[2]);
-					for (int axis = 0; axis < 2; axis++)
-					{
-						clipVertex[axis] = previous[axis] + fraction * (current[axis] - previous[axis]);
-					}
-					clipVertex[2] = near;
-					addTriangleVertex(clipVertex, INVALID_CAMERA_POINT, previousIndex, i, fraction);
+					clipVertex[axis] = previous[axis] + fraction * (current[axis] - previous[axis]);
 				}
-				if (inside) addTriangleVertex(current, i == 0 ? pa : i == 1 ? pb : pc, i, i, 0);
+				clipVertex[2] = near;
+				addTriangleVertex(clipVertex, INVALID_CAMERA_POINT, previousIndex, i, fraction);
 			}
+			if (inside) addTriangleVertex(current, i == 0 ? pa : i == 1 ? pb : pc, i, i, 0);
 		}
 		int visible = 0;
 		long first = triangleScreen[0];
 		if (first == INVALID_CAMERA_POINT) return 0;
-		int x0 = screenX(first), y0 = screenY(first);
 		for (int i = 1; i < triangleCount - 1; i++)
 		{
-			long second = triangleScreen[i], third = triangleScreen[i + 1];
-			if (second == INVALID_CAMERA_POINT || third == INVALID_CAMERA_POINT) continue;
-			int x1 = screenX(second), y1 = screenY(second);
-			int x2 = screenX(third), y2 = screenY(third);
-			if (!isBackFace(x0, y0, x1, y1, x2, y2) && intersectsProjectedBounds(
-				Math.min(x0, Math.min(x1, x2)), Math.min(y0, Math.min(y1, y2)),
-				Math.max(x0, Math.max(x1, x2)), Math.max(y0, Math.max(y1, y2))))
+			if (visibleTriangle(first, triangleScreen[i], triangleScreen[i + 1]))
 			{
 				visible |= 1 << i;
 			}
 		}
 		return visible;
+	}
+
+	private boolean visibleTriangle(long a, long b, long c)
+	{
+		if (a == INVALID_CAMERA_POINT || b == INVALID_CAMERA_POINT || c == INVALID_CAMERA_POINT) return false;
+		int x0 = screenX(a), y0 = screenY(a);
+		int x1 = screenX(b), y1 = screenY(b);
+		int x2 = screenX(c), y2 = screenY(c);
+		return !isBackFace(x0, y0, x1, y1, x2, y2) && intersectsProjectedBounds(
+			Math.min(x0, Math.min(x1, x2)), Math.min(y0, Math.min(y1, y2)),
+			Math.max(x0, Math.max(x1, x2)), Math.max(y0, Math.max(y1, y2)));
 	}
 
 	private static boolean finiteVertex(double[] vertex)
@@ -1551,9 +1563,11 @@ public final class BillboardWorldOcclusionCollector
 		{
 			int i = Integer.numberOfTrailingZeros(remaining);
 			long p0 = triangleScreen[0], p1 = triangleScreen[i], p2 = triangleScreen[i + 1];
-			BillboardOcclusionMask.Occluder o = BillboardOcclusionMask.Occluder.triangle(
-				screenX(p0), screenY(p0), (float) triangleDepth[0], screenX(p1), screenY(p1), (float) triangleDepth[i],
-				screenX(p2), screenY(p2), (float) triangleDepth[i + 1], source, transmittance, tint, owner);
+			float d0 = (float) triangleDepth[0], d1 = (float) triangleDepth[i], d2 = (float) triangleDepth[i + 1];
+			if (!Float.isFinite(d0) || !Float.isFinite(d1) || !Float.isFinite(d2)) continue;
+			BillboardOcclusionMask.Occluder o = acquireTriangle();
+			o.setTriangle(screenX(p0), screenY(p0), d0, screenX(p1), screenY(p1), d1,
+				screenX(p2), screenY(p2), d2, source, transmittance, tint, owner);
 			o.depthOffset = bias;
 			o.terrain = surface;
 			o.excludeThirdWeightZero = i > 1;
@@ -2242,15 +2256,15 @@ public final class BillboardWorldOcclusionCollector
 
 		static ModelGeometry from(Model model)
 		{
-			return from(model, false);
+			return from(model, false, null);
 		}
 
-		static ModelGeometry copyOf(Model model)
+		static ModelGeometry copyOf(Model model, ModelGeometry previous)
 		{
-			return from(model, true);
+			return from(model, true, previous);
 		}
 
-		private static ModelGeometry from(Model model, boolean copy)
+		private static ModelGeometry from(Model model, boolean copy, ModelGeometry previous)
 		{
 			float[] x = model.getVerticesX();
 			float[] y = model.getVerticesY();
@@ -2269,9 +2283,9 @@ public final class BillboardWorldOcclusionCollector
 				x = x == null ? null : Arrays.copyOf(x, vertexCount);
 				y = y == null ? null : Arrays.copyOf(y, vertexCount);
 				z = z == null ? null : Arrays.copyOf(z, vertexCount);
-				f1 = f1 == null ? null : Arrays.copyOf(f1, faceCount);
-				f2 = f2 == null ? null : Arrays.copyOf(f2, faceCount);
-				f3 = f3 == null ? null : Arrays.copyOf(f3, faceCount);
+				f1 = SceneryModelSnapshot.copy(f1, faceCount, previous == null ? null : previous.faceIndices1);
+				f2 = SceneryModelSnapshot.copy(f2, faceCount, previous == null ? null : previous.faceIndices2);
+				f3 = SceneryModelSnapshot.copy(f3, faceCount, previous == null ? null : previous.faceIndices3);
 			}
 			float minX = Float.POSITIVE_INFINITY;
 			float maxX = Float.NEGATIVE_INFINITY;

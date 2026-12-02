@@ -721,6 +721,7 @@ public class NpcSnapPlugin extends Plugin
 	public void onWorldViewUnloaded(net.runelite.api.events.WorldViewUnloaded event)
 	{
 		if (!active) return;
+		sceneVisibility.unload(event.getWorldView().getScene());
 		billboardOverlay.unloadOcclusionWorldView(event.getWorldView());
 	}
 

@@ -52,7 +52,13 @@ public final class BillboardDepthCalculator
 		return frameCamera != null ? frameCamera : new Camera(client);
 	}
 
-	private static final class Camera
+	public interface CanvasProjection
+	{
+		/** Returns packed screen coordinates or {@link #INVALID_CAMERA_POINT}. */
+		long project(int x, int y, int z);
+	}
+
+	private static final class Camera implements CanvasProjection
 	{
 		final boolean gpu, nativeGpu;
 		final double sceneNearDepth;
@@ -84,6 +90,12 @@ public final class BillboardDepthCalculator
 			viewportX = client.getViewportXOffset(); viewportY = client.getViewportYOffset();
 			width = client.getViewportWidth(); height = client.getViewportHeight();
 		}
+
+		@Override
+		public long project(int x, int y, int z)
+		{
+			return projectCanvasCoordinates(this, x, y, z);
+		}
 	}
 
 	public BillboardDepthCalculator(Client client)
@@ -91,14 +103,25 @@ public final class BillboardDepthCalculator
 		this.client = client;
 	}
 
-	/** Matches RuneLite Perspective's integer CPU and float GPU rasterization. */
 	public Point localToCanvas(int x, int y, int z)
+	{
+		long projected = camera().project(x, y, z);
+		return projected == INVALID_CAMERA_POINT ? null : new Point(screenX(projected), screenY(projected));
+	}
+
+	/** Captures the current viewport and camera for one model projection. */
+	public CanvasProjection snapshotCanvasProjection()
+	{
+		return new Camera(client);
+	}
+
+	/** Matches RuneLite Perspective's integer CPU and float GPU rasterization. */
+	private static long projectCanvasCoordinates(Camera camera, int x, int y, int z)
 	{
 		int extension = (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2;
 		int minimum = -extension << Perspective.LOCAL_COORD_BITS;
 		int maximum = (Constants.SCENE_SIZE + extension) << Perspective.LOCAL_COORD_BITS;
-		if (x < minimum || y < minimum || x > maximum || y > maximum) return null;
-		Camera camera = camera();
+		if (x < minimum || y < minimum || x > maximum || y > maximum) return INVALID_CAMERA_POINT;
 		if (camera.gpu)
 		{
 			float fx = x - (float) camera.x, fy = y - (float) camera.y, fz = z - (float) camera.z;
@@ -108,8 +131,8 @@ public final class BillboardDepthCalculator
 			float forward = fy * yc - fx * ys;
 			float vertical = fz * pc - forward * ps;
 			float depth = forward * pc + fz * ps;
-			if (depth < MIN_CANVAS_PROJECTION_DEPTH) return null;
-			return new Point(camera.viewportX + Math.round(camera.width / 2f + right * (int) camera.scale / depth),
+			if (depth < MIN_CANVAS_PROJECTION_DEPTH) return INVALID_CAMERA_POINT;
+			return packCoordinates(camera.viewportX + Math.round(camera.width / 2f + right * (int) camera.scale / depth),
 				camera.viewportY + Math.round(camera.height / 2f + vertical * (int) camera.scale / depth));
 		}
 		x -= (int) camera.x; y -= (int) camera.y; z -= (int) camera.z;
@@ -117,8 +140,8 @@ public final class BillboardDepthCalculator
 		int forward = (y * camera.fixedYawCos - x * camera.fixedYawSin) >> 16;
 		int vertical = (z * camera.fixedPitchCos - forward * camera.fixedPitchSin) >> 16;
 		int depth = (forward * camera.fixedPitchCos + z * camera.fixedPitchSin) >> 16;
-		return depth < MIN_CANVAS_PROJECTION_DEPTH ? null
-			: new Point(camera.viewportX + camera.width / 2 + right * (int) camera.scale / depth,
+		return depth < MIN_CANVAS_PROJECTION_DEPTH ? INVALID_CAMERA_POINT
+			: packCoordinates(camera.viewportX + camera.width / 2 + right * (int) camera.scale / depth,
 				camera.viewportY + camera.height / 2 + vertical * (int) camera.scale / depth);
 	}
 
@@ -136,11 +159,6 @@ public final class BillboardDepthCalculator
 	public void cameraSpace(double x, double y, double z, double[] out)
 	{
 		Camera c = camera();
-		double dx = x - c.x, dy = y - c.y, dz = z - c.z;
-		double forward = dy * c.yawCos - dx * c.yawSin;
-		out[0] = dx * c.yawCos + dy * c.yawSin;
-		out[1] = dz * c.pitchCos - forward * c.pitchSin;
-		out[2] = forward * c.pitchCos + dz * c.pitchSin;
 		if (!c.gpu)
 		{
 			int ix = (int) x - (int) c.x, iy = (int) y - (int) c.y, iz = (int) z - (int) c.z;
@@ -176,7 +194,12 @@ public final class BillboardDepthCalculator
 		int y = c.gpu ? c.viewportY + Math.round(c.height / 2f + (float) point[1] * (int) c.scale / (float) point[2])
 			: c.viewportY + c.height / 2 + (int) (point[1] * c.scale / point[2]);
 		return Math.abs((long) x) < Integer.MAX_VALUE / 4d && Math.abs((long) y) < Integer.MAX_VALUE / 4d
-			? ((long) x << 32) | Integer.toUnsignedLong(y) : INVALID_CAMERA_POINT;
+			? packCoordinates(x, y) : INVALID_CAMERA_POINT;
+	}
+
+	private static long packCoordinates(int x, int y)
+	{
+		return ((long) x << 32) | Integer.toUnsignedLong(y);
 	}
 
 	public static int screenX(long point)

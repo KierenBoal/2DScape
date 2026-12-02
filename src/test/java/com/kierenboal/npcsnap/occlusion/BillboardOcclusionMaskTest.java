@@ -32,6 +32,117 @@ import static org.junit.Assert.assertTrue;
 public class BillboardOcclusionMaskTest
 {
 	@Test
+	public void rectangularAndProjectedSpritesRemainVisiblePastTheLastMaskPixel()
+	{
+		Rectangle sprite = new Rectangle(24, 8);
+		Rectangle wall = new Rectangle(2, 0, 11, 8);
+		BillboardOcclusionMask mask = new BillboardOcclusionMask();
+		MaskFixture.prepare(mask, Collections.singletonList(new BillboardOcclusionMask.Occluder(wall, 100, "wall", 0, 0, null)),
+			BillboardOcclusionQuality.LOW, wall.x, wall.y, wall.width, wall.height);
+		BillboardDepthCalculator camera = new BillboardDepthCalculator(proxy(Client.class, method("getCameraY", -300), method("getScale", 512)));
+		camera.beginRender();
+		BillboardDepthSurface depth = new BillboardDepthSurface(camera, 0, 0, 0, 8, sprite, sprite);
+		BillboardFrameBuffer frame = new BillboardFrameBuffer(mask, draw -> depth);
+		BillboardProjectedQuad quad = BillboardProjectedQuad.create(
+			new BillboardCanvasPoint(0, 0, 300, 0, 0), new BillboardCanvasPoint(24, 0, 300, 0, 0),
+			new BillboardCanvasPoint(24, 8, 300, 0, 0), new BillboardCanvasPoint(0, 8, 300, 0, 0), sprite, sprite);
+		BufferedImage pixel = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+		pixel.setRGB(0, 0, 0xffffffff);
+		for (BillboardDrawGeometry geometry : Arrays.asList(BillboardDrawGeometry.rectangular(sprite), BillboardDrawGeometry.projected(quad)))
+		{
+			frame.begin(sprite.width, sprite.height);
+			frame.blit(new PreparedBillboardDraw(null, new BillboardRenderResult(geometry, pixel, sprite), 1), 0, 0, sprite.width, sprite.height, false);
+			for (int x = 0; x < sprite.width; x++)
+				assertEquals(wall.contains(x, 3) ? 0 : 0xffffffff, frame.image().getRGB(x, 3));
+		}
+	}
+
+	@Test
+	public void wholeSpriteProofUsesOnlyRequestedPixelsInBorderCells()
+	{
+		Rectangle viewport = new Rectangle(32, 24);
+		Rectangle sprite = new Rectangle(7, 5, 18, 12);
+		TileObject owner = proxy(TileObject.class);
+		BillboardOcclusionMask.Occluder wall = new BillboardOcclusionMask.Occluder(viewport, 100, "wall", 0, 0, owner);
+		BillboardOcclusionMask mask = new BillboardOcclusionMask();
+		MaskFixture.prepare(mask, Collections.singletonList(wall), BillboardOcclusionQuality.MEDIUM,
+			0, 0, 32, 24, viewport, Collections.singletonList(sprite));
+		assertTrue(mask.fullyCovers(sprite, 200, null, null));
+		assertFalse(mask.fullyCovers(sprite, 200, owner, null));
+		assertFalse(mask.fullyCovers(new Rectangle(6, 5, 19, 12), 200, null, null));
+	}
+
+	@Test
+	public void grazingTrianglesMatchExactCellRowsAtDepthBoundaries()
+	{
+		Rectangle viewport = new Rectangle(3, 5, 291, 80);
+		java.util.List<BillboardOcclusionMask.Occluder> faces = Arrays.asList(
+			BillboardOcclusionMask.Occluder.triangle(-21, 7, 71, 320, 69, 1300, 133, 41, 280, null, 0, 0xffffff, null),
+			BillboardOcclusionMask.Occluder.triangle(302, 6, 930, -13, 72, 311, 96, 44, 600, null, 99, 0x226677, null));
+		BillboardOcclusionMask full = new BillboardOcclusionMask(), strip = new BillboardOcclusionMask();
+		for (BillboardOcclusionQuality quality : Arrays.asList(BillboardOcclusionQuality.LOW,
+			BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH))
+		{
+			MaskFixture.prepare(full, faces, quality, viewport.x, viewport.y, viewport.width, viewport.height);
+			int step = quality.sampleStep();
+			for (int top = viewport.y; top < viewport.y + viewport.height; top += step)
+			{
+				// A one-cell-high mask uses the original whole-triangle depth bounds.
+				MaskFixture.prepare(strip, faces, quality, viewport.x, top, viewport.width, step);
+				for (int y = top; y < top + step; y++)
+				{
+					for (int x = viewport.x; x < viewport.x + viewport.width; x++)
+					{
+						float z = strip.debugAt(x, y, null, null).depth;
+						assertEquals(z, full.debugAt(x, y, null, null).depth, 0d);
+						if (!Float.isFinite(z)) continue;
+						double threshold = z + strip.occlusionDepthBias();
+						for (int offset = -1; offset <= 1; offset++)
+							assertEquals(strip.transmittanceAt(x, y, threshold + offset, null, null),
+								full.transmittanceAt(x, y, threshold + offset, null, null));
+					}
+				}
+			}
+		}
+	}
+
+	@Test
+	public void narrowTriangleSpansPreserveCoverageAcrossPartialCells()
+	{
+		Rectangle viewport = new Rectangle(-13, 3, 67, 45);
+		Rectangle first = new Rectangle(-12, 5, 16, 30), second = new Rectangle(6, 8, 11, 25);
+		BillboardOcclusionRegions interest = new BillboardOcclusionRegions();
+		interest.add(first, viewport);
+		interest.add(second, viewport);
+		BillboardOcclusionMask mask = new BillboardOcclusionMask();
+		BillboardOcclusionMask.Occluder triangle = BillboardOcclusionMask.Occluder.triangle(
+			-8, 29, 100, 10, 29, 100, -1, 7, 100, null, 0, 0xffffff, null);
+		BillboardOcclusionMask.Occluder offscreen = new BillboardOcclusionMask.Occluder(
+			new Rectangle(100, 100, 1, 1), 100, null, 0, 0xffffff, null);
+		java.util.List<BillboardOcclusionMask.Occluder> faces =
+			new java.util.ArrayList<>(Collections.nCopies(600, offscreen));
+		faces.add(triangle);
+		for (BillboardOcclusionQuality quality : Arrays.asList(BillboardOcclusionQuality.LOW,
+			BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH))
+		{
+			mask.prepare(faces, quality, interest);
+			for (int y = 5; y < 35; y++)
+			{
+				for (int x = -12; x < 17; x++)
+				{
+					if (!first.contains(x, y) && !second.contains(x, y)) continue;
+					// The two sloped edges intersect this row at -1 - 7t and -1 + 11t.
+					int row = y - 7;
+					boolean inside = row >= 0 && row <= 22
+						&& (x + 1) * 22 >= -7 * row && (x + 1) * 22 <= 11 * row;
+					assertEquals(quality + " (" + x + ", " + y + ")", inside ? 0 : 255,
+						mask.transmittanceAt(x, y, 200, null, null));
+				}
+			}
+		}
+	}
+
+	@Test
 	public void emptyFrameClearsPreviousMaskCoverage()
 	{
 		BillboardOcclusionMask mask = new BillboardOcclusionMask();
@@ -77,7 +188,7 @@ public class BillboardOcclusionMaskTest
 			{
 				for (int x = viewport.x; x < viewport.x + viewport.width; x++)
 				{
-					assertEquals(serial.depthAt(x, y, null, null), split.depthAt(x, y, null, null), 0d);
+					assertEquals(serial.debugAt(x, y, null, null).depth, split.debugAt(x, y, null, null).depth, 0d);
 					assertEquals(serial.transmittanceAt(x, y, 210, null, null), split.transmittanceAt(x, y, 210, null, null));
 					assertEquals(serial.tintPixel(x, y, 210, 0xff204080, null, null), split.tintPixel(x, y, 210, 0xff204080, null, null));
 				}
@@ -520,7 +631,7 @@ public class BillboardOcclusionMaskTest
 			BillboardOcclusionQuality.HIGH, 0, 0, 12, 12);
 		assertTrue(mask.transmittanceAt(1, 1, 300d, null, null) == 0);
 		assertFalse(mask.transmittanceAt(10, 10, 300d, null, null) == 0);
-		assertEquals(null, mask.sourceAt(10, 10, null, null));
+		assertEquals(null, mask.debugAt(10, 10, null, null).source);
 	}
 
 	@Test
@@ -569,7 +680,10 @@ public class BillboardOcclusionMaskTest
 				{
 					BillboardOcclusionMask.CellResult result = mask.classifySample(mask.sampleX(x), y, 1000d, null, null);
 					int[] row = new int[mask.sampleStep()];
-					mask.refinedSampleTransmittance(mask.sampleX(x), y, 1000d, row, null, null);
+					if (result == BillboardOcclusionMask.CellResult.REFINE)
+					{
+						result = mask.refinedSampleTransmittance(mask.sampleX(x), y, 1000d, row, null, null);
+					}
 					boolean hidden = result == BillboardOcclusionMask.CellResult.OCCLUDED
 						|| (result == BillboardOcclusionMask.CellResult.REFINE
 							&& row[mask.sampleOffset(x)] == 0);
@@ -678,9 +792,9 @@ public class BillboardOcclusionMaskTest
 			12
 		);
 
-		assertEquals(1f / (.8f / 10f + .1f / 110f + .1f / 210f), mask.depthAt(1, 1, null, null), 0.01f);
-		assertEquals(1f / (.1f / 10f + .8f / 110f + .1f / 210f), mask.depthAt(8, 1, null, null), 0.01f);
-		assertEquals(1f / (.1f / 10f + .1f / 110f + .8f / 210f), mask.depthAt(1, 8, null, null), 0.01f);
+		assertEquals(1f / (.8f / 10f + .1f / 110f + .1f / 210f), mask.debugAt(1, 1, null, null).depth, 0.01f);
+		assertEquals(1f / (.1f / 10f + .8f / 110f + .1f / 210f), mask.debugAt(8, 1, null, null).depth, 0.01f);
+		assertEquals(1f / (.1f / 10f + .1f / 110f + .8f / 210f), mask.debugAt(1, 8, null, null).depth, 0.01f);
 	}
 
 	@Test
@@ -713,8 +827,8 @@ public class BillboardOcclusionMaskTest
 			12
 		);
 
-		assertEquals(25f, mask.depthAt(1, 1, null, null), 0.0f);
-		assertEquals(25f, mask.depthAt(10, 10, null, null), 0.0f);
+		assertEquals(25f, mask.debugAt(1, 1, null, null).depth, 0.0f);
+		assertEquals(25f, mask.debugAt(10, 10, null, null).depth, 0.0f);
 	}
 
 	@Test
@@ -734,10 +848,10 @@ public class BillboardOcclusionMaskTest
 			12
 		);
 
-		assertEquals(200f, mask.depthAt(5, 0, null, null), 0.01f);
-		assertEquals(133.33f, mask.depthAt(5, 5, null, null), 0.02f);
-		assertEquals(100f, mask.depthAt(5, 10, null, null), 0.01f);
-		assertEquals("vertical-wall", mask.sourceAt(5, 5, null, null));
+		assertEquals(200f, mask.debugAt(5, 0, null, null).depth, 0.01f);
+		assertEquals(133.33f, mask.debugAt(5, 5, null, null).depth, 0.02f);
+		assertEquals(100f, mask.debugAt(5, 10, null, null).depth, 0.01f);
+		assertEquals("vertical-wall", mask.debugAt(5, 5, null, null).source);
 		assertFalse(mask.transmittanceAt(5, 0, 200d, null, null) == 0);
 		assertTrue(mask.transmittanceAt(5, 0, 220d, null, null) == 0);
 	}
@@ -763,7 +877,7 @@ public class BillboardOcclusionMaskTest
 		{
 			double t = (y - 16) / -16.0d;
 			double surfaceDepth = 1.0d / (((1.0d - t) / 100.0d) + (t / 400.0d));
-			assertEquals(surfaceDepth, mask.depthAt(2, y, null, null), 0.02d);
+			assertEquals(surfaceDepth, mask.debugAt(2, y, null, null).depth, 0.02d);
 			assertFalse(mask.transmittanceAt(2, y, surfaceDepth, null, null) == 0);
 			assertTrue(mask.transmittanceAt(2, y, surfaceDepth + 20.0d, null, null) == 0);
 		}
@@ -805,8 +919,8 @@ public class BillboardOcclusionMaskTest
 			16
 		);
 
-		assertEquals("near-wall", mask.sourceAt(2, 2, null, null));
-		assertEquals(null, mask.sourceAt(12, 12, null, null));
+		assertEquals("near-wall", mask.debugAt(2, 2, null, null).source);
+		assertEquals(null, mask.debugAt(12, 12, null, null).source);
 	}
 
 	@Test

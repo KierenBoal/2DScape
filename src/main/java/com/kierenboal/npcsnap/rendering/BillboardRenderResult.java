@@ -5,6 +5,7 @@ import java.awt.image.BufferedImage;
 
 public final class BillboardRenderResult
 {
+	public int[] rowSpans;
 	public final BillboardRenderResult shadow;
 	public final Rectangle bounds;
 	public final BufferedImage image;

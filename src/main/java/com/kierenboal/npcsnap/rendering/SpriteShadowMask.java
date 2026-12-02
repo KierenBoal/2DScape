@@ -31,7 +31,9 @@ public final class SpriteShadowMask
 		Rectangle crop = SpriteShadowRenderer.alphaBounds(pixels, width, height);
 		int cropWidth = Math.max(1, crop.width), cropHeight = Math.max(1, crop.height);
 		this.image = new BufferedImage(cropWidth, cropHeight, BufferedImage.TYPE_INT_ARGB);
-		this.image.setRGB(0, 0, cropWidth, cropHeight, pixels, crop.y * width + crop.x, width);
+		int[] cropped = ((DataBufferInt) this.image.getRaster().getDataBuffer()).getData();
+		for (int y = 0; y < cropHeight; y++)
+			System.arraycopy(pixels, (crop.y + y) * width + crop.x, cropped, y * cropWidth, cropWidth);
 		offsetX = crop.x + originX;
 		offsetY = crop.y + originY;
 		image.flush();
@@ -48,6 +50,16 @@ public final class SpriteShadowMask
 	void setDirectionalCaster(SpriteShadowMask silhouette) { this.silhouette=silhouette; }
 	/** Angled lighting draws one complete mask, without a second downward footprint. */
 	public SpriteShadowMask directionalCaster() { return silhouette==null ? this : silhouette; }
+
+	int cornerX(int corner)
+	{
+		return offsetX + (corner == 1 || corner == 2 ? image.getWidth() : 0);
+	}
+
+	int cornerY(int corner)
+	{
+		return offsetY + (corner >= 2 ? image.getHeight() : 0);
+	}
 
 	public double projectionSpan()
 	{

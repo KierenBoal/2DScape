@@ -17,6 +17,24 @@ public final class CachedBillboard implements TimedCacheEntry
 	public final Rectangle bounds;
 	public final Rectangle contentBounds;
 	public final BufferedImage image;
+	public final int[] rowSpans;
+
+	public static int[] opaqueRowSpans(BufferedImage image)
+	{
+		if (image == null || image.getType() != BufferedImage.TYPE_INT_ARGB) return null;
+		int width = image.getWidth(), height = image.getHeight();
+		int[] pixels = ((java.awt.image.DataBufferInt) image.getRaster().getDataBuffer()).getData();
+		int[] spans = new int[2 * height];
+		for (int y = 0; y < height; y++)
+		{
+			int left = 0, right = width, row = y * width;
+			while (left < right && pixels[row + left] >>> 24 == 0) left++;
+			while (right > left && pixels[row + right - 1] >>> 24 == 0) right--;
+			spans[2 * y] = left;
+			spans[2 * y + 1] = right;
+		}
+		return spans;
+	}
 	public final BillboardModelBounds modelBounds;
 	public final float lowestY;
 	public final SpriteShadowMask shadow;
@@ -54,6 +72,7 @@ public final class CachedBillboard implements TimedCacheEntry
 		this.bounds = new Rectangle(bounds);
 		this.contentBounds = new Rectangle(contentBounds);
 		this.image = capture.image;
+		this.rowSpans = opaqueRowSpans(image);
 		this.lastUsedMillis = lastUsedMillis;
 		this.lastRedrawMillis = lastUsedMillis;
 		this.debugRedrawFramesRemaining = 3;

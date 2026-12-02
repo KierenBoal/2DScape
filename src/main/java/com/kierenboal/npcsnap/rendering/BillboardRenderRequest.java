@@ -30,7 +30,12 @@ public final class BillboardRenderRequest
 
 	public BillboardRenderRequest withoutModel()
 	{
-		return model == null ? this : new BillboardRenderRequest(renderable, null, localPoint, plane,
+		return withModel(null);
+	}
+
+	public BillboardRenderRequest withModel(Model liveModel)
+	{
+		return model == liveModel ? this : new BillboardRenderRequest(renderable, liveModel, localPoint, plane,
 			verticalOffset, relativeYaw, relativePitch, lowProfile, animationId, animationFrame, poseAnimationId,
 			poseAnimationFrame, animatedTextureId, verticalAnchor, frameDebugInfo, sceneLocation, resolvedWorldHeight);
 	}

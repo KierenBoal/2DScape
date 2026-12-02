@@ -33,6 +33,7 @@ public final class BillboardSceneVisibility
 	private final Consumer<BooleanSupplier> clientThreadInvoker;
 	private final Map<Scene, Snapshot> snapshots = Collections.synchronizedMap(new IdentityHashMap<>());
 	@Inject private com.kierenboal.npcsnap.compatibility.RetroModelCompatibility compatibility;
+	// Guarded by snapshots so a renderer callback sees whole frame transitions.
 	private final Map<Scene, Snapshot> previousSnapshots = new IdentityHashMap<>();
 	private Observer observer;
 	private boolean enabled;
@@ -63,9 +64,12 @@ public final class BillboardSceneVisibility
 	public void beginFrame()
 	{
 		enabled = true;
-        previousSnapshots.clear();
-        previousSnapshots.putAll(snapshots);
-		snapshots.clear();
+		synchronized (snapshots)
+		{
+			previousSnapshots.clear();
+			previousSnapshots.putAll(snapshots);
+			snapshots.clear();
+		}
 		DrawCallbacks active = callbackReader.get();
 		if (observer != null && contains(active, observer))
 		{
@@ -93,8 +97,12 @@ public final class BillboardSceneVisibility
         WorldView view = object.getWorldView();
         if (!enabled || view == null || view.getScene() == null) return false;
         Scene scene = view.getScene();
-        Snapshot state = snapshots.get(scene);
-        if (state == null) state = previousSnapshots.get(scene);
+        Snapshot state;
+        synchronized (snapshots)
+        {
+            state = snapshots.get(scene);
+            if (state == null) state = previousSnapshots.get(scene);
+        }
         if (state == null) return false;
         int offset = view.isTopLevel() ? (net.runelite.api.Constants.EXTENDED_SCENE_SIZE - net.runelite.api.Constants.SCENE_SIZE) / 2 : 0;
         int x = (object.getX() >> net.runelite.api.Perspective.LOCAL_COORD_BITS) + offset;
@@ -111,11 +119,23 @@ public final class BillboardSceneVisibility
 		clientThreadInvoker.accept(this::stopNow);
 	}
 
+	public void unload(Scene scene)
+	{
+		synchronized (snapshots)
+		{
+			snapshots.remove(scene);
+			previousSnapshots.remove(scene);
+		}
+	}
+
 	private boolean stopNow()
 	{
 		enabled = false;
-        previousSnapshots.clear();
-		snapshots.clear();
+		synchronized (snapshots)
+		{
+			previousSnapshots.clear();
+			snapshots.clear();
+		}
 		Observer installedObserver = observer;
 		if (installedObserver == null || callbackReader.get() != installedObserver)
 		{
@@ -253,7 +273,13 @@ public final class BillboardSceneVisibility
 				if (renderable instanceof Model || renderable instanceof net.runelite.api.Actor
 					|| renderable instanceof net.runelite.api.ActorSpotAnim || renderable instanceof net.runelite.api.GraphicsObject
 					|| renderable instanceof net.runelite.api.Projectile || renderable instanceof net.runelite.api.TileItem) return;
-				snapshot.drawnModels.put(renderable, SceneryModelSnapshot.capture(model));
+				Snapshot previous;
+				synchronized (snapshots)
+				{
+					previous = previousSnapshots.get(scene);
+				}
+				SceneryModelSnapshot priorModel = previous == null ? null : previous.drawnModels.get(renderable);
+				snapshot.drawnModels.put(renderable, SceneryModelSnapshot.capture(model, priorModel));
 			}
 		}
 

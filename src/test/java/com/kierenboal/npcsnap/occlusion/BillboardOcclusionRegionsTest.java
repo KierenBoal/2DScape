@@ -47,6 +47,14 @@ public class BillboardOcclusionRegionsTest
 				Rectangle pixel = new Rectangle(x, y, 1, 1);
 				boolean expected = regions.rectangles().stream().anyMatch(r -> r.intersects(pixel));
 				assertEquals(pixel.toString(), expected, regions.contains(x, y));
+				if (viewport.contains(x, y))
+				{
+					int width = Math.min(16, viewport.x + viewport.width - x);
+					int bits = 0;
+					for (int bit = 0; bit < width; bit++)
+						if (regions.contains(x + bit, y)) bits |= 1 << bit;
+					assertEquals(pixel.toString(), bits, regions.rowBits(x, y, width));
+				}
 				for (int size : new int[] {0, 1, 4, 15})
 				{
 					Rectangle query = new Rectangle(x, y, size, size);
@@ -58,5 +66,18 @@ public class BillboardOcclusionRegionsTest
 		regions.clear();
 		assertNull(regions.bounds());
 		assertFalse(regions.contains(164, 200));
+	}
+
+	@Test
+	public void crossingTheDirectIntersectionLimitPreservesGaps()
+	{
+		BillboardOcclusionRegions regions = new BillboardOcclusionRegions();
+		Rectangle viewport = new Rectangle(200, 100, 160, 140);
+		for (int i = 0; i < 10; i++)
+		{
+			regions.add(new Rectangle(200 + i * 16, 110, 8, 120), viewport);
+			assertFalse(regions.intersects(new Rectangle(209, 109, 6, 122)));
+			assertTrue(regions.intersects(new Rectangle(207, 229, 9, 11)));
+		}
 	}
 }

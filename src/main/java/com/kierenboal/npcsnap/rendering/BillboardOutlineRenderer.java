@@ -116,7 +116,7 @@ public final class BillboardOutlineRenderer
 			return;
 		}
 		double factor = highlight ? HIGHLIGHT_BRIGHTEN_FACTOR : SHADOW_DARKEN_FACTOR;
-		for (int index = 0; index < boundary.length; index++)
+		for (int index = 0; index < width * height; index++)
 		{
 			if (!boundary[index])
 			{
@@ -220,45 +220,6 @@ public final class BillboardOutlineRenderer
 		return (avgAlpha << 24) | (avgRed << 16) | (avgGreen << 8) | avgBlue;
 	}
 
-	private static boolean hasOpaqueNeighbor(int[] pixels, int width, int height, int x, int y)
-	{
-		for (int i = 0; i < CARDINAL_X.length; i++)
-		{
-			int neighborX = x + CARDINAL_X[i];
-			int neighborY = y + CARDINAL_Y[i];
-			if (!isInBounds(width, height, neighborX, neighborY))
-			{
-				continue;
-			}
-
-			if (isOpaque(pixels[(neighborY * width) + neighborX]))
-			{
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	private static void markOpaqueNeighbors(int[] pixels, int width, int height, int x, int y, boolean[] exteriorOpaqueBoundary)
-	{
-		for (int i = 0; i < CARDINAL_X.length; i++)
-		{
-			int neighborX = x + CARDINAL_X[i];
-			int neighborY = y + CARDINAL_Y[i];
-			if (!isInBounds(width, height, neighborX, neighborY))
-			{
-				continue;
-			}
-
-			int index = (neighborY * width) + neighborX;
-			if (isOpaque(pixels[index]))
-			{
-				exteriorOpaqueBoundary[index] = true;
-			}
-		}
-	}
-
 	private static int scaleChannel(int color, double factor)
 	{
 		return clampToByte((int) Math.round(color * factor));
@@ -283,12 +244,6 @@ public final class BillboardOutlineRenderer
 			int index = scratch.dequeue();
 			int x = index % width;
 			int y = index / width;
-			if (hasOpaqueNeighbor(sourcePixels, width, height, x, y))
-			{
-				scratch.exteriorTransparentBoundary[index] = true;
-				markOpaqueNeighbors(sourcePixels, width, height, x, y, scratch.exteriorOpaqueBoundary);
-			}
-
 			for (int i = 0; i < CARDINAL_X.length; i++)
 			{
 				int nextX = x + CARDINAL_X[i];
@@ -299,8 +254,11 @@ public final class BillboardOutlineRenderer
 				}
 
 				int nextIndex = nextY * width + nextX;
-				if (scratch.visited[nextIndex] || isOpaque(sourcePixels[nextIndex]))
+				if (scratch.visited[nextIndex]) continue;
+				if (isOpaque(sourcePixels[nextIndex]))
 				{
+					scratch.exteriorTransparentBoundary[index] = true;
+					scratch.exteriorOpaqueBoundary[nextIndex] = true;
 					continue;
 				}
 

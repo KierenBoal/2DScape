@@ -73,15 +73,24 @@ tasks.register('runWithProfiling', JavaExec) {
     mainClass = pluginMainClass
     workingDir = projectDir
 
-    def profileName = providers.gradleProperty('profileName')
-        .getOrElse("2dscape-${System.currentTimeMillis()}.jfr")
+    def profileSession = providers.gradleProperty('profileSession').orNull
+    if (profileSession != null && !(profileSession ==~ /[A-Za-z0-9][A-Za-z0-9_-]*/)) {
+        throw new GradleException('profileSession must be a simple folder name')
+    }
+
+    def profileName = profileSession == null
+        ? providers.gradleProperty('profileName').getOrElse("2dscape-${System.currentTimeMillis()}.jfr")
+        : '2dscape.jfr'
     if (!(profileName ==~ /[A-Za-z0-9_.-]+\.jfr/)) {
         throw new GradleException('profileName must be a simple .jfr filename')
     }
 
-    def profileFile = layout.buildDirectory.file("profiling/${profileName}").get().asFile
+    def profileDirectory = profileSession == null ? 'profiling' : "profiling/${profileSession}"
+    def profileFile = layout.buildDirectory.file("${profileDirectory}/${profileName}").get().asFile
     doFirst {
-        profileFile.parentFile.mkdirs()
+        if (!profileFile.parentFile.mkdirs() && !profileFile.parentFile.isDirectory()) {
+            throw new GradleException("Could not create profiling directory: ${profileFile.parentFile}")
+        }
     }
 
     jvmArgs '-ea', "-XX:StartFlightRecording=settings=profile,filename=${profileFile.absolutePath},dumponexit=true"

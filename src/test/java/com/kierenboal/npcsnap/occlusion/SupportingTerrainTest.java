@@ -41,13 +41,37 @@ public class SupportingTerrainTest
 			int[] row=new int[mask.sampleStep()];
 			mask.refinedSampleTransmittance(mask.sampleX(8),8,1102.99,row,null,SUPPORT);
 			for(int value:row) assertEquals(255,value);
-			assertEquals(Float.POSITIVE_INFINITY,mask.depthAt(8,8,null,SUPPORT),0);
-			assertNull(mask.sourceAt(8,8,null,SUPPORT));
-			assertTrue(mask.terrainDebugAt(8,8,null,SUPPORT).contains("supportingGroundExcluded=true"));
+			BillboardOcclusionMask.SampleDebug sample = mask.debugAt(8, 8, null, SUPPORT);
+			assertEquals(Float.POSITIVE_INFINITY, sample.depth, 0);
+			assertNull(sample.source);
+			assertTrue(sample.supportingGroundExcluded);
 			SupportingFootprint neighbour=new SupportingFootprint(0,0,55,51,55,51);
 			assertEquals(0,mask.transmittanceAt(8,8,1102.99,null,neighbour));
 		}
 	}
+
+	@Test
+	public void diagnosticsPreserveDistinctSourceAndTerrainTieBreaks()
+	{
+		Rectangle bounds = new Rectangle(0, 0, 32, 32);
+		BillboardOcclusionMask.Occluder first = new BillboardOcclusionMask.Occluder(bounds, 200f, "first", 0, 0, null);
+		BillboardOcclusionMask.Occluder last = new BillboardOcclusionMask.Occluder(bounds, 200f, "last", 0, 0, null);
+		first.terrain = new TerrainSurface(0, 0, 54, 50, false);
+		last.terrain = new TerrainSurface(0, 0, 54, 51, false);
+		BillboardOcclusionMask mask = prepared(BillboardOcclusionQuality.MEDIUM, first, last);
+
+		BillboardOcclusionMask.SampleDebug tied = mask.debugAt(8, 8, null, null);
+		assertEquals(200f, tied.depth, 0f);
+		assertEquals("first", tied.source);
+		assertSame(last.terrain, tied.terrain);
+		assertFalse(tied.supportingGroundExcluded);
+
+		BillboardOcclusionMask.SampleDebug excluded = mask.debugAt(8, 8, null, SUPPORT);
+		assertEquals("first", excluded.source);
+		assertSame(first.terrain, excluded.terrain);
+		assertTrue(excluded.supportingGroundExcluded);
+	}
+
 	@Test public void foregroundHillsUpperSurfacesAndOtherWorldsRemainOccluders()
 	{
 		for(TerrainSurface terrain:new TerrainSurface[]{
@@ -56,7 +80,7 @@ public class SupportingTerrainTest
 		{
 			BillboardOcclusionMask mask=prepared(BillboardOcclusionQuality.HIGH,surface(terrain,0));
 			assertEquals(0,mask.transmittanceAt(8,8,1102.99,null,SUPPORT));
-			assertNotNull(mask.sourceAt(8,8,null,SUPPORT));
+			assertNotNull(mask.debugAt(8,8,null,SUPPORT).source);
 		}
 	}
 	@Test public void supportingTerrainDoesNotHideSceneryInTheSameCell()

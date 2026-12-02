@@ -27,6 +27,62 @@ import static org.junit.Assert.*;
 public class AnimatedSceneryOcclusionTest
 {
 	@Test
+	public void rendererReusesUnchangedOwnedArraysUntilTheSceneUnloads()
+	{
+		Fixture fixture = new Fixture();
+		fixture.begin();
+		fixture.drawFirst();
+		SceneryModelSnapshot first = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
+
+		fixture.begin();
+		fixture.callbacks.get().drawDynamic(null, fixture.scene, fixture.firstObject, fixture.first,
+			fixture.setModel(120, 128), 0, 512, 0, 1024);
+		SceneryModelSnapshot moved = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
+		assertSame(first.colors3, moved.colors3);
+		assertSame(first.transparencies, moved.transparencies);
+		assertNotSame(fixture.colors, moved.colors3);
+		assertEquals(128, fixture.collect().transmittanceAt(460, 250, 2000, null, null));
+
+		fixture.begin();
+		fixture.setModel(0, 96);
+		fixture.colors[0] = 1000;
+		fixture.callbacks.get().drawDynamic(null, fixture.scene, fixture.firstObject, fixture.first,
+			fixture.shared, 0, 512, 0, 1024);
+		SceneryModelSnapshot changed = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
+		assertNotSame(moved.colors3, changed.colors3);
+		assertEquals(1234, moved.colors3[0]);
+		assertEquals(1000, changed.colors3[0]);
+		assertEquals(96, changed.transparencies[0]);
+
+		fixture.visibility.unload(fixture.scene);
+		fixture.begin();
+		fixture.callbacks.get().drawDynamic(null, fixture.scene, fixture.firstObject, fixture.first,
+			fixture.shared, 0, 512, 0, 1024);
+		SceneryModelSnapshot reloaded = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
+		assertNotSame(changed.colors3, reloaded.colors3);
+		assertArrayEquals(changed.colors3, reloaded.colors3);
+	}
+
+	@Test
+	public void snapshotsCopyTintInputsOnlyWhenTheModelCanUseThem()
+	{
+		int[] first = {123}, third = {-2};
+		byte[] alpha = {0};
+		AtomicReference<Byte> modelAlpha = new AtomicReference<>((byte) 0);
+		Model model = proxy(Model.class, method("getFaceCount", 1),
+			method("getFaceIndices1", new int[] {0}), method("getFaceIndices2", new int[] {0}),
+			method("getFaceIndices3", new int[] {0}), method("getFaceColors1", first), method("getFaceColors3", third),
+			method("getFaceTransparencies", alpha), methodSupplier("getTransparency", modelAlpha::get));
+		SceneryModelSnapshot opaque = SceneryModelSnapshot.capture(model);
+		assertNull(opaque.colors1);
+		assertEquals(-2, opaque.colors3[0]);
+		modelAlpha.set((byte) 128);
+		SceneryModelSnapshot translucent = SceneryModelSnapshot.capture(model);
+		first[0] = 789;
+		assertEquals(123, translucent.colors1[0]);
+	}
+
+	@Test
 	public void animatedGeometryDoesNotDisappearWhenRenderableHeightIsResetBetweenFrames()
 	{
 		Fixture fixture = new Fixture();

@@ -210,7 +210,7 @@ public interface NpcSnapConfig extends Config
 		return 64;
 	}
 
-	@ConfigItem(keyName = "adaptiveCrowdAnimation", name = "Adaptive crowd animation", description = "Spread distant player and NPC animation updates across frames in busy crowds.", section = renderingSection, position = 10)
+	@ConfigItem(keyName = "adaptiveCrowdAnimation", name = "Adaptive crowd animation", description = "Spend less time refreshing distant animations in busy crowds. Sprites still move every frame.", section = renderingSection, position = 10)
 	default boolean adaptiveCrowdAnimation()
 	{
 		return true;

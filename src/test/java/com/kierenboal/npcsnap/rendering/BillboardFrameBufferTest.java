@@ -13,6 +13,39 @@ import static org.junit.Assert.assertNotNull;
 public class BillboardFrameBufferTest
 {
 	@Test
+	public void offscreenBodyKeepsVisibleOutlineAndShadow()
+	{
+		BufferedImage sprite = image(1, 1, new int[]{0xffffffff});
+		PreparedBillboardDraw layer = draw(sprite, new Rectangle(-2, 2, 2, 2), 1);
+		layer.highlight = java.awt.Color.YELLOW;
+		layer.highlightWidth = 2;
+		layer.shadow = new BillboardRenderResult(new Rectangle(5, 5, 1, 1), sprite, new Rectangle(1, 1));
+		BillboardFrameBuffer frame = buffer();
+		frame.begin(8, 8);
+		frame.blit(layer, 0, 0, 8, 8, false, true);
+		assertEquals(0xffffff00, frame.image().getRGB(0, 2));
+		assertEquals(0xffffffff, frame.image().getRGB(5, 5));
+	}
+
+	@Test
+	public void transparentMarginsMatchClippedScaledRows()
+	{
+		BufferedImage sprite = image(4, 3, new int[]{0, 0, 0, 0, 0, 0x80881234, 0xff123456, 0, 0, 0, 0, 0});
+		for (int width : new int[]{3, 11, 29})
+		{
+			PreparedBillboardDraw layer = draw(sprite, new Rectangle(-2, 1, width, 11), 1);
+			BillboardFrameBuffer frame = buffer();
+			frame.begin(16, 14);
+			frame.blit(layer, 0, 0, 16, 14, false);
+			int[] expected = framePixels(frame.image());
+			layer.result.rowSpans = com.kierenboal.npcsnap.state.CachedBillboard.opaqueRowSpans(sprite);
+			frame.begin(16, 14);
+			frame.blit(layer, 0, 0, 16, 14, false);
+			assertArrayEquals(expected, framePixels(frame.image()));
+		}
+	}
+
+	@Test
 	public void opaqueBlockSkipsMatchPerPixelPainting()
 	{
 		Rectangle viewport = new Rectangle(7, 9, 161, 23);

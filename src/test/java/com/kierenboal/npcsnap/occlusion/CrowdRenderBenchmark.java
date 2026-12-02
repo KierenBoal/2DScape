@@ -1,11 +1,15 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.sun.management.OperatingSystemMXBean;
+import com.sun.management.ThreadMXBean;
+import com.kierenboal.npcsnap.SpriteShadowType;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
 import com.kierenboal.npcsnap.rendering.BillboardDepthSurface;
 import com.kierenboal.npcsnap.rendering.BillboardFrameBuffer;
 import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
 import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
+import com.kierenboal.npcsnap.rendering.SpriteShadowMask;
+import com.kierenboal.npcsnap.rendering.SpriteShadowRenderer;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
@@ -19,6 +23,9 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.runelite.api.Client;
+import net.runelite.api.Model;
+import net.runelite.api.WallObject;
+import net.runelite.api.coords.LocalPoint;
 import static com.kierenboal.npcsnap.TestProxies.method;
 import static com.kierenboal.npcsnap.TestProxies.proxy;
 
@@ -75,6 +82,7 @@ public final class CrowdRenderBenchmark
 			}
 			PreparedBillboardDraw draw = new PreparedBillboardDraw(null,
 				new BillboardRenderResult(body, sprite, sprite.getRaster().getBounds()), i + 1, null);
+			draw.result.rowSpans = com.kierenboal.npcsnap.state.CachedBillboard.opaqueRowSpans(sprite);
 			draw.shadow = new BillboardRenderResult(ground, shadow, new Rectangle(1, 1));
 			if (large && i == 0) { draw.highlightWidth = 3; draw.highlight = java.awt.Color.YELLOW; }
 			draws.add(draw);
@@ -162,11 +170,20 @@ public final class CrowdRenderBenchmark
 	private static void measureTerrain(boolean large, boolean shallow)
 	{
 		BillboardRoofOcclusionTest.Fixture scene = new BillboardRoofOcclusionTest.Fixture(false, shallow ? .25f : .5f);
+		for (int x = 0; x < 18; x++)
+		{
+			for (int y = 2; y < 18; y++)
+			{
+				scene.tiles[0][x][y] = scene.tile(0, x, y, 0, null, proxy(net.runelite.api.SceneTilePaint.class),
+					(x + y) % 3 == 0 ? scene.wall(x * 128 + 64, y * 128 + 64, 0) : null);
+			}
+		}
 		scene.collect(java.util.Set.of(), 3);
 		List<BillboardWorldOcclusionCollector.TraceTarget> traces = new ArrayList<>();
 		for (int i = 0; i < 80; i++)
 			traces.add(new BillboardWorldOcclusionCollector.TraceTarget(new net.runelite.api.coords.LocalPoint(
 				400 + i % 16 * 80, 1152 + i / 16 * 96), 0));
+		traces.addAll(new ArrayList<>(traces));
 		Rectangle viewport = new Rectangle(800, 600);
 		long[] samples = new long[200];
 		for (int i = -100; i < samples.length; i++)
@@ -184,6 +201,158 @@ public final class CrowdRenderBenchmark
 		System.out.printf("Terrain p50/p95 %.3f/%.3f ms%n", samples[99]/1e6, samples[189]/1e6);
 	}
 
+	private static void measureFences(Executor worker)
+	{
+		BillboardRoofOcclusionTest.Fixture scene = new BillboardRoofOcclusionTest.Fixture(false, .25f);
+		Model fence = fenceModel();
+		for (int x = 1; x < 9; x++)
+		{
+			for (int y = 4; y < 15; y++)
+			{
+				LocalPoint location = new LocalPoint(x * 128 + 64, y * 128 + 64);
+				WallObject wall = proxy(WallObject.class, method("getLocalLocation", location),
+					method("getRenderable1", fence));
+				scene.tiles[0][x][y] = scene.tile(0, x, y, 0, null, null, wall);
+			}
+		}
+		List<BillboardWorldOcclusionCollector.TraceTarget> traces = new ArrayList<>();
+		for (int x = 1; x < 9; x++)
+			traces.add(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(x * 128 + 64, 1900), 0));
+		Rectangle viewport = new Rectangle(800, 600);
+		Rectangle left = new Rectangle(40, 280, 340, 270);
+		Rectangle right = new Rectangle(420, 280, 340, 270);
+		BillboardWorldOcclusionCollector collector = scene.collector;
+		BillboardOcclusionMask mask = scene.mask;
+		ThreadMXBean allocations = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+		boolean countBytes = allocations != null && allocations.isThreadAllocatedMemoryEnabled();
+		long thread = Thread.currentThread().getId();
+		long[][] samples = new long[3][300];
+		for (int i = -300; i < samples[0].length; i++)
+		{
+			long bytes = countBytes ? allocations.getThreadAllocatedBytes(thread) : 0;
+			long start = System.nanoTime();
+			collector.resetFrame();
+			collector.addInterest(left, viewport);
+			collector.addInterest(right, viewport);
+			collector.collectTerrainOccluders(scene.view, traces, BillboardOcclusionQuality.MEDIUM);
+			long collected = System.nanoTime();
+			long collectedBytes = countBytes ? allocations.getThreadAllocatedBytes(thread) - bytes : -1;
+			mask.prepare(collector.occluders(), BillboardOcclusionQuality.MEDIUM, collector.interest(), false, worker);
+			long masked = System.nanoTime();
+			if (i >= 0)
+			{
+				samples[0][i] = collected - start;
+				samples[1][i] = masked - collected;
+				samples[2][i] = collectedBytes;
+			}
+		}
+		int faces = collector.occluders().size();
+		if (faces < 1000) throw new AssertionError("Fence scene produced only " + faces + " faces");
+		for (long[] sample : samples) Arrays.sort(sample);
+		System.out.printf("Fences %s faces=%d collect p50/p95 %.3f/%.3f ms, mask %.3f/%.3f ms, collect B/frame %d/%d%n",
+			worker == null ? "serial" : "two-band", faces,
+			samples[0][149] / 1e6, samples[0][284] / 1e6, samples[1][149] / 1e6, samples[1][284] / 1e6,
+			samples[2][149], samples[2][284]);
+		mask.prepare(collector.occluders(), BillboardOcclusionQuality.OFF, collector.interest());
+		int unobstructed = fencePixelHash(mask, scene.camera, viewport, left, right);
+		for (BillboardOcclusionQuality quality : List.of(BillboardOcclusionQuality.LOW,
+			BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH))
+		{
+			mask.prepare(collector.occluders(), quality, collector.interest());
+			int expected = fencePixelHash(mask, scene.camera, viewport, left, right);
+			if (expected == unobstructed) throw new AssertionError("Fence produced no visible occlusion: " + quality);
+			mask.prepare(collector.occluders(), quality, collector.interest(), false, worker);
+			int actual = fencePixelHash(mask, scene.camera, viewport, left, right);
+			if (actual != expected) throw new AssertionError("Fence pixel mismatch: " + quality);
+			System.out.printf("%s %08x ", quality, actual);
+		}
+		System.out.println();
+		collector.resetFrame();
+		mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, collector.interest(), false, worker);
+		if (mask.coveredCellCount() != 0) throw new AssertionError("Empty frame retained fence coverage");
+	}
+
+	private static int fencePixelHash(BillboardOcclusionMask mask, BillboardDepthCalculator depth, Rectangle viewport,
+		Rectangle left, Rectangle right)
+	{
+		BillboardFrameBuffer frame = new BillboardFrameBuffer(mask, draw -> new BillboardDepthSurface(depth, 0, 2400,
+			0, 100, draw.sourceBounds, draw.bounds));
+		BufferedImage sprite = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+		sprite.setRGB(0, 0, 0xff407030);
+		frame.begin(viewport.width, viewport.height);
+		for (Rectangle bounds : List.of(left, right))
+		{
+			PreparedBillboardDraw draw = new PreparedBillboardDraw(null,
+				new BillboardRenderResult(bounds, sprite, sprite.getRaster().getBounds()), 1);
+			frame.blit(draw, 0, 0, viewport.width, viewport.height, false, true);
+		}
+		return Arrays.hashCode(((DataBufferInt) frame.image().getRaster().getDataBuffer()).getData());
+	}
+
+	private static Model fenceModel()
+	{
+		int bars = 24, rails = 3, quads = bars + rails;
+		float[] x = new float[quads * 4], y = new float[x.length], z = new float[x.length];
+		int[] a = new int[quads * 2], b = new int[a.length], c = new int[a.length];
+		for (int i = 0; i < quads; i++)
+		{
+			boolean bar = i < bars;
+			int v = i * 4, face = i * 2;
+			x[v] = x[v + 2] = bar ? -63 + 5 * i : -64;
+			x[v + 1] = x[v + 3] = bar ? x[v] + 2 : 64;
+			y[v] = y[v + 1] = bar ? 0 : -25 - 105 * (i - bars);
+			y[v + 2] = y[v + 3] = bar ? -260 : y[v] - 5;
+			a[face] = a[face + 1] = v;
+			b[face] = v + 1;
+			b[face + 1] = v + 3;
+			c[face] = c[face + 1] = v + 2;
+		}
+		return proxy(Model.class, method("getVerticesCount", x.length), method("getFaceCount", a.length),
+			method("getVerticesX", x), method("getVerticesY", y), method("getVerticesZ", z),
+			method("getFaceIndices1", a), method("getFaceIndices2", b), method("getFaceIndices3", c));
+	}
+
+	private static long shadowHash(SpriteShadowMask mask)
+	{
+		int[] pixels = ((DataBufferInt) mask.image.getRaster().getDataBuffer()).getData();
+		return Arrays.hashCode(pixels) * 37L + mask.offsetX * 7 + mask.offsetY;
+	}
+
+	private static void measureShadowCaptures()
+	{
+		Random random = new Random(14244);
+		BufferedImage[] sprites = new BufferedImage[8];
+		for (int i = 0; i < sprites.length; i++)
+		{
+			int width = 52 + i * 4, height = 90 + i * 5;
+			sprites[i] = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+			for (int y = 0; y < height; y++)
+				for (int x = 0; x < width; x++)
+					if (Math.abs(x - width / 2) < width / 2 - Math.abs(y - height / 2) / 4)
+						sprites[i].setRGB(x, y, random.nextInt() | 0x38000000);
+		}
+		SpriteShadowRenderer.Scratch scratch = new SpriteShadowRenderer.Scratch();
+		for (SpriteShadowType type : SpriteShadowType.values())
+		{
+			if (type == SpriteShadowType.OFF) continue;
+			long[] samples = new long[512];
+			long hash = 0;
+			for (int i = -512; i < samples.length; i++)
+			{
+				long start = System.nanoTime();
+				SpriteShadowMask mask = SpriteShadowRenderer.capture(sprites[Math.floorMod(i, sprites.length)], type, scratch);
+				long elapsed = System.nanoTime() - start;
+				if (i >= 0)
+				{
+					samples[i] = elapsed;
+					hash = hash * 31 + shadowHash(mask) * 37 + shadowHash(mask.directionalCaster());
+				}
+			}
+			Arrays.sort(samples);
+			System.out.printf("%s capture p50/p95 %.3f/%.3f ms hash=%016x%n", type, samples[255] / 1e6, samples[485] / 1e6, hash);
+		}
+	}
+
 	// Pixel hashes captured from the original rectangular-interest, full-row renderer.
 	private static int referenceHash(boolean large, boolean shallow, BillboardOcclusionQuality quality)
 	{
@@ -199,7 +368,28 @@ public final class CrowdRenderBenchmark
 
 	public static void main(String[] args)
 	{
+		if (args.length == 1 && "shadows".equals(args[0]))
+		{
+			measureShadowCaptures();
+			return;
+		}
 		System.out.println("Milliseconds p50/p95: total, mask, composite, present. CPU time is per frame across all threads.");
+		if (args.length == 1 && "terrain".equals(args[0]))
+		{
+			measureTerrain(true, true);
+			return;
+		}
+		if (args.length == 1 && "fences".equals(args[0]))
+		{
+			ExecutorService worker = Executors.newSingleThreadExecutor();
+			try
+			{
+				measureFences(null);
+				measureFences(worker);
+			}
+			finally { worker.shutdownNow(); }
+			return;
+		}
 		if (args.length == 1 && "angle".equals(args[0]))
 		{
 			ExecutorService worker = Executors.newSingleThreadExecutor();

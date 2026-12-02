@@ -59,6 +59,7 @@ public class SceneryFaceColorsTest
 			method("getVerticesY", new float[] {0, 0, 1}), method("getVerticesZ", new float[3]),
 			method("getFaceIndices1", new int[] {0}), method("getFaceIndices2", new int[] {1}),
 			method("getFaceIndices3", new int[] {2}),
+			method("getFaceTransparencies", new byte[] {(byte) 128}),
 			method("getFaceColors3", new int[] {-1}), methodSupplier("getOverrideAmount", () -> amount[0]),
 			method("getOverrideHue", (byte) -1), method("getOverrideSaturation", (byte) -1),
 			method("getOverrideLuminance", (byte) 48));

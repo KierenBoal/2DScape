@@ -27,38 +27,32 @@ public final class BillboardTargetKey
 
 	public static BillboardTargetKey forRenderable(BillboardTargetType type, Renderable renderable, LocalPoint localPoint, int plane)
 	{
-		int entityId = renderableEntityId(type, renderable);
-		long locationKey = locationKey(localPoint, plane);
-		long orderKey = composeOrderKey(type.ordinal(), entityId, locationKey);
-		long uniqueKey = composeUniqueKey(orderKey, System.identityHashCode(renderable));
-		return new BillboardTargetKey(orderKey, uniqueKey);
+		return of(type, renderableEntityId(type, renderable), localPoint, plane, System.identityHashCode(renderable));
 	}
 
 	public static BillboardTargetKey forActorSpotAnim(ActorSpotAnim actorSpotAnim, Actor actor, LocalPoint localPoint, int plane)
 	{
-		long locationKey = locationKey(localPoint, plane);
-		long orderKey = composeOrderKey(BillboardTargetType.ACTOR_SPOT_ANIM.ordinal(), actorSpotAnim.getId(), locationKey);
-		long uniqueKey = composeUniqueKey(orderKey, System.identityHashCode(actorSpotAnim) ^ System.identityHashCode(actor));
-		return new BillboardTargetKey(orderKey, uniqueKey);
+		return of(BillboardTargetType.ACTOR_SPOT_ANIM, actorSpotAnim.getId(), localPoint, plane,
+			System.identityHashCode(actorSpotAnim) ^ System.identityHashCode(actor));
 	}
 
 	public static BillboardTargetKey forGroundItem(TileItem item, GroundItemBillboard groundItem)
 	{
 		LocalPoint localPoint = groundItem != null ? groundItem.localPoint : null;
 		int plane = groundItem != null ? groundItem.plane : -1;
-		long locationKey = locationKey(localPoint, plane);
-		long orderKey = composeOrderKey(BillboardTargetType.GROUND_ITEM.ordinal(), item.getId(), locationKey);
-		long uniqueKey = composeUniqueKey(orderKey, System.identityHashCode(item));
-		return new BillboardTargetKey(orderKey, uniqueKey);
+		return of(BillboardTargetType.GROUND_ITEM, item.getId(), localPoint, plane, System.identityHashCode(item));
 	}
 
 	public static BillboardTargetKey forTileObject(TileObject tileObject, LocalPoint localPoint, int plane)
 	{
 		int objectId = tileObject != null ? tileObject.getId() : -1;
-		long locationKey = locationKey(localPoint, plane);
-		long orderKey = composeOrderKey(BillboardTargetType.TILE_OBJECT.ordinal(), objectId, locationKey);
-		long uniqueKey = composeUniqueKey(orderKey, System.identityHashCode(tileObject));
-		return new BillboardTargetKey(orderKey, uniqueKey);
+		return of(BillboardTargetType.TILE_OBJECT, objectId, localPoint, plane, System.identityHashCode(tileObject));
+	}
+
+	private static BillboardTargetKey of(BillboardTargetType type, int id, LocalPoint point, int plane, int identityHash)
+	{
+		long orderKey = composeOrderKey(type.ordinal(), id, locationKey(point, plane));
+		return new BillboardTargetKey(orderKey, composeUniqueKey(orderKey, identityHash));
 	}
 
 	public static int compareForQueueOrder(BillboardTargetKey left, BillboardTargetKey right)

@@ -4,13 +4,15 @@ import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
 import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
 import java.awt.Rectangle;
 import java.util.ArrayList;
-import java.util.BitSet;
+import java.util.Arrays;
 import java.util.List;
 
 public final class BillboardOcclusionRegions
 {
+	private static final int DIRECT_INTERSECTION_LIMIT = 8;
 	private final List<Rectangle> regions = new ArrayList<>();
-	private final BitSet pixels = new BitSet();
+	private long[] pixels = new long[0];
+	private int usedWords;
 	private Rectangle viewport;
 	private Rectangle bounds;
 
@@ -27,7 +29,8 @@ public final class BillboardOcclusionRegions
 	void clear()
 	{
 		regions.clear();
-		pixels.clear();
+		Arrays.fill(pixels, 0, usedWords, 0L);
+		usedWords = 0;
 		bounds = null;
 	}
 
@@ -50,32 +53,42 @@ public final class BillboardOcclusionRegions
 		if (bounds == null) bounds = new Rectangle(clipped);
 		else bounds.add(clipped);
 		int start = (clipped.y - viewport.y) * viewport.width + clipped.x - viewport.x;
+		int end = start + (clipped.height - 1) * viewport.width + clipped.width;
+		int words = ((end - 1) >>> 6) + 1;
+		int viewportWords = (int) (((long) viewport.width * viewport.height + 63) >>> 6);
+		if (viewportWords > pixels.length) pixels = Arrays.copyOf(pixels, viewportWords);
+		usedWords = Math.max(usedWords, words);
 		for (int row = 0; row < clipped.height; row++, start += viewport.width)
 		{
-			pixels.set(start, start + clipped.width);
+			int last = start + clipped.width - 1;
+			int from = start >>> 6, to = last >>> 6;
+			long firstMask = -1L << start, lastMask = -1L >>> (63 - (last & 63));
+			if (from == to) pixels[from] |= firstMask & lastMask;
+			else
+			{
+				pixels[from] |= firstMask;
+				Arrays.fill(pixels, from + 1, to, -1L);
+				pixels[to] |= lastMask;
+			}
 		}
 		return true;
 	}
 
 	boolean contains(int x, int y)
 	{
-		return bounds != null && bounds.contains(x, y)
-			&& pixels.get((y - viewport.y) * viewport.width + x - viewport.x);
+		if (bounds == null || !bounds.contains(x, y)) return false;
+		int index = (y - viewport.y) * viewport.width + x - viewport.x;
+		return (pixels[index >>> 6] & (1L << index)) != 0;
 	}
 
 	// Callers provide a row segment already clipped to the viewport (at most one mask cell).
 	int rowBits(int x, int y, int width)
 	{
 		int start = (y - viewport.y) * viewport.width + x - viewport.x;
-		int end = start + width;
-		int bits = 0;
-		for (int first = pixels.nextSetBit(start); first >= 0 && first < end; )
-		{
-			int after = Math.min(end, pixels.nextClearBit(first));
-			bits |= ((1 << (after - start)) - 1) & (-1 << (first - start));
-			first = after == end ? -1 : pixels.nextSetBit(after);
-		}
-		return bits;
+		int word = start >>> 6, shift = start & 63;
+		long bits = pixels[word] >>> shift;
+		if (shift + width > 64) bits |= pixels[word + 1] << (64 - shift);
+		return (int) bits & ((1 << width) - 1);
 	}
 
 	boolean intersects(Rectangle rectangle)
@@ -87,18 +100,32 @@ public final class BillboardOcclusionRegions
 	{
 		if (bounds == null || !bounds.intersects(left, top, width, height)) return false;
 		if (regions.size() == 1) return true;
+		if (regions.size() <= DIRECT_INTERSECTION_LIMIT)
+		{
+			for (int i = 0; i < regions.size(); i++)
+				if (regions.get(i).intersects(left, top, width, height)) return true;
+			return false;
+		}
 		int x = Math.max(bounds.x, left);
 		int y = Math.max(bounds.y, top);
 		int endX = (int) Math.min(bounds.x + bounds.width, (long) left + width);
 		int endY = (int) Math.min(bounds.y + bounds.height, (long) top + height);
 		int start = (y - viewport.y) * viewport.width + x - viewport.x;
 		int clippedWidth = endX - x;
-		int hit = -1;
 		for (int row = y; row < endY; row++, start += viewport.width)
 		{
-			if (hit < start) hit = pixels.nextSetBit(start);
-			if (hit < 0) return false;
-			if (hit < start + clippedWidth) return true;
+			int last = start + clippedWidth - 1;
+			int firstWord = start >>> 6, lastWord = last >>> 6;
+			long first = pixels[firstWord] & (-1L << start);
+			long lastMask = -1L >>> (63 - (last & 63));
+			if (firstWord == lastWord)
+			{
+				if ((first & lastMask) != 0) return true;
+				continue;
+			}
+			if (first != 0 || (pixels[lastWord] & lastMask) != 0) return true;
+			for (int word = firstWord + 1; word < lastWord; word++)
+				if (pixels[word] != 0) return true;
 		}
 		return false;
 	}

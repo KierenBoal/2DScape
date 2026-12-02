@@ -370,6 +370,7 @@ class NpcBillboardOverlay extends Overlay
 			groundAnchorsActive=false;
 			frameGroundAnchors.clear();
 			actorPreviewGeometry.clear();
+			actorPresentations.clear();
 			frameActorObservations.clear();
 			performanceMetrics.finishFrame();
 			drawPerformanceMetrics(graphics);
@@ -659,6 +660,7 @@ class NpcBillboardOverlay extends Overlay
 
 	void restoreStaticScenery()
 	{
+		worldOcclusionCollector.clear();
 		staticScenery.update(Collections.emptySet(), client.getDrawCallbacks());
 		staticScenery.useScene(null);
 	}
@@ -1117,8 +1119,9 @@ class NpcBillboardOverlay extends Overlay
 			&& (!clientThread || tileObjectHasCachedBillboard(tileObject));
 	}
 
+	private final Map<Actor, BillboardRenderRequest> actorPresentations = new IdentityHashMap<>();
 	private final Map<Renderable, BillboardDrawGeometry> actorPreviewGeometry = new IdentityHashMap<>();
-	private static final long CROWD_BUDGET_NANOS = 6_000_000L;
+	private static final long CROWD_BUDGET_NANOS = 3_000_000L;
 	private final Map<Actor, CrowdActor> crowdActors = new IdentityHashMap<>();
 
 	long crowdNanoTime()
@@ -1138,6 +1141,16 @@ class NpcBillboardOverlay extends Overlay
 		{
 			state = new BillboardUpdateState(quality);
 		}
+	}
+
+	private BillboardRenderRequest frameRequest(BillboardTarget target)
+	{
+		if (!(target.renderable instanceof Actor)) return requestFactory.build(target);
+		Actor actor = (Actor) target.renderable;
+		BillboardRenderRequest presentation = actorPresentations.computeIfAbsent(actor, requestFactory::buildActorPresentation);
+		if (presentation == null) return null;
+		// RuneLite can reuse a model buffer for the next actor. Attach it only for this call.
+		return presentation.withModel(modelCompatibility == null ? actor.getModel() : modelCompatibility.model(actor));
 	}
 
 	private void prepareTargetDraws(List<BillboardTarget> targets, List<PreparedBillboardDraw> draws)
@@ -1162,7 +1175,8 @@ class NpcBillboardOverlay extends Overlay
 				Map<BillboardTarget, Double> distances = new IdentityHashMap<>();
 				for (BillboardTarget target : actors)
 				{
-					LocalPoint point = WorldViewLocationResolver.toMainWorld(client, (Actor) target.renderable);
+					BillboardRenderRequest presentation = actorPresentations.get(target.renderable);
+					LocalPoint point = presentation == null ? WorldViewLocationResolver.toMainWorld(client, (Actor) target.renderable) : presentation.localPoint;
 					distances.put(target, player != null && point != null ? player.distanceTo(point) : target.getDepth());
 				}
 				actors.sort(Comparator.<BillboardTarget>comparingDouble(distances::get)
@@ -1219,7 +1233,7 @@ class NpcBillboardOverlay extends Overlay
 	{
 		Actor actor = (Actor) target.renderable;
 		CrowdActor entry = crowdActors.get(actor);
-		BillboardRenderRequest request = requestFactory.buildActorPresentation(actor);
+		BillboardRenderRequest request = actorPresentations.computeIfAbsent(actor, requestFactory::buildActorPresentation);
 		if (request == null) return false;
 		int signature = 31 * request.animationId + request.poseAnimationId;
 		if (actor instanceof NPC) signature = 31 * signature + ((NPC) actor).getId();
@@ -1241,7 +1255,7 @@ class NpcBillboardOverlay extends Overlay
 		if (capture)
 		{
 			entry.lastAttempt = cycle;
-			BillboardRenderRequest live = requestFactory.build(target);
+			BillboardRenderRequest live = frameRequest(target);
 			if (live != null && live.model != null && live.model.getVerticesCount() > 0)
 			{
 				UpdateHeuristicSnapshot snapshot = captureSnapshot(live, target.getDepth(), settings.limitFrames, settings, true);
@@ -1291,7 +1305,7 @@ class NpcBillboardOverlay extends Overlay
 				? frameActorObservations.get((Actor) target.renderable) : null;
 			CachedBillboard cached = held != null ? billboardCache.get(target.renderable) : null;
 			if (cached == null) held = null;
-			BillboardRenderRequest request = held != null ? held.presentation : requestFactory.build(target);
+			BillboardRenderRequest request = held != null ? held.presentation : frameRequest(target);
 			if (request == null)
 			{
 				return;
@@ -1557,6 +1571,11 @@ class NpcBillboardOverlay extends Overlay
 				drawRenderDebug(graphics, draw.result, draw.request, draw.paintOrder, draw.shadow);
 			}
 		}
+		finally
+		{
+			occlusionMask.clearFrame();
+			worldOcclusionCollector.releaseOccluders();
+		}
 	}
 
 	private BillboardDepthSurface billboardDepthSurface(PreparedBillboardDraw draw)
@@ -1724,7 +1743,7 @@ class NpcBillboardOverlay extends Overlay
 		}
 
 		return buildSortPreviewBounds(target.renderable instanceof Actor && billboardCache.contains(target.renderable)
-			? requestFactory.buildActorPresentation((Actor) target.renderable) : requestFactory.build(target));
+			? actorPresentations.computeIfAbsent((Actor) target.renderable, requestFactory::buildActorPresentation) : requestFactory.build(target));
 	}
 
 	private Rectangle buildSortPreviewBounds(BillboardRenderRequest request)
@@ -2200,10 +2219,12 @@ class NpcBillboardOverlay extends Overlay
 			{
 				continue;
 			}
+			WorldViewLocationResolver.ResolvedLocation resolved = WorldViewLocationResolver.resolve(client, actor);
+			LocalPoint point = resolved != null ? resolved.mainPoint : actor.getWorldView().isTopLevel() ? actor.getLocalLocation() : null;
 			BillboardTarget target = BillboardTarget.forRenderable(
 				isNpc ? BillboardTargetType.NPC : BillboardTargetType.PLAYER,
 				isNpc ? ClassifiedObjectType.NPC : ClassifiedObjectType.PLAYER,
-				actor, actorDepth(worldView, actor), WorldViewLocationResolver.toMainWorld(client, actor),
+				actor, actorDepth(actor, point, resolved), point,
 				actor.getWorldView().isTopLevel() ? actor.getWorldView().getPlane() : 0);
 			considerTopActorCandidate(topActorsByTile, actorsByTile, actorTargets, actor, target);
 			classificationDebug.logDecision(actor);
@@ -2428,10 +2449,8 @@ class NpcBillboardOverlay extends Overlay
 		}
 	}
 
-	private double actorDepth(WorldView topLevel, Actor player)
+	private double actorDepth(Actor player, LocalPoint point, WorldViewLocationResolver.ResolvedLocation resolved)
 	{
-		LocalPoint point = WorldViewLocationResolver.toMainWorld(client, player);
-		WorldViewLocationResolver.ResolvedLocation resolved = WorldViewLocationResolver.resolve(client, player);
 		if (resolved != null)
 		{
 			double dx = resolved.mainPoint.getX() - client.getCameraFpX();
@@ -2751,11 +2770,15 @@ class NpcBillboardOverlay extends Overlay
 			return null;
 		}
 
+		BillboardDepthCalculator.CanvasProjection projection = depthCalculator.snapshotCanvasProjection();
 		Rectangle bounds = new Rectangle(0, 0, -1, -1);
 		visitWorldVertices(request, (x, y, height) ->
 		{
-			Point point = Perspective.localToCanvas(client, x, y, height);
-			if (point != null) bounds.add(point.getX(), point.getY());
+			long point = projection.project(x, y, height);
+			if (point != BillboardDepthCalculator.INVALID_CAMERA_POINT)
+			{
+				bounds.add(BillboardDepthCalculator.screenX(point), BillboardDepthCalculator.screenY(point));
+			}
 			return false;
 		});
 		return bounds.width < 0 ? null : BillboardGeometryUtils.inclusivePixelBounds(
@@ -2832,7 +2855,7 @@ class NpcBillboardOverlay extends Overlay
 		return frameSnapshots.computeIfAbsent(target.targetKey, ignored ->
 		{
 			if (isCompositeObjectTarget(target)) return buildTileObjectHeuristicSnapshot(target, settings);
-			BillboardRenderRequest request = requestFactory.build(target);
+			BillboardRenderRequest request = frameRequest(target);
 			return request != null ? captureSnapshot(request, target.getDepth(), settings.limitFrames, settings, hasCached)
 				: UpdateHeuristicSnapshot.forDepth(target.getDepth());
 		});
@@ -3046,6 +3069,22 @@ class NpcBillboardOverlay extends Overlay
 		spriteXScratch = new float[vertexCount];
 		spriteYScratch = new float[vertexCount];
 		spriteDepthScratch = new float[vertexCount];
+	}
+
+	private boolean canCullBodyAlone(BillboardRenderRequest request, Rectangle bounds)
+	{
+		if (config.useInteractionHighlight() && highlights != null
+			&& (interactionState.hovered != null || interactionState.interacted != null))
+		{
+			int margin = highlights.width();
+			if (!isOutsideViewport(bounds.x - margin, bounds.y - margin, bounds.width + 2 * margin,
+				bounds.height + 2 * margin)) return false;
+		}
+		boolean effect = request.renderable instanceof Projectile || request.renderable instanceof ActorSpotAnim
+			|| request.renderable instanceof GraphicsObject;
+		return (effect || config.shadowType() == SpriteShadowType.OFF || config.maxShadows() == 0)
+			&& (!config.useRetroOverheads() || !(request.renderable instanceof Actor))
+			&& !config.debugDrawBillboardOutline() && !config.debugShowFrameRedraws();
 	}
 
 	private boolean isOutsideViewport(int x, int y, int width, int height)
@@ -3282,7 +3321,9 @@ class NpcBillboardOverlay extends Overlay
 		BillboardDrawGeometry geometry = reusableGeometry != null ? reusableGeometry
 			: buildCachedDrawGeometry(request, cached);
 		if (geometry == null) return null;
-		return new BillboardRenderResult(geometry, cached.image, cached.bounds);
+		BillboardRenderResult result = new BillboardRenderResult(geometry, cached.image, cached.bounds);
+		result.rowSpans = cached.rowSpans;
+		return result;
 	}
 
 	BillboardDrawGeometry buildCachedDrawGeometry(BillboardRenderRequest request, CachedBillboard cached)
@@ -3489,8 +3530,8 @@ class NpcBillboardOverlay extends Overlay
 				ActorWorldPlane.viewingBearing(client, location), billboardBounds, contentBounds, flightGround, lowestY);
 			if (projected == null) return null;
 			Rectangle visible = projected.bounds;
-			return config.shadowType()!=SpriteShadowType.OFF
-				|| !isOutsideViewport(visible.x, visible.y, visible.width, visible.height) ? projected : null;
+			return !isOutsideViewport(visible.x, visible.y, visible.width, visible.height)
+				|| !canCullBodyAlone(request, visible) ? projected : null;
 		}
 		// Scenery and items must keep the cached sprite's scale independent of
 		// mutable model height. Effects retain their specialized anchors below.
@@ -3546,8 +3587,8 @@ class NpcBillboardOverlay extends Overlay
 			geometry = BillboardDrawGeometry.rectangular(drawRect);
 		}
 		Rectangle visibleBounds = geometry.bounds;
-		return config.shadowType()!=SpriteShadowType.OFF
-			|| !isOutsideViewport(visibleBounds.x, visibleBounds.y, visibleBounds.width, visibleBounds.height)
+		return !isOutsideViewport(visibleBounds.x, visibleBounds.y, visibleBounds.width, visibleBounds.height)
+			|| !canCullBodyAlone(request, visibleBounds)
 			? geometry
 			: null;
 	}

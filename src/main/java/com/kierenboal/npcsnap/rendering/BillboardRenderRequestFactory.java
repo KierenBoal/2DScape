@@ -52,7 +52,12 @@ public final class BillboardRenderRequestFactory
 
 	public BillboardRenderRequest build(BillboardTarget target, ObjectRenderablePart part)
 	{
-		if (target.type != BillboardTargetType.TILE_OBJECT || part == null)
+		return target.type == BillboardTargetType.TILE_OBJECT ? buildSceneryPart(part, true) : null;
+	}
+
+	private BillboardRenderRequest buildSceneryPart(ObjectRenderablePart part, boolean captureFrame)
+	{
+		if (part == null)
 		{
 			return null;
 		}
@@ -62,14 +67,22 @@ public final class BillboardRenderRequestFactory
 		{
 			return null;
 		}
-		DynamicObject dynamicObject = part.renderable instanceof DynamicObject ? (DynamicObject) part.renderable : null;
-		int originalFrame = dynamicObject != null ? dynamicObject.getAnimFrame()
-            : compatibility != null && compatibility.isStandIn(part.renderable) ? BillboardModelStateHash.hash(model) : -1;
-		// DynamicObject has no public frame setter. Its model is the live frame;
-		// the sprite update scheduler holds that capture for the configured interval.
-		int animationId = dynamicObject != null && dynamicObject.getAnimation() != null
-			? dynamicObject.getAnimation().getId()
-			: -1;
+		int animationId = -1;
+		int originalFrame = -1;
+		if (captureFrame)
+		{
+			// The model is the live frame. The scheduler holds that capture for the configured interval.
+			if (part.renderable instanceof DynamicObject)
+			{
+				DynamicObject dynamicObject = (DynamicObject) part.renderable;
+				originalFrame = dynamicObject.getAnimFrame();
+				animationId = dynamicObject.getAnimation() != null ? dynamicObject.getAnimation().getId() : -1;
+			}
+			else if (compatibility != null && compatibility.isStandIn(part.renderable))
+			{
+				originalFrame = BillboardModelStateHash.hash(model);
+			}
+		}
 		NpcSnapDebug.FrameDebugInfo frameDebugInfo = originalFrame >= 0
 			? NpcSnapDebug.FrameDebugInfo.of(animationId, originalFrame, originalFrame)
 			: null;
@@ -80,7 +93,7 @@ public final class BillboardRenderRequestFactory
 			// still carried on the request for depth/occlusion decisions, but it must
 			// not activate the ground-item minimum pitch here.
 			sceneryYaw(part), orientationCalculator.relativePitch(),
-			animationId, originalFrame, -1, -1, BillboardTextureResolver.SCENE_TEXTURES,
+			animationId, originalFrame, -1, -1, captureFrame ? BillboardTextureResolver.SCENE_TEXTURES : -1,
 			VerticalAnchor.BOTTOM, frameDebugInfo, lowProfile), part);
 	}
 
@@ -96,10 +109,12 @@ public final class BillboardRenderRequestFactory
 
 	private BillboardRenderRequest buildActor(Actor actor, boolean includeModel)
 	{
-		LocalPoint mainWorldLocation = WorldViewLocationResolver.toMainWorld(client, actor);
-		if (mainWorldLocation == null && !actor.getWorldView().isTopLevel()) return null;
+		boolean topLevel = actor.getWorldView().isTopLevel();
+		WorldViewLocationResolver.ResolvedLocation resolved = topLevel ? null : WorldViewLocationResolver.resolve(client, actor);
+		if (!topLevel && resolved == null) return null;
+		LocalPoint mainWorldLocation = topLevel ? actor.getLocalLocation() : resolved.mainPoint;
 		Model model = includeModel ? (compatibility == null ? actor.getModel() : compatibility.model(actor)) : null;
-		return actorRequest(new BillboardRenderRequest(
+		BillboardRenderRequest request = new BillboardRenderRequest(
 			actor, model, mainWorldLocation,
 			actor.getWorldView().isTopLevel() ? actor.getWorldView().getPlane() : 0,
 			actor.getAnimationHeightOffset(),
@@ -108,26 +123,13 @@ public final class BillboardRenderRequestFactory
 			config.enableActorWorldPlaneProjection() ? 0 : orientationCalculator.relativePitch(actor),
 			actor.getAnimation(), actor.getAnimationFrame(), actor.getPoseAnimation(), actor.getPoseAnimationFrame(),
 			BillboardAnimatedTextures.findAnimatedTextureId(actor),
-			VerticalAnchor.BOTTOM, debug.actorFrameDebugInfo(actor), false), actor);
+			VerticalAnchor.BOTTOM, debug.actorFrameDebugInfo(actor), false);
+		return topLevel ? request : request.atSceneLocation(client, resolved);
 	}
 
 	public BillboardRenderRequest buildStaticObjectPart(ObjectRenderablePart part)
 	{
-		if (part == null || part.renderable == null)
-		{
-			return null;
-		}
-
-		Model model = safeModel(part.renderable);
-		if (model == null)
-		{
-			return null;
-		}
-		boolean lowProfile = isLowProfile(part.renderable, model);
-		return objectRequest(new BillboardRenderRequest(
-			part.renderable, model, part.localPoint, part.plane, sceneryVerticalOffset(part),
-			sceneryYaw(part), orientationCalculator.relativePitch(),
-			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, lowProfile), part);
+		return buildSceneryPart(part, false);
 	}
 
 	public BillboardRenderRequest buildActorSpotAnimation(ActorSpotAnim spotAnimation, Actor actor)

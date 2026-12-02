@@ -18,26 +18,24 @@ final class SceneryModelSnapshot
 	final byte transparency;
 	final int overrideHue, overrideSaturation, overrideLuminance, overrideAmount;
 
-	private SceneryModelSnapshot(Model model)
+	private SceneryModelSnapshot(Model model, SceneryModelSnapshot previous)
 	{
 		this.model = model;
-		geometry = BillboardWorldOcclusionCollector.ModelGeometry.copyOf(model);
+		geometry = BillboardWorldOcclusionCollector.ModelGeometry.copyOf(model, previous == null ? null : previous.geometry);
 		int faces = geometry.faceCount;
-		colors1 = copy(model.getFaceColors1(), faces);
-		colors2 = copy(model.getFaceColors2(), faces);
-		colors3 = copy(model.getFaceColors3(), faces);
-		short[] unlit = model.getUnlitFaceColors();
-		unlitColors = unlit == null ? null : Arrays.copyOf(unlit, Math.min(unlit.length, faces));
-		short[] faceTextures = model.getFaceTextures();
-		textures = faceTextures == null ? null : Arrays.copyOf(faceTextures, Math.min(faceTextures.length, faces));
-		byte[] mappings = textures == null ? null : model.getTextureFaces();
-		textureFaces = mappings == null ? null : Arrays.copyOf(mappings, Math.min(mappings.length, faces));
-		texIndices1 = mappings == null ? null : copy(model.getTexIndices1(), Integer.MAX_VALUE);
-		texIndices2 = mappings == null ? null : copy(model.getTexIndices2(), Integer.MAX_VALUE);
-		texIndices3 = mappings == null ? null : copy(model.getTexIndices3(), Integer.MAX_VALUE);
-		byte[] alpha = model.getFaceTransparencies();
-		transparencies = alpha == null ? null : Arrays.copyOf(alpha, Math.min(alpha.length, faces));
+		transparencies = copy(model.getFaceTransparencies(), faces, previous == null ? null : previous.transparencies);
 		transparency = model.getTransparency();
+		boolean needsTint = hasTintedFaces(faces);
+		colors1 = needsTint ? copy(model.getFaceColors1(), faces, previous == null ? null : previous.colors1) : null;
+		colors2 = needsTint ? copy(model.getFaceColors2(), faces, previous == null ? null : previous.colors2) : null;
+		// The third color also carries the hidden-face sentinel on opaque meshes.
+		colors3 = copy(model.getFaceColors3(), faces, previous == null ? null : previous.colors3);
+		unlitColors = needsTint ? copy(model.getUnlitFaceColors(), faces, previous == null ? null : previous.unlitColors) : null;
+		textures = copy(model.getFaceTextures(), faces, previous == null ? null : previous.textures);
+		textureFaces = textures == null ? null : copy(model.getTextureFaces(), faces, previous == null ? null : previous.textureFaces);
+		texIndices1 = textureFaces == null ? null : copy(model.getTexIndices1(), Integer.MAX_VALUE, previous == null ? null : previous.texIndices1);
+		texIndices2 = textureFaces == null ? null : copy(model.getTexIndices2(), Integer.MAX_VALUE, previous == null ? null : previous.texIndices2);
+		texIndices3 = textureFaces == null ? null : copy(model.getTexIndices3(), Integer.MAX_VALUE, previous == null ? null : previous.texIndices3);
 		overrideHue = model.getOverrideHue();
 		overrideSaturation = model.getOverrideSaturation();
 		overrideLuminance = model.getOverrideLuminance();
@@ -46,11 +44,49 @@ final class SceneryModelSnapshot
 
 	static SceneryModelSnapshot capture(Model model)
 	{
-		return new SceneryModelSnapshot(model);
+		return capture(model, null);
 	}
 
-	private static int[] copy(int[] values, int count)
+	static SceneryModelSnapshot capture(Model model, SceneryModelSnapshot previous)
 	{
-		return values == null ? null : Arrays.copyOf(values, Math.min(values.length, count));
+		return new SceneryModelSnapshot(model, previous);
+	}
+
+	private boolean hasTintedFaces(int faces)
+	{
+		if (faces == 0 || transparency == (byte) 255) return false;
+		int alphaFaces = transparencies == null ? 0 : transparencies.length;
+		for (int face = 0; face < alphaFaces; face++)
+		{
+			int transmittance = BillboardWorldOcclusionCollector.faceTransmittance(face, transparencies, transparency);
+			if (transmittance > 0 && transmittance < 255) return true;
+		}
+		return alphaFaces < faces
+			&& BillboardWorldOcclusionCollector.faceTransmittance(alphaFaces, null, transparency) > 0;
+	}
+
+	// Copy only the active range. The previous array already belongs to the plugin.
+	static int[] copy(int[] values, int count, int[] previous)
+	{
+		if (values == null) return null;
+		int length = Math.min(values.length, count);
+		return previous != null && Arrays.equals(values, 0, length, previous, 0, previous.length)
+			? previous : Arrays.copyOf(values, length);
+	}
+
+	private static byte[] copy(byte[] values, int count, byte[] previous)
+	{
+		if (values == null) return null;
+		int length = Math.min(values.length, count);
+		return previous != null && Arrays.equals(values, 0, length, previous, 0, previous.length)
+			? previous : Arrays.copyOf(values, length);
+	}
+
+	private static short[] copy(short[] values, int count, short[] previous)
+	{
+		if (values == null) return null;
+		int length = Math.min(values.length, count);
+		return previous != null && Arrays.equals(values, 0, length, previous, 0, previous.length)
+			? previous : Arrays.copyOf(values, length);
 	}
 }

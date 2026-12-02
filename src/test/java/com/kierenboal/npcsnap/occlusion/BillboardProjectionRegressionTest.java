@@ -18,8 +18,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import net.runelite.api.Client;
+import net.runelite.api.Constants;
 import net.runelite.api.IndexedObjectSet;
 import net.runelite.api.Model;
+import net.runelite.api.Perspective;
 import net.runelite.api.Point;
 import net.runelite.api.Renderable;
 import net.runelite.api.WorldEntity;
@@ -32,6 +34,41 @@ import static org.junit.Assert.*;
 
 public class BillboardProjectionRegressionTest
 {
+	@Test
+	public void packedProjectionMatchesRuneLiteAtSceneAndNearPlaneBoundaries()
+	{
+		int extension = (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2;
+		int min = -extension << Perspective.LOCAL_COORD_BITS;
+		int max = (Constants.SCENE_SIZE + extension) << Perspective.LOCAL_COORD_BITS;
+		for (boolean gpu : new boolean[] {false, true})
+		{
+			for (boolean rotated : new boolean[] {false, true})
+			{
+				Client client = proxy(Client.class, method("isGpu", gpu), method("getCameraX", 512),
+					method("getCameraFpX", 512f), method("getCameraPitch", rotated ? 983 : 0),
+					method("getCameraYaw", rotated ? 311 : 0), method("getCameraFpPitch", rotated ? .387f : 0f),
+					method("getCameraFpYaw", rotated ? .125f : 0f), method("getScale", 512),
+					method("getViewportWidth", 801), method("getViewportHeight", 601),
+					method("getViewportXOffset", 17), method("getViewportYOffset", 29));
+				BillboardDepthCalculator.CanvasProjection projection = new BillboardDepthCalculator(client).snapshotCanvasProjection();
+				for (int x : new int[] {min - 1, min, 472, 512, 552, max, max + 1})
+				{
+					for (int y : new int[] {min, 49, 50, 51, 600, max, max + 1})
+					{
+						for (int z : new int[] {-30, 0, 47})
+						{
+							Point expected = Perspective.localToCanvas(client, x, y, z);
+							long packed = projection.project(x, y, z);
+							Point actual = packed == BillboardDepthCalculator.INVALID_CAMERA_POINT ? null
+								: new Point(BillboardDepthCalculator.screenX(packed), BillboardDepthCalculator.screenY(packed));
+							assertEquals(expected, actual);
+						}
+					}
+				}
+			}
+		}
+	}
+
 	@Test
 	public void landAndRotatedBoatSpritesRespectForegroundAndBackgroundAtSceneScale()
 	{

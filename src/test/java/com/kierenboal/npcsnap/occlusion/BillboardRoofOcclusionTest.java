@@ -65,7 +65,7 @@ public class BillboardRoofOcclusionTest
 				{
 					Point p = f.camera.localToCanvas(576, 1088, -240);
 					assertEquals("Roof keeps actual depth", f.camera.cameraForwardDepth(576, 1088, -240),
-						f.mask.depthAt(p.getX(), p.getY(), null, null), 3d);
+						f.mask.debugAt(p.getX(), p.getY(), null, null).depth, 3d);
 				}
 			}
 			f.collect(Set.of(), 0);
@@ -114,7 +114,7 @@ public class BillboardRoofOcclusionTest
 		assertTrue(f.blocked(576, 1088, -480));
 		Point p = f.camera.localToCanvas(576, 1088, -480);
 		// Rasterized integer vertices/pixels introduce a few units of interpolation error.
-		assertEquals(f.camera.cameraForwardDepth(576, 1088, -480), f.mask.depthAt(p.getX(), p.getY(), null, null), 6d);
+		assertEquals(f.camera.cameraForwardDepth(576, 1088, -480), f.mask.debugAt(p.getX(), p.getY(), null, null).depth, 6d);
 	}
 
 	static final class Fixture

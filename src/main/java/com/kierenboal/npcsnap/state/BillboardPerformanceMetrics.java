@@ -32,6 +32,7 @@ public final class BillboardPerformanceMetrics
 
 	public void beginFrame(boolean enabled)
 	{
+		if (!enabled && !this.enabled) return;
 		long now = nanoTime.getAsLong();
 		if (!enabled)
 		{

@@ -23,22 +23,28 @@ final class SceneryFaceBoundsTree
 		root = build(0, faceCount);
 	}
 
-	void markVisible(Predicate<Node> intersects, boolean[] visible)
+	boolean rootMatches(float minX, float maxX, float minY, float maxY, float minZ, float maxZ)
 	{
-		mark(root, intersects, visible);
+		return root != null && root.valid && root.minX == minX && root.maxX == maxX
+			&& root.minY == minY && root.maxY == maxY && root.minZ == minZ && root.maxZ == maxZ;
 	}
 
-	private void mark(Node node, Predicate<Node> intersects, boolean[] visible)
+	void markVisible(Predicate<Node> intersects, boolean[] visible, boolean rootAccepted)
 	{
-		if (node == null || (node.valid && !intersects.test(node))) return;
+		if (root == null || (!rootAccepted && root.valid && !intersects.test(root))) return;
+		markAccepted(root, intersects, visible);
+	}
+
+	private void markAccepted(Node node, Predicate<Node> intersects, boolean[] visible)
+	{
 		if (node.left == null)
 		{
 			for (int i = node.from; i < node.to; i++) visible[faces[i]] = true;
 		}
 		else
 		{
-			mark(node.left, intersects, visible);
-			mark(node.right, intersects, visible);
+			if (!node.left.valid || intersects.test(node.left)) markAccepted(node.left, intersects, visible);
+			if (!node.right.valid || intersects.test(node.right)) markAccepted(node.right, intersects, visible);
 		}
 	}
 

@@ -78,8 +78,8 @@ public final class ShadowExportImage
 		BillboardCanvasPoint[] corners = new BillboardCanvasPoint[4];
 		for (int i = 0; i < 4; i++)
 		{
-			double x = mask.offsetX + (i == 1 || i == 2 ? mask.image.getWidth() : 0)-mask.centerX;
-			double y = mask.offsetY + (i >= 2 ? mask.image.getHeight() : 0) - (mask.feet + 1);
+			double x = mask.cornerX(i) - mask.centerX;
+			double y = mask.cornerY(i) - (mask.feet + 1);
 			corners[i] = new BillboardCanvasPoint(anchorX+x*basis[0]+y*basis[2],anchorY-sin*(x*basis[1]+y*basis[3]),100,0,0);
 		}
 		if (light.usesGroundAlignedWidth())

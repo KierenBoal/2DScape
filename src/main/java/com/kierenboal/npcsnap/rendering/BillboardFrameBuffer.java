@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.rendering;
 
+import static com.kierenboal.npcsnap.rendering.BillboardTriangleRasterizer.blendPixel;
+
 import lombok.RequiredArgsConstructor;
 
 import com.kierenboal.npcsnap.occlusion.BillboardOcclusionMask;
@@ -287,16 +289,32 @@ public final class BillboardFrameBuffer
 			// Translate whole pixel rows, preserving the same nearest-neighbour
 			// sampling at every slope, including zero. Compute the shear once per row.
 			int rowLeft = geometry.rowLeftAt(y);
-			boolean depthReady = false;
-			double rowDepth = Double.NaN;
 			boolean belowSurface = y >= draw.surfaceOcclusionRow;
 			boolean rowHasOcclusion = hasActiveOcclusion && occlusionMask.hasCoverageAt(y);
-			BillboardOcclusionMask.CellResult cachedSampleResult = BillboardOcclusionMask.CellResult.VISIBLE;
 			int cachedSampleX = Integer.MIN_VALUE;
-			int cachedSampleStartX = 0;
-			int cachedSampleEndX = Integer.MIN_VALUE;
 			int endX = quad == null ? Math.min(clipRight, rowLeft + drawWidth) : clipRight;
-			for (int x = quad == null ? Math.max(clipLeft, rowLeft) : clipLeft; x < endX; x++)
+			int startX = quad == null ? Math.max(clipLeft, rowLeft) : clipLeft;
+			if (quad == null && draw.result.rowSpans != null)
+			{
+				int first = draw.result.rowSpans[2 * sourceY], after = draw.result.rowSpans[2 * sourceY + 1];
+				if (first == after) continue;
+				if (first > 0) startX = Math.max(startX, rowLeft + (int) (((long) first * drawWidth + sourceWidth - 1) / sourceWidth));
+				if (after < sourceWidth) endX = Math.min(endX, rowLeft + (int) (((long) after * drawWidth + sourceWidth - 1) / sourceWidth));
+			}
+			if (quad == null && rowHasOcclusion && !belowSurface)
+			{
+				if (startX < endX)
+					blitMaskedRow(draw, billboardDepth.depthAtRow(sourceHeight, y), y, sourcePixels, sourceRow,
+						sourceWidth, drawWidth, rowLeft, destinationRow - viewportX, startX, endX,
+						cachedColumns, drawOccludedPixels, checkBlocks);
+				continue;
+			}
+			if (cachedColumns && !rowHasOcclusion && !belowSurface)
+			{
+				blitVisibleSpan(sourcePixels, sourceRow, rowLeft, destinationRow - viewportX, startX, endX, drawPaintOrder);
+				continue;
+			}
+			for (int x = startX; x < endX; x++)
 			{
 				int destinationIndex = destinationRow + (x - viewportX);
 				if (paintOrder[destinationIndex] > drawPaintOrder)
@@ -322,7 +340,7 @@ public final class BillboardFrameBuffer
 							cachedSampleX = sample;
 							if (occlusionMask.opaqueCell(sample, y, nearestQuadDepth, ignoredTileObject, draw.supportingGround))
 							{
-								int skip = Math.min(endX - x, occlusionSampleStep - occlusionMask.sampleOffset(x));
+								int skip = occlusionMask.sampleEndX(x, sample, endX) - x;
 								skippedPixels += skip;
 								x += skip - 1;
 								continue;
@@ -350,65 +368,18 @@ public final class BillboardFrameBuffer
 				}
 				if (belowSurface)
 				{
-					pixels[destinationIndex] = BillboardTriangleRasterizer.blendPixel(pixels[destinationIndex], DEBUG_OCCLUDED_PIXEL);
+					pixels[destinationIndex] = blendPixel(pixels[destinationIndex], DEBUG_OCCLUDED_PIXEL);
 					continue;
 				}
 
 				if (rowHasOcclusion)
 				{
-					if (quad == null && !depthReady)
-					{
-						rowDepth = billboardDepth.depthAtRow(sourceHeight, y);
-						depthReady = true;
-					}
-					double pixelDepth = quad != null ? projectedSample.depth : rowDepth;
-					int transmittance;
-					// A rotated plane varies in depth across the row. Do not reuse a
-					// cell classification made at a different point on that plane.
-					if (occlusionSampleStep > 1 && quad == null)
-					{
-						if (x >= cachedSampleEndX)
-						{
-							int sampleX = occlusionMask.sampleX(x);
-							cachedSampleEndX = occlusionMask.sampleEndX(x, sampleX, endX);
-							cachedSampleResult = occlusionMask.classifySample(sampleX, y, pixelDepth, ignoredTileObject, draw.supportingGround);
-							if (cachedSampleResult == BillboardOcclusionMask.CellResult.REFINE)
-							{
-								occlusionMask.refinedSampleTransmittance(sampleX, y, pixelDepth, sampleTransmittance, ignoredTileObject, draw.supportingGround);
-								cachedSampleStartX = x - occlusionMask.sampleOffset(x);
-							}
-						}
-						if (!drawOccludedPixels && cachedSampleResult == BillboardOcclusionMask.CellResult.OCCLUDED)
-						{
-							int skip = Math.min(endX - x, occlusionSampleStep - occlusionMask.sampleOffset(x));
-							skippedPixels += skip;
-							x += skip - 1;
-							continue;
-						}
-						transmittance = cachedSampleResult == BillboardOcclusionMask.CellResult.OCCLUDED ? 0
-							: cachedSampleResult == BillboardOcclusionMask.CellResult.REFINE
-								? sampleTransmittance[x - cachedSampleStartX] : 255;
-					}
-					else
-					{
-						transmittance = occlusionMask.transmittanceAt(x, y, pixelDepth, ignoredTileObject, draw.supportingGround);
-					}
-					if (transmittance == 0)
-					{
-						if (drawOccludedPixels)
-						{
-							pixels[destinationIndex] = BillboardTriangleRasterizer.blendPixel(pixels[destinationIndex], DEBUG_OCCLUDED_PIXEL);
-						}
-						continue;
-					}
+					double pixelDepth = projectedSample.depth;
+					int transmittance = occlusionMask.transmittanceAt(x, y, pixelDepth, ignoredTileObject, draw.supportingGround);
 					if (transmittance < 255)
 					{
-						if (drawOccludedPixels)
-						{
-							pixels[destinationIndex] = BillboardTriangleRasterizer.blendPixel(
-								pixels[destinationIndex], debugOcclusionPixel(transmittance));
-						}
-						sourcePixel = occlusionMask.tintPixel(x, y, pixelDepth, sourcePixel, ignoredTileObject, draw.supportingGround);
+						sourcePixel = applyOcclusion(draw, destinationIndex, x, y, pixelDepth, sourcePixel, transmittance, drawOccludedPixels);
+						if (transmittance == 0) continue;
 					}
 				}
 
@@ -416,13 +387,103 @@ public final class BillboardFrameBuffer
 				// in front of this source pixel and must be composited over it. Reversing the
 				// blend arguments preserves transparent foreground layers instead of allowing
 				// later, farther pixels to draw on top of or replace them.
-				pixels[destinationIndex] = BillboardTriangleRasterizer.blendPixel(sourcePixel, pixels[destinationIndex]);
+				pixels[destinationIndex] = blendPixel(sourcePixel, pixels[destinationIndex]);
 				if (sourceAlpha == 0xFF)
 				{
 					paintOrder[destinationIndex] = (char) drawPaintOrder;
 				}
 			}
 		}
+	}
+
+	// Depth is constant across a camera-facing row. Classify the span once, then
+	// draw its pixels without re-entering the projected-quad and mask logic.
+	private void blitMaskedRow(PreparedBillboardDraw draw, double depth, int y, int[] source, int sourceRow,
+		int sourceWidth, int drawWidth, int rowLeft, int destinationRow, int start, int end,
+		boolean cachedColumns, boolean debug, boolean checkBlocks)
+	{
+		int order = draw.paintOrder;
+		for (int x = start; x < end;)
+		{
+			int index = destinationRow + x;
+			if (paintOrder[index] > order)
+			{
+				if (checkBlocks && (index & (BLOCK_WIDTH - 1)) == 0 && coveredBlock(index, order))
+				{
+					int skip = Math.min(BLOCK_WIDTH, end - x);
+					skippedPixels += skip;
+					x += skip;
+				}
+				else x++;
+				continue;
+			}
+			int cell = occlusionMask.sampleX(x);
+			int after = occlusionMask.sampleEndX(x, cell, end);
+			BillboardOcclusionMask.CellResult result = occlusionMask.classifySample(cell, y, depth,
+				draw.occlusionIgnoredTileObject, draw.supportingGround);
+			if (result == BillboardOcclusionMask.CellResult.REFINE)
+				result = occlusionMask.refinedSampleTransmittance(cell, y, depth, sampleTransmittance,
+					draw.occlusionIgnoredTileObject, draw.supportingGround);
+			if (result == BillboardOcclusionMask.CellResult.VISIBLE)
+			{
+				after = occlusionMask.visibleRunEnd(cell, y, depth, after, end);
+				if (cachedColumns)
+				{
+					blitVisibleSpan(source, sourceRow, rowLeft, destinationRow, x, after, order);
+					x = after;
+					continue;
+				}
+			}
+			else if (result == BillboardOcclusionMask.CellResult.OCCLUDED && !debug)
+			{
+				skippedPixels += after - x;
+				x = after;
+				continue;
+			}
+			int base = x - occlusionMask.sampleOffset(x);
+			for (; x < after; x++)
+			{
+				index = destinationRow + x;
+				if (paintOrder[index] > order) continue;
+				int offset = x - rowLeft;
+				int sx = cachedColumns ? sourceColumns[offset] : (int) ((long) offset * sourceWidth / drawWidth);
+				int color = source[sourceRow + sx];
+				int alpha = color >>> 24;
+				if (alpha == 0) continue;
+				int transmission = result == BillboardOcclusionMask.CellResult.VISIBLE ? 255
+					: result == BillboardOcclusionMask.CellResult.OCCLUDED ? 0 : sampleTransmittance[x - base];
+				if (transmission < 255)
+				{
+					color = applyOcclusion(draw, index, x, y, depth, color, transmission, debug);
+					if (transmission == 0) continue;
+				}
+				pixels[index] = blendPixel(color, pixels[index]);
+				if (alpha == 255) paintOrder[index] = (char) order;
+			}
+		}
+	}
+
+	private void blitVisibleSpan(int[] source, int sourceRow, int rowLeft, int destinationRow,
+		int start, int end, int order)
+	{
+		for (int x = start; x < end; x++)
+		{
+			int index = destinationRow + x;
+			if (paintOrder[index] > order) continue;
+			int color = source[sourceRow + sourceColumns[x - rowLeft]];
+			int alpha = color >>> 24;
+			if (alpha == 0) continue;
+			pixels[index] = blendPixel(color, pixels[index]);
+			if (alpha == 255) paintOrder[index] = (char) order;
+		}
+	}
+
+	private int applyOcclusion(PreparedBillboardDraw draw, int index, int x, int y, double depth,
+		int color, int transmittance, boolean debug)
+	{
+		if (debug) pixels[index] = blendPixel(pixels[index], debugOcclusionPixel(transmittance));
+		return transmittance == 0 ? color : occlusionMask.tintTransmittedPixel(x, y, depth, color, transmittance,
+			draw.occlusionIgnoredTileObject, draw.supportingGround);
 	}
 
 	/** For each row, remember the nearest opaque sprite pixel to each column.
@@ -459,11 +520,22 @@ public final class BillboardFrameBuffer
 			for (int x = output.x; x < output.x + output.width; x++)
 			{
 				int col = x - region.x, index = (y - viewportY) * width + x - viewportX;
-				if (nearestX[row * stride + col] == col || paintOrder[index] > draw.paintOrder) continue;
+				int nearest = nearestX[row * stride + col];
+				if (nearest < 0)
+				{
+					// Solid run. Every pixel through its end is inside the silhouette.
+					x += ~nearest - col;
+					continue;
+				}
+				if (paintOrder[index] > draw.paintOrder) continue;
 				int best = radius * radius + 1, seedX = 0, seedY = 0;
+				int horizontalGap = output.x + output.width - x;
 				for (int ry = Math.max(0, row - radius); ry <= Math.min(region.height - 1, row + radius); ry++)
 				{
-					int nx = nearestX[ry * stride + col], dx = nx - col, dy = ry - row;
+					int nx = nearestX[ry * stride + col];
+					if (nx < 0) nx = col;
+					int dx = nx - col, dy = ry - row;
+					horizontalGap = Math.min(horizontalGap, Math.abs(dx) - radius);
 					if (Math.abs(dx) > radius) continue;
 					int distance = dx * dx + dy * dy;
 					if (distance < best)
@@ -473,7 +545,12 @@ public final class BillboardFrameBuffer
 						seedY = region.y + ry;
 					}
 				}
-				if (best > radius * radius) continue;
+				if (best > radius * radius)
+				{
+					// Distance to the nearest seed can shrink by at most one per column.
+					x += Math.max(0, horizontalGap - 1);
+					continue;
+				}
 				int alpha = draw.highlight.getAlpha();
 				if (fade > 0) alpha = (int) Math.round(alpha * Math.min(1, (radius + 0.5 - Math.sqrt(best)) / fade));
 				int pixel = (draw.highlight.getRGB() & 0xffffff) | alpha << 24;
@@ -483,9 +560,9 @@ public final class BillboardFrameBuffer
 						? projectedSample.depth : depth.depthAtRow(sourceHeight, seedY);
 					int transmission = occlusionMask.transmittanceAt(x, y, z, draw.occlusionIgnoredTileObject, draw.supportingGround);
 					if (transmission == 0) continue;
-					if (transmission < 255) pixel = occlusionMask.tintPixel(x, y, z, pixel, draw.occlusionIgnoredTileObject, draw.supportingGround);
+					if (transmission < 255) pixel = occlusionMask.tintTransmittedPixel(x, y, z, pixel, transmission, draw.occlusionIgnoredTileObject, draw.supportingGround);
 				}
-				pixels[index] = BillboardTriangleRasterizer.blendPixel(pixel, pixels[index]);
+				pixels[index] = blendPixel(pixel, pixels[index]);
 				if (pixel >>> 24 == 255) paintOrder[index] = (char) draw.paintOrder;
 			}
 		}
@@ -520,11 +597,17 @@ public final class BillboardFrameBuffer
 				nearestX[offset + x] = nearest;
 			}
 			nearest = Integer.MAX_VALUE / 2;
+			int solidEnd = -1;
 			for (int x = stride - 1; x >= 0; x--)
 			{
 				int left = nearestX[offset + x];
-				if (left == x) nearest = x;
-				else if (nearest - x < x - left) nearestX[offset + x] = nearest;
+				if (left == x)
+				{
+					if (nearest != x + 1) solidEnd = x;
+					nearest = x;
+					nearestX[offset + x] = ~solidEnd;
+				}
+				else if (left < 0 || nearest - x < x - left) nearestX[offset + x] = nearest;
 			}
 		}
 	}
