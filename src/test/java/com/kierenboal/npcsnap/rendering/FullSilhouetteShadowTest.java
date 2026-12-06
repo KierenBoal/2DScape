@@ -40,6 +40,38 @@ public class FullSilhouetteShadowTest
 		assertEquals(0,alpha(cast,33,30)); assertTrue(alpha(cast,35,30)>0);
 		assertSame(cast,root.directionalCaster());
 	}
+
+	@Test public void packedCaptureMatchesImageCaptureBeforeSourceChanges()
+	{
+		BufferedImage source = armedSprite();
+		int[] packed = ((java.awt.image.DataBufferInt) source.getRaster().getDataBuffer()).getData();
+		for (SpriteShadowType type : SpriteShadowType.values())
+		{
+			SpriteShadowMask expected = capture(source, type);
+			int[] input = packed.clone();
+			SpriteShadowMask actual = SpriteShadowRenderer.capture(input, source.getWidth(), source.getHeight(),
+				type, new SpriteShadowRenderer.Scratch());
+			java.util.Arrays.fill(input, 0);
+			if (expected == null)
+			{
+				assertNull(actual);
+				continue;
+			}
+			assertMaskEquals(expected, actual);
+			assertMaskEquals(expected.directionalCaster(), actual.directionalCaster());
+		}
+	}
+
+	private static void assertMaskEquals(SpriteShadowMask expected, SpriteShadowMask actual)
+	{
+		int width = expected.image.getWidth(), height = expected.image.getHeight();
+		assertEquals(width, actual.image.getWidth());
+		assertEquals(height, actual.image.getHeight());
+		assertEquals(expected.offsetX, actual.offsetX);
+		assertEquals(expected.offsetY, actual.offsetY);
+		assertArrayEquals(expected.image.getRGB(0, 0, width, height, null, 0, width),
+			actual.image.getRGB(0, 0, width, height, null, 0, width));
+	}
 	@Test public void lightingAndColorUseCachedSilhouetteWithoutChangingSource()
 	{
 		BufferedImage source=armedSprite();

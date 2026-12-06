@@ -143,6 +143,36 @@ public class SceneMeshClippingTest
 		}
 	}
 
+	@Test public void wideSpansMatchSingleCellCoverageAtCutoutsAndExclusiveEdges()
+	{
+		Rectangle viewport = new Rectangle(2, 3, 137, 67);
+		TextureSample cutout = new TextureSample(new TextureCacheEntry(new int[] {0, 1, 0, 1}, 2, 2, 0), 0, 0, 0);
+		BillboardOcclusionMask.Occluder face = BillboardOcclusionMask.Occluder.triangle(
+			2, 51, 200, 137, 51, 200, 77, 3, 200, "edge", 128, 0x00ff00, null);
+		BillboardOcclusionMask wide = new BillboardOcclusionMask(), cell = new BillboardOcclusionMask();
+		for (boolean textured : new boolean[] {false, true})
+		{
+			face.excludeThirdWeightZero = true;
+			if (textured) face.cutout(cutout, new double[] {.05, .2}, new double[] {.95, .2}, new double[] {.05, .2}, false);
+			for (BillboardOcclusionQuality quality : List.of(BillboardOcclusionQuality.LOW,
+				BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH))
+			{
+				MaskFixture.prepare(wide, List.of(face), quality, viewport.x, viewport.y, viewport.width, viewport.height);
+				assertEquals(255, wide.transmittanceAt(77, 51, 500, null, null));
+				int step = quality.sampleStep();
+				for (int left = viewport.x; left < viewport.x + viewport.width; left += step)
+				{
+					int width = Math.min(step, viewport.x + viewport.width - left);
+					MaskFixture.prepare(cell, List.of(face), quality, left, viewport.y, width, viewport.height);
+					for (int y = viewport.y; y < viewport.y + viewport.height; y++)
+						for (int x = left; x < left + width; x++)
+							assertEquals(cell.transmittanceAt(x, y, 500, null, null),
+								wide.transmittanceAt(x, y, 500, null, null));
+				}
+			}
+		}
+	}
+
 	@Test public void pooledTriangleDropsCutoutAndOwnerBeforeTheNextFrame()
 	{
 		Client client = client(false);

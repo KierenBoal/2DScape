@@ -3,7 +3,6 @@ package com.kierenboal.npcsnap;
 import com.kierenboal.npcsnap.features.LoginXpDropGuard;
 import com.kierenboal.npcsnap.occlusion.BillboardSceneVisibility;
 import com.kierenboal.npcsnap.features.SkillingActivityTracker;
-import com.kierenboal.npcsnap.features.SkillingThoughtBubbleOverlay;
 import com.kierenboal.npcsnap.export.BillboardExportBatch;
 import com.kierenboal.npcsnap.export.BillboardExportPaths;
 import com.kierenboal.npcsnap.export.BillboardPngExporter;
@@ -155,9 +154,6 @@ public class NpcSnapPlugin extends Plugin
 	private NpcBillboardOverlay billboardOverlay;
 
 	@Inject
-	private SkillingThoughtBubbleOverlay skillingThoughtBubbleOverlay;
-
-	@Inject
 	private SkillingActivityTracker skillingActivityTracker;
 
 	@Inject
@@ -172,7 +168,6 @@ public class NpcSnapPlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
-		billboardOverlay.startMaskWorker();
 		migrateOcclusionQuality();
 		migrateSpriteShadows();
 		rendererAvailabilityWarning.reset();
@@ -240,7 +235,6 @@ public class NpcSnapPlugin extends Plugin
 		syncInteractHighlightOverride();
 		rendererAvailabilityWarning.reset();
 		billboardOverlay.setActive(true);
-		skillingThoughtBubbleOverlay.setActive(true);
 		pendingSkillXpSeed = client.getGameState() == GameState.LOGGED_IN;
 		if (pendingSkillXpSeed)
 		{
@@ -250,7 +244,6 @@ public class NpcSnapPlugin extends Plugin
 		changelogLoginTicksRemaining = client.getGameState() == GameState.LOGGED_IN
 			? CHANGELOG_LOGIN_DELAY_TICKS : 0;
 		overlayManager.add(billboardOverlay);
-		overlayManager.add(skillingThoughtBubbleOverlay);
 		screenFade.observers().forEach(overlayManager::add);
 		renderCallbackManager.register(this);
 		if (client.getGameState() == GameState.LOGGED_IN)
@@ -272,10 +265,8 @@ public class NpcSnapPlugin extends Plugin
 		cleanupStep("model compatibility", () -> clientThread.invoke(modelCompatibility::clear));
 		cleanupStep("static scenery", () -> clientThread.invoke(billboardOverlay::restoreStaticScenery));
 		cleanupStep("billboard overlay activity", () -> billboardOverlay.setActive(false));
-		cleanupStep("thought bubble overlay activity", () -> skillingThoughtBubbleOverlay.setActive(false));
 		cleanupStep("scene visibility", sceneVisibility::stop);
 		cleanupStep("render callback", () -> renderCallbackManager.unregister(this));
-		cleanupStep("thought bubble overlay", () -> overlayManager.remove(skillingThoughtBubbleOverlay));
 		cleanupStep("billboard overlay", () -> overlayManager.remove(billboardOverlay));
 		cleanupStep("screen fade", () ->
 		{
@@ -342,7 +333,6 @@ public class NpcSnapPlugin extends Plugin
 		started = false;
 		lifecycleGeneration++;
 		deactivateFeatures();
-		cleanupStep("occlusion worker", billboardOverlay::stopMaskWorker);
 		cleanupStep("PNG exporter", billboardPngExporter::shutDown);
 		log.debug("2DScape stopped");
 	}

@@ -2,6 +2,7 @@ package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
+import com.kierenboal.npcsnap.targeting.ObservedTileObject;
 import java.awt.Rectangle;
 import java.util.Arrays;
 import java.util.Collections;
@@ -117,6 +118,85 @@ public class BillboardRoofOcclusionTest
 		assertEquals(f.camera.cameraForwardDepth(576, 1088, -480), f.mask.debugAt(p.getX(), p.getY(), null, null).depth, 6d);
 	}
 
+	@Test
+	public void hiddenPaintSkipsLocationReadsAndRebuildsWhenVisibleAgain()
+	{
+		Fixture f = new Fixture(false);
+		AtomicInteger color = new AtomicInteger();
+		AtomicInteger locationReads = new AtomicInteger();
+		SceneTilePaint paint = proxy(SceneTilePaint.class, methodSupplier("getNeColor", color::get));
+		f.tiles[1][4][8] = proxy(Tile.class, method("getPlane", 1), method("getRenderLevel", 1),
+			method("getSceneLocation", new Point(4, 8)), method("getSceneTilePaint", paint),
+			methodSupplier("getLocalLocation", () ->
+			{
+				locationReads.incrementAndGet();
+				return new LocalPoint(576, 1088);
+			}));
+		f.collect(Set.of(), 3);
+		assertTrue(f.blocked(576, 1088, -240));
+		assertEquals(1, locationReads.get());
+
+		color.set(12345678); // The scene rasterizer's hidden-paint color.
+		f.collect(Set.of(), 3);
+		f.collect(Set.of(), 3);
+		assertFalse(f.blocked(576, 1088, -240));
+		assertEquals(1, locationReads.get());
+
+		for (int[] row : f.scene.getTileHeights()[1]) Arrays.fill(row, -340);
+		color.set(0);
+		f.collect(Set.of(), 3);
+		Point pixel = f.camera.localToCanvas(576, 1088, -340);
+		assertEquals(f.camera.cameraForwardDepth(576, 1088, -340),
+			f.mask.debugAt(pixel.getX(), pixel.getY(), null, null).depth, 3d);
+		assertEquals(2, locationReads.get());
+	}
+
+	@Test
+	public void sceneryObservationsSurviveFramesAndExpireOnObjectChangeAndUnload()
+	{
+		Fixture f = new Fixture(false);
+		Tile tile = f.tiles[0][4][7];
+		WallObject wall = tile.getWallObject();
+		f.collect(Set.of(), 3);
+		ObservedTileObject first = f.collector.observeScenery(wall);
+		assertNotNull(first);
+
+		f.collect(Set.of(), 3);
+		assertSame(first, f.collector.observeScenery(wall));
+
+		f.collector.observeTileChange(tile, wall);
+		ObservedTileObject changed = f.collector.observeScenery(wall);
+		assertNotSame(first, changed);
+		assertSame(changed, f.collector.observeScenery(wall));
+
+		f.collector.unload(f.view);
+		assertNotSame(changed, f.collector.observeScenery(wall));
+	}
+
+	@Test
+	public void sceneryDebugSettingIsReadOncePerFrame()
+	{
+		AtomicInteger configReads = new AtomicInteger();
+		Fixture f = new Fixture(false, .5f, new NpcSnapConfig()
+		{
+			@Override
+			public boolean debugLogBillboardOcclusion()
+			{
+				return configReads.incrementAndGet() == 2;
+			}
+		});
+
+		f.collect(Set.of(), 3);
+		f.collector.logDebugStats(f.mask, List.of());
+		assertFalse(f.collector.isDebugLoggingEnabled());
+		assertEquals(1, configReads.get());
+
+		f.collect(Set.of(), 3);
+		assertTrue(f.collector.isDebugLoggingEnabled());
+		f.collector.logDebugStats(f.mask, List.of());
+		assertEquals(2, configReads.get());
+	}
+
 	static final class Fixture
 	{
 		final Tile[][][] tiles = new Tile[4][104][104];
@@ -142,6 +222,11 @@ public class BillboardRoofOcclusionTest
 
 		Fixture(boolean modelled, float pitch)
 		{
+			this(modelled, pitch, new NpcSnapConfig() {});
+		}
+
+		Fixture(boolean modelled, float pitch, NpcSnapConfig config)
+		{
 			int[][][] heights = new int[4][185][185];
 			for (int p = 0; p < 4; p++) for (int[] row : heights[p]) Arrays.fill(row, -240 * p);
 			scene = proxy(Scene.class, method("getWorldViewId", WorldView.TOPLEVEL), method("getTiles", tiles),
@@ -154,7 +239,7 @@ public class BillboardRoofOcclusionTest
 				method("getScale", 512), method("getViewportWidth", 800), method("getViewportHeight", 600));
 			camera = new BillboardDepthCalculator(client);
 			camera.beginRender();
-			collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {}, camera,
+			collector = new BillboardWorldOcclusionCollector(client, config, camera,
 				org.slf4j.LoggerFactory.getLogger(getClass()), visibility);
 			roofs[0][44][48] = 42;
 			SceneTileModel model = modelled ? proxy(SceneTileModel.class,

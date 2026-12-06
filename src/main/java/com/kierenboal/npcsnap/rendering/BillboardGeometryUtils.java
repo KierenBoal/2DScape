@@ -153,6 +153,51 @@ public final class BillboardGeometryUtils
 	}
 
 	/**
+	 * Returns the body bottom when a flying NPC has a separate shadow near model zero.
+	 * Model Y increases downward.
+	 */
+	public static float airborneBodyBottom(Model model)
+	{
+		byte[] transparency = model.getFaceTransparencies();
+		if (transparency == null)
+		{
+			return Float.NaN;
+		}
+		int[] a = model.getFaceIndices1(), b = model.getFaceIndices2(), c = model.getFaceIndices3();
+		int[] colors = model.getFaceColors3();
+		short[] textures = model.getFaceTextures();
+		float[] y = model.getVerticesY();
+		float bodyBottom = Float.NEGATIVE_INFINITY;
+		float shadowTop = Float.POSITIVE_INFINITY;
+		int faceCount = model.getFaceCount();
+		for (int face = 0; face < faceCount; face++)
+		{
+			if (BillboardColorUtils.isInvisibleFace(face, colors, transparency))
+			{
+				continue;
+			}
+			float bottom = Math.max(y[a[face]], Math.max(y[b[face]], y[c[face]]));
+			if (bottom < -32)
+			{
+				bodyBottom = Math.max(bodyBottom, bottom);
+				continue;
+			}
+			float top = Math.min(y[a[face]], Math.min(y[b[face]], y[c[face]]));
+			// Require a thin, translucent, untextured layer close to the ground.
+			// Feet or other solid geometry reaching the ground rule out a separate shadow.
+			if (top < -32 || bottom > 32 || bottom - top > 8
+				|| face >= transparency.length || Byte.toUnsignedInt(transparency[face]) < 128
+				|| (textures != null && face < textures.length && textures[face] != -1))
+			{
+				return Float.NaN;
+			}
+			shadowTop = Math.min(shadowTop, top);
+		}
+		return Float.isFinite(bodyBottom) && Float.isFinite(shadowTop) && shadowTop - bodyBottom >= 64
+			? bodyBottom : Float.NaN;
+	}
+
+	/**
 	 * Transform model vertices into billboard space and return the lowest model-space Y.
 	 */
 	public static float transformVertices(

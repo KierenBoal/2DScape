@@ -19,9 +19,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
-import java.util.concurrent.Executor;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.WallObject;
@@ -111,14 +108,9 @@ public final class CrowdRenderBenchmark
 		return ((DataBufferInt) frame.image().getRaster().getDataBuffer()).getData();
 	}
 
-	void prepare(Executor worker)
+	void prepare(BillboardOcclusionQuality quality)
 	{
-		prepare(worker, BillboardOcclusionQuality.MEDIUM);
-	}
-
-	void prepare(Executor worker, BillboardOcclusionQuality quality)
-	{
-		mask.prepare(faces, quality, interest, false, worker);
+		mask.prepare(faces, quality, interest);
 	}
 
 	void composite(boolean debug)
@@ -130,17 +122,17 @@ public final class CrowdRenderBenchmark
 		}
 	}
 
-	void measure(boolean dense, boolean debug, Executor worker)
+	void measure(boolean dense, boolean debug)
 	{
 		OperatingSystemMXBean os = ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class);
 		long startCpu = -1;
-		long[][] times = new long[4][200];
+		long[][] times = new long[4][500];
 		Graphics2D graphics = new BufferedImage(viewport.width, viewport.height, BufferedImage.TYPE_INT_RGB).createGraphics();
 		for (int n = -150; n < times[0].length; n++)
 		{
 			if (n == 0 && os != null) startCpu = os.getProcessCpuTime();
 			long start = System.nanoTime();
-			prepare(worker);
+			prepare(BillboardOcclusionQuality.MEDIUM);
 			long prepared = System.nanoTime();
 			composite(debug);
 			long composited = System.nanoTime();
@@ -156,15 +148,21 @@ public final class CrowdRenderBenchmark
 		}
 		graphics.dispose();
 		long cpuTime = startCpu < 0 ? -1 : os.getProcessCpuTime() - startCpu;
-		System.out.printf("%s %s debug=%b hash=%08x skippedPixels=%d", overlap ? "overlap" : dense ? "crowded" : "sparse",
-			worker == null ? "serial" : "two-band", debug, Arrays.hashCode(pixels()), frame.skippedPixels());
+		System.out.printf("%s serial debug=%b hash=%08x skippedPixels=%d", overlap ? "overlap" : dense ? "crowded" : "sparse",
+			debug, Arrays.hashCode(pixels()), frame.skippedPixels());
 		for (long[] sample : times)
 		{
 			Arrays.sort(sample);
-			System.out.printf(" %.3f/%.3f", sample[99] / 1e6, sample[189] / 1e6);
+			System.out.printf(" %.3f/%.3f/%.3f", percentile(sample, 50) / 1e6, percentile(sample, 95) / 1e6,
+				percentile(sample, 99) / 1e6);
 		}
 		if (cpuTime >= 0) System.out.printf(" CPU/frame %.3f", cpuTime / (1e6 * times[0].length));
 		System.out.println();
+	}
+
+	private static long percentile(long[] sorted, int percentile)
+	{
+		return sorted[(sorted.length * percentile + 99) / 100 - 1];
 	}
 
 	private static void measureTerrain(boolean large, boolean shallow)
@@ -201,7 +199,7 @@ public final class CrowdRenderBenchmark
 		System.out.printf("Terrain p50/p95 %.3f/%.3f ms%n", samples[99]/1e6, samples[189]/1e6);
 	}
 
-	private static void measureFences(Executor worker)
+	private static void measureFences()
 	{
 		BillboardRoofOcclusionTest.Fixture scene = new BillboardRoofOcclusionTest.Fixture(false, .25f);
 		Model fence = fenceModel();
@@ -226,9 +224,12 @@ public final class CrowdRenderBenchmark
 		ThreadMXBean allocations = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
 		boolean countBytes = allocations != null && allocations.isThreadAllocatedMemoryEnabled();
 		long thread = Thread.currentThread().getId();
-		long[][] samples = new long[3][300];
+		OperatingSystemMXBean os = ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class);
+		long startCpu = -1;
+		long[][] samples = new long[4][300];
 		for (int i = -300; i < samples[0].length; i++)
 		{
+			if (i == 0 && os != null) startCpu = os.getProcessCpuTime();
 			long bytes = countBytes ? allocations.getThreadAllocatedBytes(thread) : 0;
 			long start = System.nanoTime();
 			collector.resetFrame();
@@ -237,38 +238,41 @@ public final class CrowdRenderBenchmark
 			collector.collectTerrainOccluders(scene.view, traces, BillboardOcclusionQuality.MEDIUM);
 			long collected = System.nanoTime();
 			long collectedBytes = countBytes ? allocations.getThreadAllocatedBytes(thread) - bytes : -1;
-			mask.prepare(collector.occluders(), BillboardOcclusionQuality.MEDIUM, collector.interest(), false, worker);
+			mask.prepare(collector.occluders(), BillboardOcclusionQuality.MEDIUM, collector.interest());
 			long masked = System.nanoTime();
 			if (i >= 0)
 			{
 				samples[0][i] = collected - start;
 				samples[1][i] = masked - collected;
 				samples[2][i] = collectedBytes;
+				samples[3][i] = masked - start;
 			}
 		}
+		long cpuTime = startCpu < 0 ? -1 : os.getProcessCpuTime() - startCpu;
 		int faces = collector.occluders().size();
 		if (faces < 1000) throw new AssertionError("Fence scene produced only " + faces + " faces");
 		for (long[] sample : samples) Arrays.sort(sample);
-		System.out.printf("Fences %s faces=%d collect p50/p95 %.3f/%.3f ms, mask %.3f/%.3f ms, collect B/frame %d/%d%n",
-			worker == null ? "serial" : "two-band", faces,
-			samples[0][149] / 1e6, samples[0][284] / 1e6, samples[1][149] / 1e6, samples[1][284] / 1e6,
+		System.out.printf("Fences serial faces=%d collect p50/p95/p99 %.3f/%.3f/%.3f ms, mask %.3f/%.3f/%.3f ms, collect B/frame %d/%d",
+			faces, samples[0][149] / 1e6, samples[0][284] / 1e6, samples[0][296] / 1e6,
+			samples[1][149] / 1e6, samples[1][284] / 1e6, samples[1][296] / 1e6,
 			samples[2][149], samples[2][284]);
+		System.out.printf(", total %.3f/%.3f/%.3f ms", samples[3][149] / 1e6, samples[3][284] / 1e6, samples[3][296] / 1e6);
+		if (cpuTime >= 0) System.out.printf(" CPU/frame %.3f", cpuTime / (1e6 * samples[0].length));
+		System.out.println();
 		mask.prepare(collector.occluders(), BillboardOcclusionQuality.OFF, collector.interest());
 		int unobstructed = fencePixelHash(mask, scene.camera, viewport, left, right);
 		for (BillboardOcclusionQuality quality : List.of(BillboardOcclusionQuality.LOW,
 			BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH))
 		{
 			mask.prepare(collector.occluders(), quality, collector.interest());
-			int expected = fencePixelHash(mask, scene.camera, viewport, left, right);
-			if (expected == unobstructed) throw new AssertionError("Fence produced no visible occlusion: " + quality);
-			mask.prepare(collector.occluders(), quality, collector.interest(), false, worker);
 			int actual = fencePixelHash(mask, scene.camera, viewport, left, right);
-			if (actual != expected) throw new AssertionError("Fence pixel mismatch: " + quality);
+			if (actual == unobstructed) throw new AssertionError("Fence produced no visible occlusion: " + quality);
+			if (actual != 0x3e0b30b1) throw new AssertionError("Fence pixel mismatch: " + quality);
 			System.out.printf("%s %08x ", quality, actual);
 		}
 		System.out.println();
 		collector.resetFrame();
-		mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, collector.interest(), false, worker);
+		mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, collector.interest());
 		if (mask.coveredCellCount() != 0) throw new AssertionError("Empty frame retained fence coverage");
 	}
 
@@ -366,14 +370,66 @@ public final class CrowdRenderBenchmark
 		}
 	}
 
+	private static volatile SceneryModelSnapshot lastCapture;
+
+	private static void measureSceneryCaptures()
+	{
+		ThreadMXBean allocations = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+		long threadId = Thread.currentThread().getId();
+		float[] x = new float[2048], y = new float[x.length], z = new float[x.length];
+		int[] a = new int[x.length], b = new int[x.length], c = new int[x.length];
+		for (int i = 0; i < x.length; i++)
+		{
+			x[i] = i % 64;
+			y[i] = i % 32;
+			z[i] = i / 64;
+			a[i] = i;
+			b[i] = (i + 1) % x.length;
+			c[i] = (i + 64) % x.length;
+		}
+		Model model = proxy(Model.class, method("getVerticesCount", x.length), method("getFaceCount", a.length),
+			method("getVerticesX", x), method("getVerticesY", y), method("getVerticesZ", z),
+			method("getFaceIndices1", a), method("getFaceIndices2", b), method("getFaceIndices3", c));
+		for (int changingAxes : new int[] {0, 1, 3})
+		{
+			SceneryModelSnapshot previous = SceneryModelSnapshot.capture(model);
+			long[] times = new long[4096];
+			long bytes = 0;
+			for (int i = -4096; i < times.length; i++)
+			{
+				if (changingAxes > 0) x[0] = i;
+				if (changingAxes == 3) y[0] = z[0] = i;
+				long before = allocations.getThreadAllocatedBytes(threadId);
+				long start = System.nanoTime();
+				previous = SceneryModelSnapshot.capture(model, previous);
+				lastCapture = previous;
+				long elapsed = System.nanoTime() - start;
+				if (i >= 0)
+				{
+					times[i] = elapsed;
+					bytes += allocations.getThreadAllocatedBytes(threadId) - before;
+				}
+			}
+			Arrays.sort(times);
+			System.out.printf("Snapshot changingAxes=%d p50/p95 %.3f/%.3f us, %.0f B/capture%n",
+				changingAxes, times[times.length / 2] / 1e3, times[times.length * 95 / 100] / 1e3,
+				bytes / (double) times.length);
+		}
+	}
+
 	public static void main(String[] args)
 	{
+		if (args.length == 1 && "snapshots".equals(args[0]))
+		{
+			measureSceneryCaptures();
+			return;
+		}
 		if (args.length == 1 && "shadows".equals(args[0]))
 		{
 			measureShadowCaptures();
 			return;
 		}
-		System.out.println("Milliseconds p50/p95: total, mask, composite, present. CPU time is per frame across all threads.");
+		System.out.println("Milliseconds p50/p95/p99: total, mask, composite, present. CPU time is per frame across all threads.");
 		if (args.length == 1 && "terrain".equals(args[0]))
 		{
 			measureTerrain(true, true);
@@ -381,94 +437,61 @@ public final class CrowdRenderBenchmark
 		}
 		if (args.length == 1 && "fences".equals(args[0]))
 		{
-			ExecutorService worker = Executors.newSingleThreadExecutor();
-			try
-			{
-				measureFences(null);
-				measureFences(worker);
-			}
-			finally { worker.shutdownNow(); }
+			measureFences();
 			return;
 		}
 		if (args.length == 1 && "angle".equals(args[0]))
 		{
-			ExecutorService worker = Executors.newSingleThreadExecutor();
-			try
+			for (boolean shallow : new boolean[]{false, true})
 			{
-				for (boolean shallow : new boolean[]{false, true})
+				for (boolean large : new boolean[]{false, true})
 				{
-					for (boolean large : new boolean[]{false, true})
+					CrowdRenderBenchmark fixture = new CrowdRenderBenchmark(true, 320, false, large, shallow);
+					System.out.printf("Large=%b shallow=%b%n", large, shallow);
+					fixture.measure(true, false);
+					fixture.mask.prepare(fixture.faces, BillboardOcclusionQuality.MEDIUM, fixture.interest, true);
+					System.out.printf("Active cells=%d triangle-cell tests=%d candidate cells=%d/%d%n",
+						fixture.mask.activeCells, fixture.mask.triangleCellTests, fixture.mask.stripCells, fixture.mask.boundingBoxCells);
+					measureTerrain(large, shallow);
+					for (BillboardOcclusionQuality quality : new BillboardOcclusionQuality[]{
+						BillboardOcclusionQuality.LOW, BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH})
 					{
-						CrowdRenderBenchmark fixture = new CrowdRenderBenchmark(true, 320, false, large, shallow);
-						System.out.printf("Large=%b shallow=%b%n", large, shallow);
-						fixture.measure(true, false, worker);
-						fixture.mask.prepare(fixture.faces, BillboardOcclusionQuality.MEDIUM, fixture.interest, true, worker);
-						System.out.printf("Active cells=%d triangle-cell tests=%d candidate cells=%d/%d%n",
-							fixture.mask.activeCells, fixture.mask.triangleCellTests, fixture.mask.stripCells, fixture.mask.boundingBoxCells);
-						measureTerrain(large, shallow);
-						for (BillboardOcclusionQuality quality : new BillboardOcclusionQuality[]{
-							BillboardOcclusionQuality.LOW, BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH})
-						{
-							for (Executor executor : new Executor[]{null, worker})
-							{
-								fixture.prepare(executor, quality);
-								fixture.composite(false);
-								int hash = Arrays.hashCode(fixture.pixels());
-								if (hash != referenceHash(large, shallow, quality))
-									throw new AssertionError("Low-angle pixel mismatch: " + quality);
-								System.out.printf("%s %08x ", quality, hash);
-							}
-						}
-						System.out.println();
+						fixture.prepare(quality);
+						fixture.composite(false);
+						int hash = Arrays.hashCode(fixture.pixels());
+						if (hash != referenceHash(large, shallow, quality))
+							throw new AssertionError("Low-angle pixel mismatch: " + quality);
+						System.out.printf("%s %08x ", quality, hash);
 					}
+					System.out.println();
 				}
 			}
-			finally { worker.shutdownNow(); }
 			return;
 		}
 		if (args.length == 1 && "mix".equals(args[0]))
 		{
-			new CrowdRenderBenchmark(false).measure(false, false, null);
-			new CrowdRenderBenchmark(true, 8, true).measure(true, false, null);
-			new CrowdRenderBenchmark(true).measure(true, false, null);
+			new CrowdRenderBenchmark(false).measure(false, false);
+			new CrowdRenderBenchmark(true, 8, true).measure(true, false);
+			new CrowdRenderBenchmark(true).measure(true, false);
 			return;
 		}
 		if (args.length > 0)
 		{
-			ExecutorService worker = Executors.newSingleThreadExecutor();
-			try
+			for (String count : args)
 			{
-				for (String count : args)
-				{
-					int faces = Integer.parseInt(count);
-					System.out.println("Occluders: " + faces);
-					CrowdRenderBenchmark fixture = new CrowdRenderBenchmark(true, faces - 2);
-					fixture.measure(true, false, null);
-					fixture.measure(true, false, worker);
-				}
-			}
-			finally
-			{
-				worker.shutdownNow();
+				int faces = Integer.parseInt(count);
+				System.out.println("Occluders: " + faces);
+				new CrowdRenderBenchmark(true, faces - 2).measure(true, false);
 			}
 			return;
 		}
-		new CrowdRenderBenchmark(true, 8, true).measure(true, false, null);
+		new CrowdRenderBenchmark(true, 8, true).measure(true, false);
 		for (boolean dense : new boolean[] {false, true})
 		{
 			CrowdRenderBenchmark fixture = new CrowdRenderBenchmark(dense);
-			ExecutorService worker = Executors.newSingleThreadExecutor();
-			try
+			for (boolean debug : new boolean[] {false, true})
 			{
-				for (boolean debug : new boolean[] {false, true})
-				{
-					fixture.measure(dense, debug, null);
-					if (dense) fixture.measure(dense, debug, worker);
-				}
-			}
-			finally
-			{
-				worker.shutdownNow();
+				fixture.measure(dense, debug);
 			}
 		}
 	}

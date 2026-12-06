@@ -1,6 +1,10 @@
 package com.kierenboal.npcsnap.features;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
+import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
+import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
+import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
 import com.kierenboal.npcsnap.targeting.BillboardWorldViewVisibility;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -14,7 +18,6 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.runelite.api.Client;
-import net.runelite.api.GameState;
 import net.runelite.api.IndexedObjectSet;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
@@ -43,7 +46,7 @@ public class SkillingThoughtBubbleOverlayTest
 			methodSupplier("isHiddenForOverlap", overlap::get));
 		WorldView top = proxy(WorldView.class, method("isTopLevel", true), method("worldEntities",
 			proxy(IndexedObjectSet.class, methodSupplier("iterator", () -> Collections.singletonList(parent).iterator()))));
-		Client client = proxy(Client.class, method("getTopLevelWorldView", top), method("getGameState", GameState.LOGGED_IN),
+		Client client = proxy(Client.class, method("getTopLevelWorldView", top),
 			method("getLocalPlayer", proxy(Player.class, method("getWorldView", boat))));
 		BillboardWorldViewVisibility visibility = new BillboardWorldViewVisibility(client, new RenderCallbackManager());
 		visibility.beginFrame();
@@ -58,17 +61,61 @@ public class SkillingThoughtBubbleOverlayTest
 		};
 		SkillingThoughtBubbleOverlay overlay = new SkillingThoughtBubbleOverlay(client, new NpcSnapConfig() {},
 			tracker, null, null, visibility);
-		overlay.setActive(true);
 		Graphics2D graphics = new BufferedImage(800, 600, BufferedImage.TYPE_INT_ARGB).createGraphics();
 		try
 		{
-			overlay.render(graphics);
+			overlay.render(graphics, Collections.emptyList(), null);
 			assertEquals(0, work.get());
 			overlap.set(false);
-			overlay.render(graphics);
+			overlay.render(graphics, Collections.emptyList(), null);
 			assertEquals(1, work.get());
 		}
 		finally { graphics.dispose(); }
+	}
+
+	@Test
+	public void cloudTailEndsBesideTheShearedSpriteContentTopAtEachZoom()
+	{
+		Player player = proxy(Player.class);
+		BillboardDrawGeometry geometry = BillboardDrawGeometry.sheared(
+			new Rectangle(360, 250, 140, 160), 420, 280, 400, 40, 0);
+		BufferedImage sprite = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+		BillboardRenderRequest request = new BillboardRenderRequest(player, null, null,
+			0, 0, 0, 0, -1, -1, -1, -1, -1, null, null, false);
+		PreparedBillboardDraw draw = new PreparedBillboardDraw(request,
+			new BillboardRenderResult(geometry, sprite, new Rectangle(1, 1)), 0);
+		SkillingActivityTracker tracker = new SkillingActivityTracker();
+		tracker.seedXp(Skill.MINING, 100);
+		tracker.recordXp(Skill.MINING, 101, System.currentTimeMillis() - 1_000L, 10_000L);
+
+		for (int scale : new int[] {1024, 315})
+		{
+			Client client = proxy(Client.class, method("getLocalPlayer", player), method("getScale", scale),
+				method("getViewportWidth", 800), method("getViewportHeight", 600));
+			SkillingThoughtBubbleOverlay overlay = new SkillingThoughtBubbleOverlay(client, new NpcSnapConfig() {},
+				tracker, null, null)
+			{
+				@Override BufferedImage getSkillImage(Skill skill) { return null; }
+			};
+			BufferedImage canvas = new BufferedImage(800, 600, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D graphics = canvas.createGraphics();
+			try
+			{
+				overlay.render(graphics, Collections.singletonList(draw), null);
+			}
+			finally
+			{
+				graphics.dispose();
+			}
+
+			Rectangle bounds = visibleBounds(canvas, false);
+			assertTrue(bounds.getMaxY() < 280);
+			assertEquals(0, canvas.getRGB(460, 278) >>> 24);
+			double zoom = scale == 1024 ? 1.0d : 0.79d;
+			int tailX = 460 - (int) Math.round(22 * zoom);
+			int tailY = 280 - (int) Math.round(11 * zoom);
+			assertTrue((canvas.getRGB(tailX, tailY) >>> 24) > 0);
+		}
 	}
 
 	@Test

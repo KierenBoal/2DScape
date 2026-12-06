@@ -23,71 +23,95 @@ public final class ObservedTileObjectBuilder
 
 	public static ObservedTileObject build(TileObject tileObject)
 	{
-		if (tileObject == null || tileObject.getLocalLocation() == null)
+		return buildOrReuse(tileObject, null);
+	}
+
+	public static ObservedTileObject buildOrReuse(TileObject tileObject, ObservedTileObject previous)
+	{
+		LocalPoint location = tileObject == null ? null : tileObject.getLocalLocation();
+		if (location == null)
 		{
 			return null;
 		}
 
-		List<ObjectRenderablePart> parts = new ArrayList<>(2);
+		int plane = tileObject.getPlane();
+		int height = tileObject.getZ();
+		int orientation = 0;
+		Renderable first = null;
+		Renderable second = null;
+		int firstX = 0, firstY = 0, secondX = 0, secondY = 0;
 		if (tileObject instanceof GameObject)
 		{
 			GameObject object = (GameObject) tileObject;
-			addObjectRenderablePart(parts, object.getRenderable(), tileObject.getLocalLocation(),
-				tileObject.getPlane(), tileObject.getZ(), object.getModelOrientation());
+			first = object.getRenderable();
+			orientation = object.getModelOrientation();
 		}
 		else if (tileObject instanceof GroundObject)
 		{
-			addObjectRenderablePart(parts, ((GroundObject) tileObject).getRenderable(), tileObject.getLocalLocation(), tileObject.getPlane(), tileObject.getZ());
+			first = ((GroundObject) tileObject).getRenderable();
 		}
 		else if (tileObject instanceof WallObject)
 		{
 			WallObject wallObject = (WallObject) tileObject;
-			addObjectRenderablePart(parts, wallObject.getRenderable1(), tileObject.getLocalLocation(), tileObject.getPlane(), tileObject.getZ());
-			addObjectRenderablePart(parts, wallObject.getRenderable2(), tileObject.getLocalLocation(), tileObject.getPlane(), tileObject.getZ());
+			first = wallObject.getRenderable1();
+			second = wallObject.getRenderable2();
 		}
 		else if (tileObject instanceof DecorativeObject)
 		{
 			DecorativeObject decorativeObject = (DecorativeObject) tileObject;
-			addObjectRenderablePart(
-				parts,
-				decorativeObject.getRenderable(),
-				offsetLocalPoint(tileObject.getLocalLocation(), decorativeObject.getXOffset(), decorativeObject.getYOffset()),
-				tileObject.getPlane(), tileObject.getZ()
-			);
-			addObjectRenderablePart(
-				parts,
-				decorativeObject.getRenderable2(),
-				offsetLocalPoint(tileObject.getLocalLocation(), decorativeObject.getXOffset2(), decorativeObject.getYOffset2()),
-				tileObject.getPlane(), tileObject.getZ()
-			);
+			first = decorativeObject.getRenderable();
+			second = decorativeObject.getRenderable2();
+			firstX = decorativeObject.getXOffset();
+			firstY = decorativeObject.getYOffset();
+			secondX = decorativeObject.getXOffset2();
+			secondY = decorativeObject.getYOffset2();
 		}
 
-		return parts.isEmpty() ? null : new ObservedTileObject(tileObject, parts, ClassifiedObjectType.UNKNOWN);
-	}
-
-	private static void addObjectRenderablePart(List<ObjectRenderablePart> parts, Renderable renderable, LocalPoint localPoint, int plane, int worldHeight)
-	{
-		addObjectRenderablePart(parts, renderable, localPoint, plane, worldHeight, 0);
-	}
-
-	private static void addObjectRenderablePart(List<ObjectRenderablePart> parts, Renderable renderable,
-		LocalPoint localPoint, int plane, int worldHeight, int modelOrientation)
-	{
-		if (renderable == null || localPoint == null
-			|| renderable instanceof Actor
-			|| renderable instanceof ActorSpotAnim
-			|| renderable instanceof Projectile
-			|| renderable instanceof GraphicsObject
-			|| renderable instanceof TileItem)
+		boolean hasFirst = isScenePart(first);
+		boolean hasSecond = isScenePart(second);
+		int partCount = (hasFirst ? 1 : 0) + (hasSecond ? 1 : 0);
+		if (partCount == 0)
 		{
-			return;
+			return null;
 		}
-
-		parts.add(new ObjectRenderablePart(renderable, localPoint, plane, worldHeight, modelOrientation));
+		if (previous != null && previous.tileObject == tileObject && previous.parts.size() == partCount
+			&& (!hasFirst || matches(previous.parts.get(0), first, location, firstX, firstY, plane, height, orientation))
+			&& (!hasSecond || matches(previous.parts.get(partCount - 1), second, location, secondX, secondY, plane, height, 0)))
+		{
+			return previous;
+		}
+		List<ObjectRenderablePart> parts = new ArrayList<>(partCount);
+		if (hasFirst)
+		{
+			parts.add(new ObjectRenderablePart(first, offset(location, firstX, firstY), plane, height, orientation));
+		}
+		if (hasSecond)
+		{
+			parts.add(new ObjectRenderablePart(second, offset(location, secondX, secondY), plane, height, 0));
+		}
+		return new ObservedTileObject(tileObject, parts, ClassifiedObjectType.UNKNOWN);
 	}
 
-	private static LocalPoint offsetLocalPoint(LocalPoint base, int xOffset, int yOffset)
+	private static boolean isScenePart(Renderable renderable)
 	{
-		return base == null ? null : base.plus(xOffset, yOffset);
+		return renderable != null
+			&& !(renderable instanceof Actor)
+			&& !(renderable instanceof ActorSpotAnim)
+			&& !(renderable instanceof Projectile)
+			&& !(renderable instanceof GraphicsObject)
+			&& !(renderable instanceof TileItem);
+	}
+
+	private static boolean matches(ObjectRenderablePart part, Renderable renderable, LocalPoint location,
+		int xOffset, int yOffset, int plane, int height, int orientation)
+	{
+		return part.renderable == renderable && part.plane == plane && part.worldHeight == height
+			&& part.modelOrientation == orientation && part.localPoint.getWorldView() == location.getWorldView()
+			&& part.localPoint.getX() == location.getX() + xOffset && part.localPoint.getY() == location.getY() + yOffset;
+	}
+
+	private static LocalPoint offset(LocalPoint location, int x, int y)
+	{
+		return x == 0 && y == 0 ? location : location.plus(x, y);
 	}
 }

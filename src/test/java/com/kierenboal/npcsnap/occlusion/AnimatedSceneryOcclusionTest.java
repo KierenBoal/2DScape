@@ -35,9 +35,15 @@ public class AnimatedSceneryOcclusionTest
 		SceneryModelSnapshot first = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
 
 		fixture.begin();
+		fixture.drawFirst();
+		SceneryModelSnapshot repeated = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
+		assertSame(first.geometry, repeated.geometry);
+
+		fixture.begin();
 		fixture.callbacks.get().drawDynamic(null, fixture.scene, fixture.firstObject, fixture.first,
 			fixture.setModel(120, 128), 0, 512, 0, 1024);
 		SceneryModelSnapshot moved = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
+		assertNotSame(first.geometry, moved.geometry);
 		assertSame(first.colors3, moved.colors3);
 		assertSame(first.transparencies, moved.transparencies);
 		assertNotSame(fixture.colors, moved.colors3);
@@ -59,8 +65,22 @@ public class AnimatedSceneryOcclusionTest
 		fixture.callbacks.get().drawDynamic(null, fixture.scene, fixture.firstObject, fixture.first,
 			fixture.shared, 0, 512, 0, 1024);
 		SceneryModelSnapshot reloaded = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
+		assertNotSame(changed.geometry, reloaded.geometry);
 		assertNotSame(changed.colors3, reloaded.colors3);
 		assertArrayEquals(changed.colors3, reloaded.colors3);
+	}
+
+	@Test
+	public void topologyChangesWithTheSamePoseProduceNewGeometry()
+	{
+		Fixture fixture = new Fixture();
+		Model model = fixture.setModel(0, 0);
+		SceneryModelSnapshot first = SceneryModelSnapshot.capture(model);
+		fixture.a[0] = 1;
+		SceneryModelSnapshot changed = SceneryModelSnapshot.capture(model, first);
+		assertNotSame(first.geometry, changed.geometry);
+		fixture.a[0] = 0;
+		assertSame(first.geometry, SceneryModelSnapshot.capture(model, first).geometry);
 	}
 
 	@Test

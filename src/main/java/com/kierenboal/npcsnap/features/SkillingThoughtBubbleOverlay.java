@@ -1,12 +1,12 @@
 package com.kierenboal.npcsnap.features;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
 import com.kierenboal.npcsnap.rendering.ScreenFade;
 import com.kierenboal.npcsnap.targeting.BillboardWorldViewVisibility;
 
 import java.awt.AlphaComposite;
 import java.awt.Color;
-import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import javax.inject.Inject;
 import net.runelite.api.Client;
-import net.runelite.api.GameState;
 import net.runelite.api.Perspective;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
@@ -30,11 +29,8 @@ import net.runelite.api.gameval.SpriteID.IconStat50x50;
 import net.runelite.api.gameval.SpriteID.Staticons2;
 import net.runelite.client.game.SkillIconManager;
 import net.runelite.client.game.SpriteManager;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
 
-public class SkillingThoughtBubbleOverlay extends Overlay
+public class SkillingThoughtBubbleOverlay
 {
 	public static final long FADE_IN_MILLIS = 500L;
 	public static final long FADE_OUT_MILLIS = 2_500L;
@@ -47,6 +43,7 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 	private static final int HEAD_GAP = 34;
 	private static final int BUBBLE_SIDE_OFFSET = 42;
 	private static final int BUBBLE_UP_OFFSET = 32;
+	private static final int INTRO_CLOUD_GAP = 22;
 	private static final int FACING_PROBE_DISTANCE = 96;
 	private static final int VIEWPORT_MARGIN = 8;
 	private static final int WOBBLE_POINTS = 48;
@@ -61,7 +58,6 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 	private final SkillIconManager skillIconManager;
 	private final SkillingBubbleAnimation animation;
 	private final Map<Skill, BufferedImage> skillImages = new EnumMap<>(Skill.class);
-	private volatile boolean active;
 	private final BillboardWorldViewVisibility worldViewVisibility;
 	@Inject private ScreenFade screenFade;
 
@@ -93,46 +89,41 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 		this.spriteManager = spriteManager;
 		this.skillIconManager = skillIconManager;
 		this.animation = skillingActivityTracker.animation();
-		setLayer(OverlayLayer.ABOVE_SCENE);
-		setPosition(OverlayPosition.DYNAMIC);
-		setPriority(PRIORITY_HIGHEST);
 	}
 
-	@Override
-	public Dimension render(Graphics2D graphics)
+	public void render(Graphics2D graphics, List<PreparedBillboardDraw> draws, ScreenFade.Tint tint)
 	{
-		if (!active || !config.enableSkillingBubbles() || client.getGameState() != GameState.LOGGED_IN)
+		if (!config.enableSkillingBubbles())
 		{
-			skillingActivityTracker.animation().clear();
-			return null;
+			animation.clear();
+			return;
 		}
 
 		Player player = client.getLocalPlayer();
 		if (player == null || (worldViewVisibility != null && !worldViewVisibility.isVisible(player)))
 		{
-			return null;
+			return;
 		}
 
 		long nowMillis = System.currentTimeMillis();
 		List<Skill> activeSkills = skillingActivityTracker.getAnimatedSkills(nowMillis);
 		if (activeSkills.isEmpty())
 		{
-			return null;
-		}
-
-		Point anchor = getBubbleAnchor(player);
-		if (anchor == null)
-		{
-			return null;
+			return;
 		}
 
 		float alpha = animation.bubbleAlpha(activeSkills, nowMillis);
 		if (alpha <= 0.0f)
 		{
-			return null;
+			return;
 		}
 
-		ScreenFade.Tint tint = screenFade == null ? null : screenFade.currentTint();
+		Point anchor = getBubbleAnchor(player, draws);
+		if (anchor == null)
+		{
+			return;
+		}
+
 		if (tint == null)
 		{
 			drawBubble(graphics, player, anchor, activeSkills, nowMillis, alpha);
@@ -142,20 +133,19 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 			screenFade.drawTinted(graphics, tint,
 				layer -> drawBubble(layer, player, anchor, activeSkills, nowMillis, alpha));
 		}
-		return null;
 	}
 
-	public void setActive(boolean active)
+	private Point getBubbleAnchor(Player player, List<PreparedBillboardDraw> draws)
 	{
-		this.active = active;
-		if (!active)
+		for (PreparedBillboardDraw draw : draws)
 		{
-			skillingActivityTracker.animation().clear();
+			if (draw.request.renderable == player && draw.image != null && draw.bounds != null && !draw.bounds.isEmpty())
+			{
+				return draw.geometry != null ? draw.geometry.contentTopCenter()
+					: new Point(draw.bounds.x + draw.bounds.width / 2, draw.bounds.y);
+			}
 		}
-	}
 
-	private Point getBubbleAnchor(Player player)
-	{
 		LocalPoint localPoint = player.getLocalLocation();
 		if (localPoint == null || player.getWorldView() == null)
 		{
@@ -211,17 +201,12 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 		BubblePlacement animatedPlacement = interpolatePlacement(anchor, restingPlacement, bubbleWidth, bubbleHeight, introProgress);
 		int bubbleX = animatedPlacement.x + (int) Math.round(Math.sin(time * 1.2d) * 1.2d);
 		int bubbleY = animatedPlacement.y + (int) Math.round(Math.cos(time * 1.0d) * 0.8d);
-		Shape bubbleShape = createWobblyOval(bubbleX, bubbleY, bubbleWidth, bubbleHeight, time);
-
 		graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 		graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
 
 		drawTrailingCircles(graphics, anchor.getX(), anchor.getY(), bubbleX + (bubbleWidth / 2), bubbleY + bubbleHeight, time);
 
-		graphics.setColor(BUBBLE_FILL);
-		graphics.fill(bubbleShape);
-		graphics.setColor(BUBBLE_OUTLINE);
-		graphics.draw(bubbleShape);
+		drawCloud(graphics, createWobblyOval(bubbleX, bubbleY, bubbleWidth, bubbleHeight, time));
 
 		double iconX = bubbleX + ((bubbleWidth - iconsWidth) / 2.0d);
 		int iconY = bubbleY + ((bubbleHeight - ICON_SIZE) / 2);
@@ -261,7 +246,7 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 	private BubblePlacement chooseBubblePlacement(Player player, Point anchor, int bubbleWidth, int bubbleHeight,
 		AffineTransform bubbleTransform)
 	{
-		int facingSide = projectedFacingSide(player, anchor);
+		int facingSide = projectedFacingSide(player);
 		int screenRoomSide = anchor.getX() < client.getViewportXOffset() + (client.getViewportWidth() / 2) ? 1 : -1;
 		BubblePlacement left = candidatePlacement(anchor, bubbleWidth, bubbleHeight, -1);
 		BubblePlacement right = candidatePlacement(anchor, bubbleWidth, bubbleHeight, 1);
@@ -273,7 +258,7 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 	private static BubblePlacement interpolatePlacement(Point anchor, BubblePlacement targetPlacement, int bubbleWidth, int bubbleHeight, float progress)
 	{
 		int startX = anchor.getX() - (bubbleWidth / 2);
-		int startY = anchor.getY() - (bubbleHeight / 2);
+		int startY = anchor.getY() - bubbleHeight - INTRO_CLOUD_GAP;
 		int x = Math.round(startX + ((targetPlacement.x - startX) * progress));
 		int y = Math.round(startY + ((targetPlacement.y - startY) * progress));
 		return new BubblePlacement(x, y, bubbleWidth, bubbleHeight);
@@ -317,7 +302,7 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 		return score;
 	}
 
-	private int projectedFacingSide(Player player, Point anchor)
+	private int projectedFacingSide(Player player)
 	{
 		LocalPoint localPoint = player.getLocalLocation();
 		if (localPoint == null || player.getWorldView() == null)
@@ -330,13 +315,14 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 		int dy = Perspective.COSINE[orientation] * FACING_PROBE_DISTANCE / 65536;
 		LocalPoint facingPoint = new LocalPoint(localPoint.getX() + dx, localPoint.getY() + dy, player.getWorldView());
 		int zOffset = player.getAnimationHeightOffset() + player.getModelHeight() + HEAD_GAP;
+		Point projectedOrigin = Perspective.localToCanvas(client, localPoint, player.getWorldView().getPlane(), zOffset);
 		Point projectedFacing = Perspective.localToCanvas(client, facingPoint, player.getWorldView().getPlane(), zOffset);
-		if (projectedFacing == null)
+		if (projectedOrigin == null || projectedFacing == null)
 		{
 			return 0;
 		}
 
-		int projectedDx = projectedFacing.getX() - anchor.getX();
+		int projectedDx = projectedFacing.getX() - projectedOrigin.getX();
 		if (Math.abs(projectedDx) < 4)
 		{
 			return 0;
@@ -357,9 +343,8 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 
 	private void drawTrailingCircles(Graphics2D graphics, int startX, int startY, int endX, int endY, double time)
 	{
-		drawTrailCircle(graphics, startX, startY, endX, endY, 0.28d, 7, time + 0.7d);
-		drawTrailCircle(graphics, startX, startY, endX, endY, 0.52d, 10, time + 1.5d);
-		drawTrailCircle(graphics, startX, startY, endX, endY, 0.76d, 14, time + 2.3d);
+		drawTrailCircle(graphics, startX, startY, endX, endY, 0.35d, 10, time + 1.5d);
+		drawTrailCircle(graphics, startX, startY, endX, endY, 0.68d, 14, time + 2.3d);
 	}
 
 	private static void drawTrailCircle(Graphics2D graphics, int startX, int startY, int endX, int endY, double progress, int size, double time)
@@ -372,13 +357,12 @@ public class SkillingThoughtBubbleOverlay extends Overlay
 		double offset = Math.sin((time * 1.4d) + (progress * 4.0d)) * 2.0d;
 		int centerX = (int) Math.round(startX + (dx * progress) + (perpendicularX * offset));
 		int centerY = (int) Math.round(startY + (dy * progress) + (perpendicularY * offset));
-		drawCircle(graphics, centerX, centerY, size, time);
+		int radius = size / 2;
+		drawCloud(graphics, createWobblyOval(centerX - radius, centerY - radius, size, size, time));
 	}
 
-	private static void drawCircle(Graphics2D graphics, int centerX, int centerY, int size, double time)
+	private static void drawCloud(Graphics2D graphics, Shape bubbleShape)
 	{
-		int radius = size / 2;
-		Shape bubbleShape = createWobblyOval(centerX - radius, centerY - radius, size, size, time);
 		graphics.setColor(BUBBLE_FILL);
 		graphics.fill(bubbleShape);
 		graphics.setColor(BUBBLE_OUTLINE);

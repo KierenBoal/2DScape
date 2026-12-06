@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import com.kierenboal.npcsnap.features.GroundItemBillboard;
 import com.kierenboal.npcsnap.features.GroundItemBillboardTracker;
 import com.kierenboal.npcsnap.features.ActorOverheadRenderer;
+import com.kierenboal.npcsnap.features.SkillingThoughtBubbleOverlay;
 import com.kierenboal.npcsnap.export.BillboardExportAngles;
 import com.kierenboal.npcsnap.export.BillboardExportAnimationFrames;
 import com.kierenboal.npcsnap.export.BillboardExportBatch;
@@ -107,10 +108,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.SynchronousQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import javax.inject.Inject;
 import net.runelite.api.Actor;
@@ -189,7 +186,6 @@ class NpcBillboardOverlay extends Overlay
 	private final Set<BillboardTargetKey> compositeResizes = new HashSet<>();
 	private final Map<Actor, Boolean> actorResizeObservations = new IdentityHashMap<>();
 	private final BillboardOutlineRenderer.Scratch outlineScratch = new BillboardOutlineRenderer.Scratch();
-	private volatile ExecutorService maskWorker;
 
 	private final BillboardOcclusionMask occlusionMask = new BillboardOcclusionMask();
 	private float[] spriteXScratch = new float[0];
@@ -219,6 +215,7 @@ class NpcBillboardOverlay extends Overlay
 
 	@Inject private com.kierenboal.npcsnap.compatibility.InteractHighlightCompatibility highlights;
 	@Inject private ScreenFade screenFade;
+	@Inject private SkillingThoughtBubbleOverlay skillingThoughtBubbleOverlay;
 	private final BillboardTargetEligibility targetEligibility;
 	private final ActorOverheadRenderer actorOverheadRenderer;
 	private volatile boolean active;
@@ -253,28 +250,6 @@ class NpcBillboardOverlay extends Overlay
 		setLayer(OverlayLayer.ABOVE_SCENE);
 		setPosition(OverlayPosition.DYNAMIC);
 		setPriority(PRIORITY_HIGHEST);
-	}
-
-	void startMaskWorker()
-	{
-		if (maskWorker == null)
-		{
-			maskWorker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new SynchronousQueue<>(), task ->
-			{
-				Thread thread = new Thread(task, "2DScape occlusion");
-				thread.setDaemon(true);
-				return thread;
-			}, (task, stopped) -> task.run());
-		}
-	}
-
-	void stopMaskWorker()
-	{
-		if (maskWorker != null)
-		{
-			maskWorker.shutdownNow();
-			maskWorker = null;
-		}
 	}
 
 	@Override
@@ -359,6 +334,10 @@ class NpcBillboardOverlay extends Overlay
 				{
 					actorOverheadRenderer.render(graphics, preparedDraws);
 				}
+			}
+			if (skillingThoughtBubbleOverlay != null)
+			{
+				skillingThoughtBubbleOverlay.render(graphics, preparedDraws, tint);
 			}
 			publishDrawableActor2d(preparedDraws);
 
@@ -951,11 +930,11 @@ class NpcBillboardOverlay extends Overlay
 		BillboardGeometryUtils.transformVertices(model, yaw, pitch, offsetX, offsetZ,
 			spriteX, spriteY, spriteDepth);
 		BuiltFaces builtFaces = buildFaces(model, spriteX, spriteY, spriteDepth,
-			System.currentTimeMillis(), original.animatedTextureId, true);
+			System.currentTimeMillis(), original.animatedTextureId, true, Float.NaN);
 		if (builtFaces.faces.isEmpty())
 		{
 			builtFaces = buildFaces(model, spriteX, spriteY, spriteDepth,
-				System.currentTimeMillis(), original.animatedTextureId, false);
+				System.currentTimeMillis(), original.animatedTextureId, false, Float.NaN);
 		}
 		if (builtFaces.faces.isEmpty())
 		{
@@ -1053,7 +1032,7 @@ class NpcBillboardOverlay extends Overlay
 
 	void observeOcclusionTile(net.runelite.api.Tile tile, TileObject object)
 	{
-		if (object != null) worldOcclusionCollector.observeNestedTile(tile, object.getWorldView());
+		if (object != null) worldOcclusionCollector.observeTileChange(tile, object);
 	}
 
 	void unloadOcclusionWorldView(WorldView view)
@@ -1547,15 +1526,16 @@ class NpcBillboardOverlay extends Overlay
 						quality, renderEvidence, billboardedObjects);
 				}
 			}
+			boolean debugLogging = worldOcclusionCollector.isDebugLoggingEnabled();
 			try (Timer maskTimer = performanceMetrics.time("Prepare occlusion mask"))
 			{
 				occlusionMask.prepare(worldOcclusionCollector.occluders(), quality, worldOcclusionCollector.interest(),
-					config.debugLogBillboardOcclusion(), maskWorker);
+					debugLogging);
 			}
-			occlusionDebugSampler.collect(preparedDraws, config.debugLogBillboardOcclusion());
+			occlusionDebugSampler.collect(preparedDraws, debugLogging);
 			worldOcclusionCollector.logDebugStats(occlusionMask, occlusionDebugSampler.samples());
 			boolean debugPixels = config.debugDrawBillboardOcclusionMask();
-			boolean proveOcclusion = !debugPixels && !config.debugLogBillboardOcclusion();
+			boolean proveOcclusion = !debugPixels && !debugLogging;
 			try (Timer timer = performanceMetrics.time("Composite billboards"))
 			{
 				for (int i = preparedDraws.size() - 1; i >= 0; i--)
@@ -1819,6 +1799,14 @@ class NpcBillboardOverlay extends Overlay
 		}
 
 		Rectangle imageBounds = BillboardGeometryUtils.expandedBounds(sourceBounds, outlinePadding());
+		if (request.renderable instanceof NPC)
+		{
+			float bodyBottom = BillboardGeometryUtils.airborneBodyBottom(model);
+			if (Float.isFinite(bodyBottom))
+			{
+				lowestY = bodyBottom;
+			}
+		}
 		return buildDrawGeometry(request, request.renderable, imageBounds, imageBounds, lowestY, request.relativePitch);
 	}
 
@@ -3025,7 +3013,7 @@ class NpcBillboardOverlay extends Overlay
 			);
 		}
 
-		SpriteShadowMask projectedShadow = SpriteShadowRenderer.capture(image, shadowType, shadowScratch);
+		SpriteShadowMask projectedShadow = SpriteShadowRenderer.capture(imagePixels, imageWidth, imageHeight, shadowType, shadowScratch);
 		if (hasAnyEdgeEffect())
 		{
 			BillboardOutlineRenderer.applyOutline(image, outlineScratch,
@@ -3116,7 +3104,8 @@ class NpcBillboardOverlay extends Overlay
 		float[] spriteDepth,
 		long nowMillis,
 		int animatedTextureId,
-		boolean cullBackFaces
+		boolean cullBackFaces,
+		float bodyBottom
 	)
 	{
 		int faceCount = model.getFaceCount();
@@ -3130,6 +3119,7 @@ class NpcBillboardOverlay extends Overlay
 		short[] unlitFaceColors = model.getUnlitFaceColors();
 		byte[] transparencies = model.getFaceTransparencies();
 		short[] textures = model.getFaceTextures();
+		float[] modelY = Float.isFinite(bodyBottom) ? model.getVerticesY() : null;
 		int textureStateHash = 1;
 		int lightBoostPercent = BillboardBrightness.effectiveLightBoostPercent(client, config, model);
 
@@ -3139,6 +3129,10 @@ class NpcBillboardOverlay extends Overlay
 			int b = faceIndices2[face];
 			int c = faceIndices3[face];
 			if (BillboardColorUtils.isInvisibleFace(face, faceColors3, transparencies))
+			{
+				continue;
+			}
+			if (modelY != null && Math.max(modelY[a], Math.max(modelY[b], modelY[c])) > bodyBottom)
 			{
 				continue;
 			}
@@ -3216,12 +3210,17 @@ class NpcBillboardOverlay extends Overlay
 			float[] spriteDepth = spriteDepthScratch;
 			float lowestY = BillboardGeometryUtils.transformVertices(model, request.relativeYaw, request.relativePitch,
 				0, 0, spriteX, spriteY, spriteDepth);
+			float bodyBottom = renderable instanceof NPC ? BillboardGeometryUtils.airborneBodyBottom(model) : Float.NaN;
+			if (Float.isFinite(bodyBottom))
+			{
+				// Let the ground shadow renderer handle the shadow independently of the sprite.
+				lowestY = bodyBottom;
+			}
 
-			BuiltFaces builtFaces;
-			builtFaces = buildFaces(model, spriteX, spriteY, spriteDepth, nowMillis, request.animatedTextureId, true);
+			BuiltFaces builtFaces = buildFaces(model, spriteX, spriteY, spriteDepth, nowMillis, request.animatedTextureId, true, bodyBottom);
 			if (builtFaces.faces.isEmpty())
 			{
-				builtFaces = buildFaces(model, spriteX, spriteY, spriteDepth, nowMillis, request.animatedTextureId, false);
+				builtFaces = buildFaces(model, spriteX, spriteY, spriteDepth, nowMillis, request.animatedTextureId, false, bodyBottom);
 			}
 			if (!builtFaces.faces.isEmpty())
 			{

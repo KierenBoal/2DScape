@@ -213,7 +213,18 @@ public final class SpriteShadowRenderer
 	public static SpriteShadowMask capture(BufferedImage sprite, SpriteShadowType type, Scratch scratch)
 	{
 		if (type == SpriteShadowType.OFF) return null;
-		SourceAlpha source = new SourceAlpha(sprite);
+		return capture(new SourceAlpha(sprite), type, scratch);
+	}
+
+	/** Reads a tightly packed capture synchronously before the caller adds outlines. */
+	public static SpriteShadowMask capture(int[] pixels, int width, int height, SpriteShadowType type, Scratch scratch)
+	{
+		if (type == SpriteShadowType.OFF) return null;
+		return capture(new SourceAlpha(pixels, width, height), type, scratch);
+	}
+
+	private static SpriteShadowMask capture(SourceAlpha source, SpriteShadowType type, Scratch scratch)
+	{
 		int pad = horizontalPadding(source.width, type);
 		BufferedImage mask = render(source, type, scratch);
 		SpriteShadowMask result=new SpriteShadowMask(source,mask,type,false,-pad,0);
@@ -248,11 +259,17 @@ public final class SpriteShadowRenderer
 
 		SourceAlpha(BufferedImage sprite)
 		{
-			width = sprite.getWidth();
-			height = sprite.getHeight();
-			pixels = sprite.getType() == BufferedImage.TYPE_INT_ARGB
-				? (int[]) sprite.getRaster().getDataElements(0, 0, width, height, null)
-				: sprite.getRGB(0, 0, width, height, null, 0, width);
+			this(sprite.getType() == BufferedImage.TYPE_INT_ARGB
+					? (int[]) sprite.getRaster().getDataElements(0, 0, sprite.getWidth(), sprite.getHeight(), null)
+					: sprite.getRGB(0, 0, sprite.getWidth(), sprite.getHeight(), null, 0, sprite.getWidth()),
+				sprite.getWidth(), sprite.getHeight());
+		}
+
+		SourceAlpha(int[] pixels, int width, int height)
+		{
+			this.width = width;
+			this.height = height;
+			this.pixels = pixels;
 			bounds = alphaBounds(pixels, width, height);
 		}
 	}

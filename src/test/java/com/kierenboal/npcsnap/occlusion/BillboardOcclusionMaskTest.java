@@ -143,6 +143,39 @@ public class BillboardOcclusionMaskTest
 	}
 
 	@Test
+	public void sparseInterestPreservesWideTriangleAtBothEndsOfTheMask()
+	{
+		Rectangle viewport = new Rectangle(3, 5, 321, 307);
+		Rectangle upper = new Rectangle(15, 21, 22, 20);
+		Rectangle lower = new Rectangle(241, 244, 62, 32);
+		BillboardOcclusionRegions sparse = new BillboardOcclusionRegions();
+		sparse.add(upper, viewport);
+		sparse.add(lower, viewport);
+		BillboardOcclusionRegions solid = new BillboardOcclusionRegions();
+		solid.add(sparse.bounds(), viewport);
+		BillboardOcclusionMask.Occluder face = BillboardOcclusionMask.Occluder.triangle(
+			-19, 9, 100, 321, 13, 240, 288, 289, 190, null, 120, 0x226677, null);
+		BillboardOcclusionMask.Occluder outside = new BillboardOcclusionMask.Occluder(
+			new Rectangle(400, 400, 1, 1), 100, null, 0, 0xffffff, null);
+		java.util.List<BillboardOcclusionMask.Occluder> faces = new java.util.ArrayList<>(Collections.nCopies(600, outside));
+		faces.add(face);
+		BillboardOcclusionMask reference = new BillboardOcclusionMask(), mask = new BillboardOcclusionMask();
+		for (BillboardOcclusionQuality quality : Arrays.asList(BillboardOcclusionQuality.LOW,
+			BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH))
+		{
+			reference.prepare(faces, quality, solid);
+			mask.prepare(faces, quality, sparse);
+			assertTrue(reference.hasCoverageAt(128));
+			assertFalse(mask.hasCoverageAt(128));
+			for (Rectangle region : Arrays.asList(upper, lower))
+				for (int y = region.y; y < region.y + region.height; y++)
+					for (int x = region.x; x < region.x + region.width; x++)
+						assertEquals(reference.transmittanceAt(x, y, 400, null, null),
+							mask.transmittanceAt(x, y, 400, null, null));
+		}
+	}
+
+	@Test
 	public void emptyFrameClearsPreviousMaskCoverage()
 	{
 		BillboardOcclusionMask mask = new BillboardOcclusionMask();
@@ -161,70 +194,18 @@ public class BillboardOcclusionMaskTest
 	}
 
 	@Test
-	public void mergedBandsPreservePartialCoverageTintAndDepthAcrossTheSplit()
-	{
-		Rectangle viewport = new Rectangle(3, 5, 291, 279);
-		BillboardOcclusionRegions interest = new BillboardOcclusionRegions();
-		interest.add(new Rectangle(5, 6, 135, 270), viewport);
-		interest.add(new Rectangle(120, 16, 165, 260), viewport);
-		java.util.List<BillboardOcclusionMask.Occluder> faces = new java.util.ArrayList<>();
-		for (int i = 0; i < 256; i++)
-		{
-			int x = 5 + (i % 16) * 16, y = 5 + (i / 16) * 16;
-			faces.add(BillboardOcclusionMask.Occluder.triangle(x, y, 70, x + 29, y + 4, 400,
-				x + 11, y + 36, 220, null, 0, 0xFFFFFF, null));
-		}
-		faces.add(new BillboardOcclusionMask.Occluder(viewport, 80, "glass", 120, 0x603090, null));
-		faces.add(new BillboardOcclusionMask.Occluder(new Rectangle(15, 125, 270, 120), 127, "glass", 180, 0x306090, null));
-		BillboardOcclusionMask serial = new BillboardOcclusionMask();
-		BillboardOcclusionMask split = new BillboardOcclusionMask();
-		java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
-		try
-		{
-			serial.prepare(faces, BillboardOcclusionQuality.MEDIUM, interest);
-			split.prepare(faces, BillboardOcclusionQuality.MEDIUM, interest, false, worker);
-			assertEquals(serial.coveredCellCount(), split.coveredCellCount());
-			for (int y = viewport.y; y < viewport.y + viewport.height; y++)
-			{
-				for (int x = viewport.x; x < viewport.x + viewport.width; x++)
-				{
-					assertEquals(serial.debugAt(x, y, null, null).depth, split.debugAt(x, y, null, null).depth, 0d);
-					assertEquals(serial.transmittanceAt(x, y, 210, null, null), split.transmittanceAt(x, y, 210, null, null));
-					assertEquals(serial.tintPixel(x, y, 210, 0xff204080, null, null), split.tintPixel(x, y, 210, 0xff204080, null, null));
-				}
-			}
-		}
-		finally
-		{
-			worker.shutdownNow();
-		}
-	}
-
-	@Test
-	public void crowdedParallelAndSerialFramesMatchBaselineInEveryPixel()
+	public void crowdedFramesMatchGoldenPixelsAtEveryQuality()
 	{
 		CrowdRenderBenchmark fixture = new CrowdRenderBenchmark(true);
-		java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
-		try
+		for (BillboardOcclusionQuality quality : BillboardOcclusionQuality.values())
 		{
-			for (BillboardOcclusionQuality quality : BillboardOcclusionQuality.values())
+			for (boolean debug : new boolean[] {false, true})
 			{
-				for (boolean debug : new boolean[] {false, true})
-				{
-					fixture.prepare(null, quality);
-					fixture.composite(debug);
-					int[] serial = fixture.pixels().clone();
-					int hash = quality == BillboardOcclusionQuality.OFF ? 0x5a797af4 : debug ? 0xc75dc723 : 0xd786109e;
-					assertEquals(quality.name(), hash, Arrays.hashCode(serial));
-					fixture.prepare(worker, quality);
-					fixture.composite(debug);
-					org.junit.Assert.assertArrayEquals(quality.name(), serial, fixture.pixels());
-				}
+				fixture.prepare(quality);
+				fixture.composite(debug);
+				int hash = quality == BillboardOcclusionQuality.OFF ? 0x5a797af4 : debug ? 0xc75dc723 : 0xd786109e;
+				assertEquals(quality.name(), hash, Arrays.hashCode(fixture.pixels()));
 			}
-		}
-		finally
-		{
-			worker.shutdownNow();
 		}
 	}
 

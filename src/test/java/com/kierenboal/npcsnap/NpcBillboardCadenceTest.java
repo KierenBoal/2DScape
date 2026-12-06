@@ -208,6 +208,17 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void aCapturedFlyingNpcReachesItsGroundAnchorOverheadWithoutRecapturing()
 	{
+		assertFlyingNpcReachesGroundAnchor(false);
+	}
+
+	@Test
+	public void anEmbeddedGroundShadowDoesNotAnchorTheFlyingNpcSprite()
+	{
+		assertFlyingNpcReachesGroundAnchor(true);
+	}
+
+	private void assertFlyingNpcReachesGroundAnchor(boolean embeddedShadow)
+	{
 		for (boolean worldPlane : new boolean[] {false, true})
 		{
 			Fixture f = new Fixture(BillboardTargetType.NPC, 1, true);
@@ -215,6 +226,7 @@ public class NpcBillboardCadenceTest
 			f.snapRotation = true;
 			f.cameraZ = -1024;
 			f.modelLift = 160;
+			f.embeddedShadow = embeddedShadow;
 			f.pitch.set(2048);
 			int captures = f.frame(0);
 			assertTrue(captures > 0);
@@ -443,6 +455,7 @@ public class NpcBillboardCadenceTest
 		int cameraY;
 		Integer cameraZ;
 		int modelLift;
+		boolean embeddedShadow;
 		boolean snapRotation;
 		boolean improved;
 		boolean actorModelAvailable = true;
@@ -466,15 +479,27 @@ public class NpcBillboardCadenceTest
 
 		Fixture(BillboardTargetType type, int fps, boolean limited)
 		{
-			Model model = proxy(Model.class, method("getVerticesCount", 3), method("getModelHeight", 100),
-				methodSupplier("getVerticesX", () -> new float[] {-50 * size.get(), 50 * size.get(), cycle.get() % 7}),
-				methodSupplier("getVerticesY", () -> new float[] {-modelLift, -modelLift, -100 - modelLift}),
-				method("getVerticesZ", new float[3]),
-				methodSupplier("getFaceCount", faceCount::get),
-				methodSupplier("getFaceIndices1", () -> { faceReads.incrementAndGet(); return new int[] {0}; }),
-				method("getFaceIndices2", new int[] {1}), method("getFaceIndices3", new int[] {2}),
-				methodSupplier("getFaceColors1", () -> new int[] {color.get()}), methodSupplier("getFaceColors2", () -> new int[] {color.get()}),
-				methodSupplier("getFaceColors3", () -> new int[] {color.get()}));
+			Model model = proxy(Model.class, methodSupplier("getVerticesCount", () -> embeddedShadow ? 6 : 3),
+				method("getModelHeight", 100),
+				methodSupplier("getVerticesX", () -> embeddedShadow
+					? new float[] {-50 * size.get(), 50 * size.get(), cycle.get() % 7, -60, 60, 0}
+					: new float[] {-50 * size.get(), 50 * size.get(), cycle.get() % 7}),
+				methodSupplier("getVerticesY", () -> embeddedShadow
+					? new float[] {-modelLift, -modelLift, -100 - modelLift, -9, -9, -9}
+					: new float[] {-modelLift, -modelLift, -100 - modelLift}),
+				methodSupplier("getVerticesZ", () -> embeddedShadow ? new float[] {0, 0, 0, -30, -30, 30} : new float[3]),
+				methodSupplier("getFaceCount", () -> faceCount.get() + (embeddedShadow ? 1 : 0)),
+				methodSupplier("getFaceIndices1", () ->
+				{
+					faceReads.incrementAndGet();
+					return embeddedShadow ? new int[] {0, 3} : new int[] {0};
+				}),
+				methodSupplier("getFaceIndices2", () -> embeddedShadow ? new int[] {1, 4} : new int[] {1}),
+				methodSupplier("getFaceIndices3", () -> embeddedShadow ? new int[] {2, 5} : new int[] {2}),
+				methodSupplier("getFaceColors1", () -> embeddedShadow ? new int[] {color.get(), 0} : new int[] {color.get()}),
+				methodSupplier("getFaceColors2", () -> embeddedShadow ? new int[] {color.get(), 0} : new int[] {color.get()}),
+				methodSupplier("getFaceColors3", () -> embeddedShadow ? new int[] {color.get(), -1} : new int[] {color.get()}),
+				methodSupplier("getFaceTransparencies", () -> embeddedShadow ? new byte[] {0, (byte) 208} : null));
 			Animation animation = proxy(Animation.class, methodSupplier("getId", identity::get), method("getNumFrames", 100));
 			// Suppliers defer references until the fixture's renderable has been assigned.
 			view = proxy(WorldView.class, method("getId", WorldView.TOPLEVEL), method("isTopLevel", true),

@@ -8,8 +8,6 @@ import net.runelite.api.geometry.SimplePolygon;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import lombok.RequiredArgsConstructor;
 import net.runelite.api.TileObject;
 
@@ -44,6 +42,8 @@ public final class BillboardOcclusionMask
 	private int[] partialRegionRows = new int[0];
 	private int partialRegionRowCount;
 	private boolean[] rowCoverage = new boolean[0];
+	private int[] firstActiveColumn = new int[0];
+	private int[] lastActiveColumn = new int[0];
 	private List<Occluder> occluders = Collections.emptyList();
 	private BillboardOcclusionRegions regions;
 	private Rectangle bounds;
@@ -76,46 +76,8 @@ public final class BillboardOcclusionMask
 		prepare(occluders, quality, interest.bounds() == null ? new Rectangle() : interest.bounds(), interest, debug);
 	}
 
-	// The worker only reads projected faces and completed interest regions. Each band
-	// owns its reference lists until both builds finish on this frame.
-	private BillboardOcclusionMask lowerBand;
-	// One mask band owns these inclusive horizontal spans for the current cell row.
+	// Inclusive horizontal spans for the current cell row.
 	private final int[] spanLeft = new int[16], spanRight = new int[16];
-
-	public void prepare(List<Occluder> faces, BillboardOcclusionQuality quality,
-		BillboardOcclusionRegions interest, boolean debug, Executor worker)
-	{
-		Rectangle clip = interest.bounds();
-		int step = BillboardOcclusionQuality.normalize(quality).sampleStep();
-		if (worker == null || clip == null || step == 0 || faces == null || faces.size() < 256
-			|| clip.height < 8 * step || (long) clip.width * clip.height < 1024L * step * step)
-		{
-			prepare(faces, quality, interest, debug);
-			return;
-		}
-		int split = ((clip.height / step + 1) / 2) * step;
-		Rectangle bottom = new Rectangle(clip.x, clip.y + split, clip.width, clip.height - split);
-		if (lowerBand == null) lowerBand = new BillboardOcclusionMask();
-		BillboardOcclusionMask band = lowerBand;
-		CompletableFuture<Void> pending = CompletableFuture.runAsync(
-			() -> band.prepare(faces, quality, bottom, interest, debug), worker);
-		try
-		{
-			try
-			{
-				prepare(faces, quality, clip, interest, debug, split / step);
-			}
-			finally
-			{
-				pending.join();
-			}
-			appendBand(band, split / step);
-		}
-		finally
-		{
-			band.clearFrame();
-		}
-	}
 
 	public void clearFrame()
 	{
@@ -125,55 +87,8 @@ public final class BillboardOcclusionMask
 		step = width = height = coveredCellCount = 0;
 	}
 
-	private void appendBand(BillboardOcclusionMask band, int firstRow)
-	{
-		int cells = band.width * band.height;
-		int start = firstRow * width;
-		System.arraycopy(band.rowCoverage, 0, rowCoverage, firstRow, band.height);
-		System.arraycopy(band.fullRegion, 0, fullRegion, start, cells);
-		System.arraycopy(band.lower, 0, lower, start, cells);
-		System.arraycopy(band.upper, 0, upper, start, cells);
-		for (int i = 0; i < cells; i++)
-		{
-			heads[start + i] = band.heads[i] < 0 ? -1 : references + band.heads[i];
-			tintHeads[start + i] = band.tintHeads[i] < 0 ? -1 : references + band.tintHeads[i];
-			nearestOpaqueFullReference[start + i] = references + band.nearestOpaqueFullReference[i];
-		}
-		ensureReferences(references + band.references);
-		System.arraycopy(band.candidates, 0, candidates, references, band.references);
-		System.arraycopy(band.candidateNear, 0, candidateNear, references, band.references);
-		System.arraycopy(band.candidateFar, 0, candidateFar, references, band.references);
-		System.arraycopy(band.candidateTransmittance, 0, candidateTransmittance, references, band.references);
-		for (int i = 0; i < band.references; i++)
-		{
-			next[references + i] = band.next[i] < 0 ? -1 : references + band.next[i];
-			if (band.candidateTransmittance[i] > 0 && band.candidateTransmittance[i] < 255)
-			{
-				nextTint[references + i] = band.nextTint[i] < 0 ? -1 : references + band.nextTint[i];
-			}
-			int offset = band.coverageOffsets[i];
-			coverageOffsets[references + i] = offset < 0 ? offset : coverageRowCount + offset;
-		}
-		ensureCoverageRows(coverageRowCount + band.coverageRowCount);
-		System.arraycopy(band.coverageRows, 0, coverageRows, coverageRowCount, band.coverageRowCount);
-		references += band.references;
-		coverageRowCount += band.coverageRowCount;
-		coveredCellCount += band.coveredCellCount;
-		cutoutTexelTests += band.cutoutTexelTests;
-		activeCells += band.activeCells;
-		triangleCellTests += band.triangleCellTests;
-		boundingBoxCells += band.boundingBoxCells;
-		stripCells += band.stripCells;
-	}
-
 	void prepare(List<Occluder> occluders, BillboardOcclusionQuality quality, Rectangle clip,
 		BillboardOcclusionRegions interest, boolean debug)
-	{
-		prepare(occluders, quality, clip, interest, debug, Integer.MAX_VALUE);
-	}
-
-	private void prepare(List<Occluder> occluders, BillboardOcclusionQuality quality, Rectangle clip,
-		BillboardOcclusionRegions interest, boolean debug, int rowLimit)
 	{
 		step = BillboardOcclusionQuality.normalize(quality).sampleStep();
 		bounds = clip;
@@ -194,7 +109,6 @@ public final class BillboardOcclusionMask
 		cellShift = Integer.numberOfTrailingZeros(step);
 		width = (bounds.width + step - 1) / step;
 		height = (bounds.height + step - 1) / step;
-		int rows = Math.min(height, rowLimit);
 		int size = width * height;
 		if (heads.length < size)
 		{
@@ -211,22 +125,28 @@ public final class BillboardOcclusionMask
 		{
 			rowCoverage = new boolean[height];
 		}
-		int bandCells = width * rows;
-		Arrays.fill(heads, 0, bandCells, -1);
-		Arrays.fill(tintHeads, 0, bandCells, -1);
-		Arrays.fill(lower, 0, bandCells, Float.POSITIVE_INFINITY);
-		Arrays.fill(upper, 0, bandCells, Float.POSITIVE_INFINITY);
-		Arrays.fill(active, 0, bandCells, false);
-		Arrays.fill(fullRegion, 0, bandCells, false);
-		Arrays.fill(partialRegionOffsets, 0, bandCells, -1);
-		Arrays.fill(rowCoverage, 0, rows, false);
+		if (firstActiveColumn.length < height)
+		{
+			firstActiveColumn = new int[height];
+			lastActiveColumn = new int[height];
+		}
+		Arrays.fill(heads, 0, size, -1);
+		Arrays.fill(tintHeads, 0, size, -1);
+		Arrays.fill(lower, 0, size, Float.POSITIVE_INFINITY);
+		Arrays.fill(upper, 0, size, Float.POSITIVE_INFINITY);
+		Arrays.fill(active, 0, size, false);
+		Arrays.fill(fullRegion, 0, size, false);
+		Arrays.fill(partialRegionOffsets, 0, size, -1);
+		Arrays.fill(rowCoverage, 0, height, false);
+		Arrays.fill(firstActiveColumn, 0, height, width);
+		Arrays.fill(lastActiveColumn, 0, height, -1);
 		// Mark each rectangle's cell span directly, rather than visiting every region per cell.
 		for (Rectangle region : regions.rectangles())
 		{
 			int left = (region.x - bounds.x) / step;
 			int right = (region.x + region.width - 1 - bounds.x) / step;
 			int top = Math.max(0, (region.y - bounds.y) / step);
-			int bottom = Math.min(rows - 1, Math.floorDiv(region.y + region.height - 1 - bounds.y, step));
+			int bottom = Math.min(height - 1, Math.floorDiv(region.y + region.height - 1 - bounds.y, step));
 			int firstFull = (region.x - bounds.x + step - 1) / step;
 			int end = region.x + region.width - bounds.x;
 			int afterFull = end == bounds.width ? width : end / step;
@@ -235,6 +155,8 @@ public final class BillboardOcclusionMask
 				int py = bounds.y + cy * step;
 				int ch = Math.min(step, bounds.y + bounds.height - py);
 				Arrays.fill(active, cy * width + left, cy * width + right + 1, true);
+				firstActiveColumn[cy] = Math.min(firstActiveColumn[cy], left);
+				lastActiveColumn[cy] = Math.max(lastActiveColumn[cy], right);
 				if (firstFull < afterFull && py >= region.y && py + ch <= region.y + region.height)
 				{
 					Arrays.fill(fullRegion, cy * width + firstFull, cy * width + afterFull, true);
@@ -242,8 +164,17 @@ public final class BillboardOcclusionMask
 			}
 		}
 		if (debug)
-			for (int cell = 0; cell < bandCells; cell++)
+			for (int cell = 0; cell < size; cell++)
 				if (active[cell]) activeCells++;
+		boolean restrictRows = false;
+		for (int cy = 0; cy < height; cy++)
+		{
+			if (firstActiveColumn[cy] != 0 || lastActiveColumn[cy] != width - 1)
+			{
+				restrictRows = true;
+				break;
+			}
+		}
 		// Small masks are cheaper with the existing cell tests for narrow faces.
 		boolean reuseNarrowSpans = this.occluders.size() >= MIN_FACES_FOR_NARROW_SPANS;
 		for (int id = 0; id < this.occluders.size(); id++)
@@ -256,16 +187,17 @@ public final class BillboardOcclusionMask
 			int left = Math.max(0, Math.floorDiv(o.boundsX - bounds.x, step));
 			int top = Math.max(0, Math.floorDiv(o.boundsY - bounds.y, step));
 			int right = Math.min(width - 1, Math.floorDiv(o.boundsX + o.boundsWidth - 1 - bounds.x, step));
-			int bottom = Math.min(rows - 1, Math.floorDiv(o.boundsY + o.boundsHeight - 1 - bounds.y, step));
+			int bottom = Math.min(height - 1, Math.floorDiv(o.boundsY + o.boundsHeight - 1 - bounds.y, step));
 			if (top > bottom) continue;
 			// Bound a wide triangle by a strip parallel to its longest-in-Y edge.
 			// At each Y the third vertex's horizontal displacement bounds the
 			// whole triangle. Exact coverage still decides every candidate cell.
 			boolean canScanRows = o.triangle && o.scanWholeRow && o.boundsWidth <= 65536 && o.boundsHeight <= 65536;
 			boolean narrowRows = canScanRows && right - left >= 12 && bottom - top >= 3;
-			boolean spanEligible = canScanRows && o.texture == null && !o.excludeThirdWeightZero;
-			boolean wideSpans = spanEligible && right - left >= 3;
-			boolean useSpans = spanEligible && (wideSpans || (reuseNarrowSpans && left < right));
+			boolean cutout = o.texture != null;
+			boolean unrestrictedSpan = !cutout && !o.excludeThirdWeightZero;
+			boolean wideSpans = canScanRows && right - left >= 3;
+			boolean useSpans = wideSpans || (canScanRows && unrestrictedSpan && reuseNarrowSpans && left < right);
 			double slope = 0, minIntercept = 0, maxIntercept = 0;
 			if (narrowRows)
 			{
@@ -304,6 +236,14 @@ public final class BillboardOcclusionMask
 			}
 			for (int cy = top; cy <= bottom; cy++)
 			{
+				if (debug && o.triangle) boundingBoxCells += right - left + 1;
+				int rowLeft = left, rowRight = right;
+				if (restrictRows)
+				{
+					rowLeft = Math.max(left, firstActiveColumn[cy]);
+					rowRight = Math.min(right, lastActiveColumn[cy]);
+					if (rowLeft > rowRight) continue;
+				}
 				int py = bounds.y + cy * step;
 				int ch = Math.min(step, bounds.y + bounds.height - py);
 				if (o.vertical)
@@ -311,15 +251,14 @@ public final class BillboardOcclusionMask
 					near = o.minimumDepth(py, ch);
 					far = o.maximumDepth(py, ch);
 				}
-				int rowLeft = left, rowRight = right;
 				if (narrowRows)
 				{
 					double first = slope * (py - o.y0);
 					double last = first + slope * (ch - 1);
-					rowLeft = Math.max(left, (int) Math.floor((minIntercept + Math.min(first, last)) / step));
-					rowRight = Math.min(right, (int) Math.floor((maxIntercept + Math.max(first, last)) / step));
+					rowLeft = Math.max(rowLeft, (int) Math.floor((minIntercept + Math.min(first, last)) / step));
+					rowRight = Math.min(rowRight, (int) Math.floor((maxIntercept + Math.max(first, last)) / step));
+					if (rowLeft > rowRight) continue;
 				}
-				if (debug && o.triangle) boundingBoxCells += right - left + 1;
 				int spanStart = 0, spanEnd = 0;
 				if (useSpans)
 				{
@@ -363,7 +302,8 @@ public final class BillboardOcclusionMask
 					int cw = Math.min(step, bounds.x + bounds.width - px);
 					if (debug && o.triangle) triangleCellTests++;
 					// Exact scanline endpoints already determine both full and partial cells.
-					int coverage = wideSpans ? (px >= fullLeft && px + cw - 1 <= fullRight ? 2 : 1)
+					int coverage = wideSpans ? ((unrestrictedSpan || (!cutout && fullRegion[cell]))
+						&& px >= fullLeft && px + cw - 1 <= fullRight ? 2 : 1)
 						: o.coverage(px, py, cw, ch);
 					if (coverage == 0)
 					{
@@ -415,6 +355,7 @@ public final class BillboardOcclusionMask
 								int first = Math.max(0, spanLeft[row] - px);
 								int after = Math.min(cw, spanRight[row] - px + 1);
 								bits = first >= after ? 0 : pixels & ((1 << after) - 1) & (-1 << first);
+								if (cutout) bits = o.textureCoverageRow(px, y, bits, debug ? this : null);
 							}
 							else bits = o.coverageRow(px, y, pixels, debug ? this : null);
 							coverageRows[coverageRowCount++] = bits;
@@ -1201,34 +1142,38 @@ public final class BillboardOcclusionMask
 
 		private void scanSpan(int y, int left, int right, int[] starts, int[] ends, int row)
 		{
-			if (y < boundsY || y >= boundsY + boundsHeight)
+			// The third edge joins vertices 0 and 1. When it is horizontal and
+			// exclusive, every pixel on that scanline is outside the triangle.
+			if (y < boundsY || y >= boundsY + boundsHeight || (excludeThirdWeightZero && y == y0 && y == y1))
 			{
 				starts[row] = 1;
 				ends[row] = 0;
 				return;
 			}
 			double rowA = ay * (y - y2), rowB = by * (y - y2);
-			// Each barycentric inequality cuts the scanline at most once. Round
-			// outwards, then test endpoints using the rasterizer's exact arithmetic.
+			// The next representable double expresses the strict terrain edge.
+			double limitC = excludeThirdWeightZero ? Math.nextUp(1e-6) : -1e-6;
+			// Keep a full pixel of slack around each crossing, then select the
+			// integer endpoints inside that interval and verify them exactly.
 			double crossingA = x2 + (-1e-6 - rowA) * inverseAx;
 			double crossingB = x2 + (-1e-6 - rowB) * inverseBx;
-			double crossingC = x2 + (-1e-6 - (1 - rowA - rowB)) * inverseCx;
-			if (inverseAx > 0) left = Math.max(left, (int) Math.floor(crossingA - 1));
-			if (inverseBx > 0) left = Math.max(left, (int) Math.floor(crossingB - 1));
-			if (inverseCx > 0) left = Math.max(left, (int) Math.floor(crossingC - 1));
-			if (inverseAx < 0) right = Math.min(right, (int) Math.ceil(crossingA + 1));
-			if (inverseBx < 0) right = Math.min(right, (int) Math.ceil(crossingB + 1));
-			if (inverseCx < 0) right = Math.min(right, (int) Math.ceil(crossingC + 1));
-			while (left <= right && !insideRow(left, rowA, rowB)) left++;
-			while (left <= right && !insideRow(right, rowA, rowB)) right--;
+			double crossingC = x2 + (limitC - (1 - rowA - rowB)) * inverseCx;
+			if (inverseAx > 0) left = Math.max(left, (int) Math.ceil(crossingA - 1));
+			if (inverseBx > 0) left = Math.max(left, (int) Math.ceil(crossingB - 1));
+			if (inverseCx > 0) left = Math.max(left, (int) Math.ceil(crossingC - 1));
+			if (inverseAx < 0) right = Math.min(right, (int) Math.floor(crossingA + 1));
+			if (inverseBx < 0) right = Math.min(right, (int) Math.floor(crossingB + 1));
+			if (inverseCx < 0) right = Math.min(right, (int) Math.floor(crossingC + 1));
+			while (left <= right && !insideRow(left, rowA, rowB, limitC)) left++;
+			while (left <= right && !insideRow(right, rowA, rowB, limitC)) right--;
 			starts[row] = left;
 			ends[row] = right;
 		}
 
-		private boolean insideRow(int x, double rowA, double rowB)
+		private boolean insideRow(int x, double rowA, double rowB, double limitC)
 		{
 			double a = ax * (x - x2) + rowA, b = bx * (x - x2) + rowB;
-			return a >= -1e-6 && b >= -1e-6 && 1 - a - b >= -1e-6;
+			return a >= -1e-6 && b >= -1e-6 && 1 - a - b >= limitC;
 		}
 
 		private int coverageRow(int x, int y, int pixels, BillboardOcclusionMask debug)
@@ -1278,6 +1223,22 @@ public final class BillboardOcclusionMask
 				}
 			}
 			return bits;
+		}
+
+		private int textureCoverageRow(int x, int y, int pixels, BillboardOcclusionMask debug)
+		{
+			if (pixels == 0) return 0;
+			if (debug != null) debug.cutoutTexelTests += Integer.bitCount(pixels);
+			double rowA = ay * (y - y2), rowB = by * (y - y2);
+			int covered = 0;
+			for (int remaining = pixels; remaining != 0; remaining &= remaining - 1)
+			{
+				int dx = Integer.numberOfTrailingZeros(remaining);
+				double a = ax * (x + dx - x2) + rowA;
+				double b = bx * (x + dx - x2) + rowB;
+				if (coversTexture(a, b, 1d - a - b)) covered |= 1 << dx;
+			}
+			return covered;
 		}
 		private static int edgeCoverage(double origin, double dx, double dy)
 		{

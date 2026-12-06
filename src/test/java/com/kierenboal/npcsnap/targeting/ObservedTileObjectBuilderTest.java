@@ -1,7 +1,7 @@
 package com.kierenboal.npcsnap.targeting;
 
-import com.kierenboal.npcsnap.TestProxies;
-
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import net.runelite.api.Actor;
 import net.runelite.api.DecorativeObject;
 import net.runelite.api.GameObject;
@@ -14,6 +14,7 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import static com.kierenboal.npcsnap.TestProxies.method;
+import static com.kierenboal.npcsnap.TestProxies.methodSupplier;
 import static com.kierenboal.npcsnap.TestProxies.proxy;
 
 public class ObservedTileObjectBuilderTest
@@ -81,6 +82,69 @@ public class ObservedTileObjectBuilderTest
 		Assert.assertNull(observedGameObject(proxy(Projectile.class)));
 		Assert.assertNull(observedGameObject(proxy(GraphicsObject.class)));
 		Assert.assertNull(observedGameObject(proxy(TileItem.class)));
+	}
+
+	@Test
+	public void reuseChecksPositionPlaneHeightAndOrientation()
+	{
+		AtomicReference<LocalPoint> position = new AtomicReference<>(new LocalPoint(128, 256));
+		AtomicInteger plane = new AtomicInteger(1);
+		AtomicInteger height = new AtomicInteger(-100);
+		AtomicInteger orientation = new AtomicInteger(512);
+		GameObject object = proxy(GameObject.class, method("getRenderable", proxy(Renderable.class)),
+			methodSupplier("getLocalLocation", position::get), methodSupplier("getPlane", plane::get),
+			methodSupplier("getZ", height::get), methodSupplier("getModelOrientation", orientation::get));
+
+		ObservedTileObject original = ObservedTileObjectBuilder.build(object);
+		position.set(new LocalPoint(128, 256));
+		Assert.assertSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+
+		position.set(new LocalPoint(128, 256, 5));
+		Assert.assertNotSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+		position.set(new LocalPoint(128, 272));
+		Assert.assertNotSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+		position.set(new LocalPoint(128, 256));
+
+		plane.set(2);
+		Assert.assertNotSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+		plane.set(1);
+		height.set(-110);
+		Assert.assertNotSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+		height.set(-100);
+		orientation.set(768);
+		ObservedTileObject turned = ObservedTileObjectBuilder.buildOrReuse(object, original);
+		Assert.assertNotSame(original, turned);
+		Assert.assertEquals(768, turned.parts.get(0).modelOrientation);
+	}
+
+	@Test
+	public void reuseChecksRenderableIdentitiesAndDecorativeOffsets()
+	{
+		AtomicReference<Renderable> first = new AtomicReference<>(proxy(Renderable.class));
+		Renderable second = proxy(Renderable.class);
+		AtomicInteger offset = new AtomicInteger(12);
+		DecorativeObject object = proxy(DecorativeObject.class,
+			method("getLocalLocation", new LocalPoint(128, 256)), methodSupplier("getRenderable", first::get),
+			method("getRenderable2", second), methodSupplier("getXOffset2", offset::get));
+
+		ObservedTileObject original = ObservedTileObjectBuilder.build(object);
+		Assert.assertSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+
+		offset.set(24);
+		ObservedTileObject moved = ObservedTileObjectBuilder.buildOrReuse(object, original);
+		Assert.assertNotSame(original, moved);
+		Assert.assertEquals(new LocalPoint(152, 256), moved.parts.get(1).localPoint);
+
+		first.set(proxy(Renderable.class));
+		ObservedTileObject replaced = ObservedTileObjectBuilder.buildOrReuse(object, moved);
+		Assert.assertNotSame(moved, replaced);
+		Assert.assertSame(first.get(), replaced.parts.get(0).renderable);
+
+		first.set(null);
+		ObservedTileObject secondOnly = ObservedTileObjectBuilder.buildOrReuse(object, replaced);
+		Assert.assertEquals(1, secondOnly.parts.size());
+		Assert.assertSame(second, secondOnly.parts.get(0).renderable);
+		Assert.assertSame(secondOnly, ObservedTileObjectBuilder.buildOrReuse(object, secondOnly));
 	}
 
 	private static ObservedTileObject observedGameObject(Renderable renderable)

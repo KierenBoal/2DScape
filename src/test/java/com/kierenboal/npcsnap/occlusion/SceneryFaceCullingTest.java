@@ -16,13 +16,16 @@ public class SceneryFaceCullingTest
 {
 	@Test public void acceleratedStaticFacesMatchFullTraversal()
 	{
-		Fixture accelerated = new Fixture(true), reference = new Fixture(false);
-		BillboardOcclusionMask fast = accelerated.collect(), full = reference.collect();
-		assertTrue(accelerated.collector.occluders().size() > 0);
-		assertEquals(reference.collector.occluders().size(), accelerated.collector.occluders().size());
-		for (int y = 220; y < 320; y += 2)
+		for (int orientation : new int[] {0, 96})
 		{
-			for (int x = 350; x < 450; x += 2) assertEquals(full.transmittanceAt(x, y, 2048d, null, null), fast.transmittanceAt(x, y, 2048d, null, null));
+			Fixture accelerated = new Fixture(true, orientation), reference = new Fixture(false, orientation);
+			BillboardOcclusionMask fast = accelerated.collect(), full = reference.collect();
+			assertTrue(accelerated.collector.occluders().size() > 0);
+			assertEquals(reference.collector.occluders().size(), accelerated.collector.occluders().size());
+			for (int y = 220; y < 320; y += 2)
+			{
+				for (int x = 350; x < 450; x += 2) assertEquals(full.transmittanceAt(x, y, 2048d, null, null), fast.transmittanceAt(x, y, 2048d, null, null));
+			}
 		}
 	}
 
@@ -44,6 +47,19 @@ public class SceneryFaceCullingTest
 		fixture.collector.observeNestedTile(fixture.tile, fixture.view);
 		fixture.collect();
 		assertEquals(0, fixture.collector.occluders().size());
+	}
+
+	@Test public void replacementStaticVertexArrayRefreshesBetweenCollectionPasses()
+	{
+		Fixture fixture = new Fixture(true);
+		fixture.collect();
+		int initialCount = fixture.collector.occluders().size();
+		assertTrue(initialCount > 0);
+		fixture.x = fixture.x.clone();
+		for (int i = 0; i < fixture.x.length; i++) fixture.x[i] += 20_000f;
+		fixture.collector.collectTerrainOccluders(fixture.view,
+			List.of(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)), BillboardOcclusionQuality.HIGH);
+		assertEquals(initialCount, fixture.collector.occluders().size());
 	}
 
 	@Test
@@ -102,8 +118,12 @@ public class SceneryFaceCullingTest
 		final BillboardWorldOcclusionCollector collector;
 		final WorldView view;
 		final Tile tile;
-		final float[] x = new float[768];
+		float[] x = new float[768];
 		Fixture(boolean stable)
+		{
+			this(stable, 0);
+		}
+		Fixture(boolean stable, int orientation)
 		{
 			float[] y = new float[x.length], z = new float[x.length];
 			int[] a = new int[256], b = new int[256], c = new int[256];
@@ -118,11 +138,12 @@ public class SceneryFaceCullingTest
 				alpha[face] = (byte) (face % 2 == 0 ? 128 : 0);
 			}
 			Model model = proxy(Model.class, method("getVerticesCount", x.length), method("getFaceCount", a.length), method("getModelHeight", 200),
-				method("getVerticesX", x), method("getVerticesY", y), method("getVerticesZ", z),
+				methodSupplier("getVerticesX", () -> x), method("getVerticesY", y), method("getVerticesZ", z),
 				method("getFaceIndices1", a), method("getFaceIndices2", b), method("getFaceIndices3", c), method("getFaceTransparencies", alpha));
 			Renderable renderable = stable ? model : proxy(Renderable.class, method("getModel", model), method("getModelHeight", 200));
 			LocalPoint location = new LocalPoint(512, 1024);
-			GameObject object = proxy(GameObject.class, method("getLocalLocation", location), method("getRenderable", renderable));
+			GameObject object = proxy(GameObject.class, method("getLocalLocation", location), method("getRenderable", renderable),
+				method("getModelOrientation", orientation));
 			Tile[][][] tiles = new Tile[4][16][16];
 			tile = proxy(Tile.class, method("getPlane", 0), method("getSceneLocation", new Point(4, 8)), method("getGameObjects", new GameObject[] {object}));
 			tiles[0][4][8] = tile;
