@@ -4,6 +4,7 @@ import com.kierenboal.npcsnap.occlusion.BillboardOcclusionMask;
 
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.util.List;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -64,10 +65,8 @@ public class BillboardFrameBufferTest
 		for (BillboardFrameBuffer frame : new BillboardFrameBuffer[] {reference, optimized})
 		{
 			frame.begin(viewport.width, viewport.height);
-			for (PreparedBillboardDraw layer : new PreparedBillboardDraw[] {front, projected, sameOrder, back})
-			{
-				frame.blit(layer, viewport.x, viewport.y, viewport.width, viewport.height, false, frame == optimized);
-			}
+			frame.blitAll(List.of(back, sameOrder, projected, front), viewport.x, viewport.y,
+				viewport.width, viewport.height, false, frame == optimized);
 		}
 		org.junit.Assert.assertTrue(optimized.skippedPixels() > 0);
 		assertArrayEquals(framePixels(reference.image()), framePixels(optimized.image()));
@@ -128,6 +127,21 @@ public class BillboardFrameBufferTest
 	}
 
 	@Test
+	public void foregroundShadowStaysBehindEverySprite()
+	{
+		PreparedBillboardDraw rear = draw(image(2, 1, new int[] {0xFFFF0000, 0x80FF0000}), new Rectangle(0, 0, 2, 1), 1);
+		PreparedBillboardDraw front = draw(image(1, 1, new int[] {0xFF00FF00}), new Rectangle(3, 0, 1, 1), 2);
+		front.shadow = new BillboardRenderResult(new Rectangle(0, 0, 4, 1),
+			image(1, 1, new int[] {0x80000000}), new Rectangle(1, 1));
+		BillboardFrameBuffer frame = buffer();
+		frame.begin(4, 1);
+
+		frame.blitAll(List.of(rear, front), 0, 0, 4, 1, false, true);
+
+		assertArrayEquals(new int[] {0xFFFF0000, 0xBFAA0000, 0x80000000, 0xFF00FF00}, framePixels(frame.image()));
+	}
+
+	@Test
 	public void shadowsIgnoreSurfaceCutoffWhileBodyStillClips()
 	{
 		Rectangle bodyBounds = new Rectangle(0, 0, 1, 4);
@@ -146,7 +160,7 @@ public class BillboardFrameBufferTest
 			for (PreparedBillboardDraw shadow = draw.shadowDraw(); shadow != null; shadow = shadow.shadowDraw())
 			{
 				assertEquals(Integer.MAX_VALUE, shadow.surfaceOcclusionRow);
-				assertEquals(draw.paintOrder, shadow.paintOrder);
+				assertEquals(0, shadow.paintOrder);
 				assertEquals(draw.occlusionIgnoredTileObject, shadow.occlusionIgnoredTileObject);
 			}
 			for (boolean debug : new boolean[] {false, true})

@@ -116,10 +116,7 @@ public final class CrowdRenderBenchmark
 	void composite(boolean debug)
 	{
 		frame.begin(viewport.width, viewport.height);
-		for (int i = draws.size() - 1; i >= 0; i--)
-		{
-			frame.blit(draws.get(i), 0, 0, viewport.width, viewport.height, debug, !debug);
-		}
+		frame.blitAll(draws, 0, 0, viewport.width, viewport.height, debug, !debug);
 	}
 
 	void measure(boolean dense, boolean debug)

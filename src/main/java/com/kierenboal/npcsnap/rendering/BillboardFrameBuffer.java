@@ -12,6 +12,7 @@ import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.Arrays;
+import java.util.List;
 import net.runelite.api.TileObject;
 
 @RequiredArgsConstructor
@@ -189,54 +190,80 @@ public final class BillboardFrameBuffer
 		blit(draw, viewportX, viewportY, viewportWidth, viewportHeight, drawOccludedPixels, false);
 	}
 
+	/** Composites sprites supplied in ascending paint order, with all shadows behind them. */
+	public void blitAll(List<PreparedBillboardDraw> draws, int viewportX, int viewportY, int viewportWidth,
+		int viewportHeight, boolean debug, boolean proveOcclusion)
+	{
+		for (int i = draws.size() - 1; i >= 0; i--)
+		{
+			blitDraw(draws.get(i), viewportX, viewportY, viewportWidth, viewportHeight, debug, proveOcclusion);
+		}
+		// The framebuffer blends front-to-back, so the lowest-priority layers go last.
+		for (int i = draws.size() - 1; i >= 0; i--)
+		{
+			blitShadows(draws.get(i), viewportX, viewportY, viewportWidth, viewportHeight, debug, proveOcclusion);
+		}
+	}
+
 	public boolean blit(PreparedBillboardDraw draw, int viewportX, int viewportY, int viewportWidth,
+		int viewportHeight, boolean debug, boolean proveOcclusion)
+	{
+		boolean hidden = blitDraw(draw, viewportX, viewportY, viewportWidth, viewportHeight, debug, proveOcclusion);
+		blitShadows(draw, viewportX, viewportY, viewportWidth, viewportHeight, debug, proveOcclusion);
+		return hidden;
+	}
+
+	private void blitShadows(PreparedBillboardDraw draw, int viewportX, int viewportY, int viewportWidth,
+		int viewportHeight, boolean debug, boolean proveOcclusion)
+	{
+		for (PreparedBillboardDraw shadow = draw == null ? null : draw.shadowDraw(); shadow != null; shadow = shadow.shadowDraw())
+		{
+			blitDraw(shadow, viewportX, viewportY, viewportWidth, viewportHeight, debug, proveOcclusion);
+		}
+	}
+
+	private boolean blitDraw(PreparedBillboardDraw draw, int viewportX, int viewportY, int viewportWidth,
 		int viewportHeight, boolean debug, boolean proveOcclusion)
 	{
 		if (draw == null || draw.image == null || draw.bounds == null || draw.bounds.isEmpty()
 			|| !(draw.image.getRaster().getDataBuffer() instanceof DataBufferInt))
 			return false;
 
-		boolean hidden = false;
-		for (PreparedBillboardDraw layer = draw; layer != null; layer = layer.shadowDraw())
+		int left = Math.max(draw.bounds.x, viewportX);
+		int top = Math.max(draw.bounds.y, viewportY);
+		int right = Math.min(draw.bounds.x + draw.bounds.width, viewportX + viewportWidth);
+		int bottom = Math.min(draw.bounds.y + draw.bounds.height, viewportY + viewportHeight);
+		if (!debug) bottom = Math.min(bottom, draw.surfaceOcclusionRow);
+		clipped.setBounds(left, top, right - left, bottom - top);
+		boolean highlight = draw.highlightWidth > 0;
+		if (clipped.isEmpty() && !highlight) return false;
+		// Paint order can only increase between clears for representable orders.
+		if (draw.paintOrder > Character.MAX_VALUE && provedBlocks)
 		{
-			int left = Math.max(layer.bounds.x, viewportX);
-			int top = Math.max(layer.bounds.y, viewportY);
-			int right = Math.min(layer.bounds.x + layer.bounds.width, viewportX + viewportWidth);
-			int bottom = Math.min(layer.bounds.y + layer.bounds.height, viewportY + viewportHeight);
-			if (!debug) bottom = Math.min(bottom, layer.surfaceOcclusionRow);
-			clipped.setBounds(left, top, right - left, bottom - top);
-			boolean highlight = layer.highlightWidth > 0;
-			if (clipped.isEmpty() && !highlight) continue;
-			// Paint order can only increase between clears for representable orders.
-			if (layer.paintOrder > Character.MAX_VALUE && provedBlocks)
-			{
-				Arrays.fill(blockOrder, (char) 0);
-				provedBlocks = false;
-			}
-			boolean checkBlocks = proveOcclusion && !debug && layer.paintOrder >= 0
-				&& layer.paintOrder <= Character.MAX_VALUE && clipped.width >= BLOCK_WIDTH * 4;
-			boolean covered = checkBlocks && coveredRectangle(viewportX, viewportY, layer.paintOrder);
-			if (covered && !highlight)
-			{
-				skippedPixels += (long) clipped.width * clipped.height;
-				if (layer == draw) hidden = true;
-				continue;
-			}
-			BillboardDepthSurface depth = occlusionMask.coveredCellCount() == 0 ? null : depthSurfaceFactory.create(layer);
-			if (proveOcclusion && layer.highlightWidth <= 0 && isFullyOccluded(layer, depth))
-			{
-				skippedPixels += (long) clipped.width * clipped.height;
-				if (layer == draw) hidden = true;
-				continue;
-			}
-			if (!covered && !clipped.isEmpty())
-			{
-				touch(clipped, viewportX, viewportY);
-				blitLayer(layer, viewportX, viewportY, viewportWidth, debug, depth, checkBlocks);
-			}
-			if (highlight) blitHighlight(layer, viewportX, viewportY, depth);
+			Arrays.fill(blockOrder, (char) 0);
+			provedBlocks = false;
 		}
-		return hidden;
+		boolean checkBlocks = proveOcclusion && !debug && draw.paintOrder >= 0
+			&& draw.paintOrder <= Character.MAX_VALUE && clipped.width >= BLOCK_WIDTH * 4;
+		boolean covered = checkBlocks && coveredRectangle(viewportX, viewportY, draw.paintOrder);
+		if (covered && !highlight)
+		{
+			skippedPixels += (long) clipped.width * clipped.height;
+			return true;
+		}
+		BillboardDepthSurface depth = occlusionMask.coveredCellCount() == 0 ? null : depthSurfaceFactory.create(draw);
+		if (proveOcclusion && !highlight && isFullyOccluded(draw, depth))
+		{
+			skippedPixels += (long) clipped.width * clipped.height;
+			return true;
+		}
+		if (!covered && !clipped.isEmpty())
+		{
+			touch(clipped, viewportX, viewportY);
+			blitLayer(draw, viewportX, viewportY, viewportWidth, debug, depth, checkBlocks);
+		}
+		if (highlight) blitHighlight(draw, viewportX, viewportY, depth);
+		return false;
 	}
 
 	private void blitLayer(PreparedBillboardDraw draw, int viewportX, int viewportY,

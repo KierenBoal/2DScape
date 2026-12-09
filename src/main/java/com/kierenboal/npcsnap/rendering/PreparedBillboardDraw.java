@@ -32,7 +32,8 @@ public final class PreparedBillboardDraw
 	}
 	private PreparedBillboardDraw(PreparedBillboardDraw parent, BillboardRenderResult result)
 	{
-		this.request=parent.request; this.result=result; this.shadow=result.shadow; this.paintOrder=parent.paintOrder;
+		this.request=parent.request; this.result=result; this.shadow=result.shadow;
+		this.paintOrder = 0;
 		this.image=result.image; this.bounds=result.bounds; this.sourceBounds=result.sourceBounds;
 		this.geometry=result.geometry; this.occlusionIgnoredTileObject=parent.occlusionIgnoredTileObject;
 		// Ground/water submersion clips the body, not its projected shadow.

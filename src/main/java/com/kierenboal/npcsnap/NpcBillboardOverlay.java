@@ -1538,11 +1538,7 @@ class NpcBillboardOverlay extends Overlay
 			boolean proveOcclusion = !debugPixels && !debugLogging;
 			try (Timer timer = performanceMetrics.time("Composite billboards"))
 			{
-				for (int i = preparedDraws.size() - 1; i >= 0; i--)
-				{
-					PreparedBillboardDraw draw = preparedDraws.get(i);
-					frameBuffer.blit(draw, viewportX, viewportY, viewportWidth, viewportHeight, debugPixels, proveOcclusion);
-				}
+				frameBuffer.blitAll(preparedDraws, viewportX, viewportY, viewportWidth, viewportHeight, debugPixels, proveOcclusion);
 			}
 
 			frameBuffer.present(graphics, viewportX, viewportY, tint);
