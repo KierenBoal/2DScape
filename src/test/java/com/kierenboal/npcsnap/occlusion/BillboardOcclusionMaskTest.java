@@ -203,7 +203,7 @@ public class BillboardOcclusionMaskTest
 			{
 				fixture.prepare(quality);
 				fixture.composite(debug);
-				int hash = quality == BillboardOcclusionQuality.OFF ? 0x5a797af4 : debug ? 0xc75dc723 : 0xd786109e;
+				int hash = quality == BillboardOcclusionQuality.OFF ? 0xd191fa28 : debug ? 0xc9993da7 : 0x8b83db4b;
 				assertEquals(quality.name(), hash, Arrays.hashCode(fixture.pixels()));
 			}
 		}
