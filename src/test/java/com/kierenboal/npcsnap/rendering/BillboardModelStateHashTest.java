@@ -17,9 +17,9 @@ public class BillboardModelStateHashTest
 		Model changedHeight = model(3, 101, new float[] {1, 2, 3}, new byte[] {0, 1, 2});
 		Model changedAlpha = model(3, 100, new float[] {1, 2, 3}, new byte[] {0, 9, 2});
 
-		assertNotEquals(BillboardModelStateHash.hash(base), BillboardModelStateHash.hash(changedMiddle));
-		assertNotEquals(BillboardModelStateHash.hash(base), BillboardModelStateHash.hash(changedHeight));
-		assertNotEquals(BillboardModelStateHash.hash(base), BillboardModelStateHash.hash(changedAlpha));
+		assertNotEquals(ModelStateHash.hash(base), ModelStateHash.hash(changedMiddle));
+		assertNotEquals(ModelStateHash.hash(base), ModelStateHash.hash(changedHeight));
+		assertNotEquals(ModelStateHash.hash(base), ModelStateHash.hash(changedAlpha));
 	}
 
 	private static Model model(int vertexCount, int height, float[] vertices, byte[] transparencies)

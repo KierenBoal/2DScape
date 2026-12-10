@@ -44,7 +44,7 @@ public class BillboardTextureResolverTest
 	public void reusesCachedEntryForTheSamePixelArray()
 	{
 		int[] pixels = {1, 2, 3, 4};
-		BillboardTextureResolver resolver = resolver(provider(new Texture[] {texture(pixels, 0f, 0f)}));
+		TextureResolver resolver = resolver(provider(new Texture[] {texture(pixels, 0f, 0f)}));
 
 		TextureSample first = resolver.resolveTextureSample(0, 10L, -1);
 		TextureSample second = resolver.resolveTextureSample(0, 20L, -1);
@@ -64,10 +64,10 @@ public class BillboardTextureResolverTest
 		Texture staticTexture = texture(new int[] {1, 2, 3, 4}, 0f, 0f);
 		Model animatedModel = TestProxies.proxy(Model.class, TestProxies.method("getFaceTextures", new short[] {-1, 1, 0}));
 		Model staticModel = TestProxies.proxy(Model.class, TestProxies.method("getFaceTextures", new short[] {1, -1}));
-		BillboardTextureResolver resolver = new BillboardTextureResolver(TestProxies.proxy(Client.class,
+		TextureResolver resolver = new TextureResolver(TestProxies.proxy(Client.class,
 			TestProxies.method("isGpu", true), TestProxies.methodSupplier("getGameCycle", cycle::get),
 			TestProxies.method("getTextureProvider", provider(new Texture[] {moving, staticTexture}))));
-		int scene = BillboardTextureResolver.SCENE_TEXTURES;
+		int scene = TextureResolver.SCENE_TEXTURES;
 		assertEquals(0.25f, resolver.resolveTextureSample(0, 0, scene).uOffset, 0f);
 		assertEquals(0f, resolver.resolveTextureSample(1, 0, scene).uOffset, 0f);
 		assertEquals(17, resolver.animatedTextureOffsetStateHash(animatedModel, scene, 0));
@@ -86,13 +86,13 @@ public class BillboardTextureResolverTest
 
 		TextureSample cape = resolver.resolveTextureSample(0, 500, ItemID.TZHAAR_CAPE_FIRE);
 		assertEquals(0f, cape.uOffset, 0f);
-		assertEquals(BillboardAnimatedTextures.vOffset(500, moving), cape.vOffset, 0f);
+		assertEquals(AnimatedTextures.vOffset(500, moving), cape.vOffset, 0f);
 	}
 
 	@Test
 	public void computesDefaultAndMappedUvs()
 	{
-		BillboardTextureResolver resolver = resolver(null);
+		TextureResolver resolver = resolver(null);
 		Model defaultModel = TestProxies.proxy(Model.class,
 			TestProxies.method("getTextureFaces", null));
 		TextureUvs defaults = resolver.computeTextureUvs(defaultModel, 0);
@@ -114,10 +114,10 @@ public class BillboardTextureResolverTest
 		assertEquals(0f, mapped.v2, 0.0001f);
 	}
 
-	private static BillboardTextureResolver resolver(TextureProvider provider)
+	private static TextureResolver resolver(TextureProvider provider)
 	{
 		Client client = TestProxies.proxy(Client.class, TestProxies.method("getTextureProvider", provider));
-		return new BillboardTextureResolver(client);
+		return new TextureResolver(client);
 	}
 
 	private static TextureProvider provider(Texture[] textures)

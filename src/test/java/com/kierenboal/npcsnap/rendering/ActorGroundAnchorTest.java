@@ -26,10 +26,10 @@ public class ActorGroundAnchorTest
 			methodSupplier("getModel",()->{ throw new AssertionError("Ground anchor must not retrieve the model"); }),
 			methodSupplier("getModelHeight",()->{ throw new AssertionError("Ground anchor must not use animated height"); }),
 			methodSupplier("getAnimationHeightOffset",()->{ throw new AssertionError("Ground anchor must not use flight offset"); }));
-		ActorGroundAnchor anchor=ActorGroundAnchor.resolve(client,new BillboardDepthCalculator(client),actor);
+		ActorGroundAnchor anchor=ActorGroundAnchor.resolve(client,new SceneProjection(client),actor);
 		assertNotNull(anchor); assertSame(point,anchor.localPoint); assertEquals(-100,anchor.height,0);
 		assertEquals(Math.sqrt(128d*128+1640d*1640+500d*500),anchor.cameraDistance,1e-8);
-		BillboardCanvasPoint expected=new BillboardDepthCalculator(client).projectCanvasPoint(640,640,-100);
+		CanvasPoint expected=new SceneProjection(client).projectCanvasPoint(640,640,-100);
 		assertEquals(expected.x,anchor.canvas.x,0); assertEquals(expected.y,anchor.canvas.y,0);
 	}
 	@Test public void nestedAnchorUsesTheTransformedDeckRatherThanTheSea()
@@ -45,7 +45,7 @@ public class ActorGroundAnchorTest
 		Client client=proxy(Client.class,method("getTopLevelWorldView",top),method("getScale",512),method("getViewportWidth",800),method("getViewportHeight",600));
 		Actor actor=proxy(Actor.class,method("getWorldView",nested),method("getLocalLocation",new LocalPoint(64,96,nested)),
 			method("getAnimationHeightOffset",250),method("getModelHeight",700));
-		BillboardDepthCalculator calculator=new BillboardDepthCalculator(client);
+		SceneProjection calculator=new SceneProjection(client);
 		ActorGroundAnchor anchor=ActorGroundAnchor.resolve(client,calculator,actor);
 		assertNotNull(anchor); assertEquals(608,anchor.localPoint.getX()); assertEquals(960,anchor.localPoint.getY());
 		assertEquals(70,anchor.height,0);
@@ -55,7 +55,7 @@ public class ActorGroundAnchorTest
 	@Test public void unresolvedActorsDoNotProduceInvalidAnchors()
 	{
 		Client client=proxy(Client.class);
-		assertNull(ActorGroundAnchor.resolve(client,new BillboardDepthCalculator(client),null));
-		assertNull(ActorGroundAnchor.resolve(client,new BillboardDepthCalculator(client),proxy(Actor.class)));
+		assertNull(ActorGroundAnchor.resolve(client,new SceneProjection(client),null));
+		assertNull(ActorGroundAnchor.resolve(client,new SceneProjection(client),proxy(Actor.class)));
 	}
 }

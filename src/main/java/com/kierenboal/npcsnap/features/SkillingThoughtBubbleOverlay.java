@@ -1,9 +1,9 @@
 package com.kierenboal.npcsnap.features;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
+import com.kierenboal.npcsnap.rendering.PreparedDraw;
 import com.kierenboal.npcsnap.rendering.ScreenFade;
-import com.kierenboal.npcsnap.targeting.BillboardWorldViewVisibility;
+import com.kierenboal.npcsnap.targeting.WorldViewVisibility;
 
 import java.awt.AlphaComposite;
 import java.awt.Color;
@@ -58,7 +58,7 @@ public class SkillingThoughtBubbleOverlay
 	private final SkillIconManager skillIconManager;
 	private final SkillingBubbleAnimation animation;
 	private final Map<Skill, BufferedImage> skillImages = new EnumMap<>(Skill.class);
-	private final BillboardWorldViewVisibility worldViewVisibility;
+	private final WorldViewVisibility worldViewVisibility;
 	@Inject private ScreenFade screenFade;
 
 	@Inject
@@ -68,7 +68,7 @@ public class SkillingThoughtBubbleOverlay
 		SkillingActivityTracker skillingActivityTracker,
 		SpriteManager spriteManager,
 		SkillIconManager skillIconManager,
-		BillboardWorldViewVisibility worldViewVisibility
+		WorldViewVisibility worldViewVisibility
 	)
 	{
 		this.client = client;
@@ -80,7 +80,7 @@ public class SkillingThoughtBubbleOverlay
 		this.animation = skillingActivityTracker.animation();
 	}
 
-	public void render(Graphics2D graphics, List<PreparedBillboardDraw> draws, ScreenFade.Tint tint)
+	public void render(Graphics2D graphics, List<PreparedDraw> draws, ScreenFade.Tint tint)
 	{
 		if (!config.enableSkillingBubbles())
 		{
@@ -124,9 +124,9 @@ public class SkillingThoughtBubbleOverlay
 		}
 	}
 
-	private Point getBubbleAnchor(Player player, List<PreparedBillboardDraw> draws)
+	private Point getBubbleAnchor(Player player, List<PreparedDraw> draws)
 	{
-		for (PreparedBillboardDraw draw : draws)
+		for (PreparedDraw draw : draws)
 		{
 			if (draw.request.renderable == player && draw.image != null && draw.bounds != null && !draw.bounds.isEmpty())
 			{

@@ -2,8 +2,8 @@ package com.kierenboal.npcsnap;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.state.BillboardRedrawReason;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.state.RedrawReason;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -23,17 +23,17 @@ public class NpcSnapDebugTest
 		assertEquals(false,new NpcSnapConfig() {}.debugDrawBillboardOutline());
 		assertEquals(false,config.debugDrawBillboardOutline());
 		NpcSnapDebug debug=new NpcSnapDebug(config);
-		BillboardDrawGeometry geometry=BillboardDrawGeometry.projected(
-			com.kierenboal.npcsnap.rendering.BillboardProjectedQuad.create(
-				new com.kierenboal.npcsnap.rendering.BillboardCanvasPoint(10,20,100,0,0),
-				new com.kierenboal.npcsnap.rendering.BillboardCanvasPoint(40,10,100,0,0),
-				new com.kierenboal.npcsnap.rendering.BillboardCanvasPoint(60,40,100,0,0),
-				new com.kierenboal.npcsnap.rendering.BillboardCanvasPoint(30,50,100,0,0),
+		DrawGeometry geometry=DrawGeometry.projected(
+			com.kierenboal.npcsnap.rendering.ProjectedQuad.create(
+				new com.kierenboal.npcsnap.rendering.CanvasPoint(10,20,100,0,0),
+				new com.kierenboal.npcsnap.rendering.CanvasPoint(40,10,100,0,0),
+				new com.kierenboal.npcsnap.rendering.CanvasPoint(60,40,100,0,0),
+				new com.kierenboal.npcsnap.rendering.CanvasPoint(30,50,100,0,0),
 				new Rectangle(0,0,8,8),new Rectangle(0,0,8,8)));
 		BufferedImage texture=new BufferedImage(8,8,BufferedImage.TYPE_INT_ARGB);
-		com.kierenboal.npcsnap.rendering.BillboardRenderResult second=new com.kierenboal.npcsnap.rendering.BillboardRenderResult(
-			BillboardDrawGeometry.rectangular(new Rectangle(70,60,10,10)),texture,new Rectangle(8,8));
-		com.kierenboal.npcsnap.rendering.BillboardRenderResult shadow=new com.kierenboal.npcsnap.rendering.BillboardRenderResult(
+		com.kierenboal.npcsnap.rendering.RenderResult second=new com.kierenboal.npcsnap.rendering.RenderResult(
+			DrawGeometry.rectangular(new Rectangle(70,60,10,10)),texture,new Rectangle(8,8));
+		com.kierenboal.npcsnap.rendering.RenderResult shadow=new com.kierenboal.npcsnap.rendering.RenderResult(
 			geometry,texture,new Rectangle(8,8),second);
 		BufferedImage image=new BufferedImage(100,100,BufferedImage.TYPE_INT_ARGB);
 		Graphics2D graphics=image.createGraphics();
@@ -58,8 +58,8 @@ public class NpcSnapDebugTest
 	public void metricsDrawingClipsToViewportMarginsIncludingTinyViews()
 	{
 		java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
-		com.kierenboal.npcsnap.state.BillboardPerformanceMetrics timings =
-			new com.kierenboal.npcsnap.state.BillboardPerformanceMetrics(clock::get);
+		com.kierenboal.npcsnap.state.RenderMetrics timings =
+			new com.kierenboal.npcsnap.state.RenderMetrics(clock::get);
 		timings.beginFrame(true);
 		clock.set(500_000_000L);
 		timings.finishFrame();
@@ -105,9 +105,9 @@ public class NpcSnapDebugTest
 			Graphics2D graphics = image.createGraphics();
 			try
 			{
-				debug.drawBillboardDebugForeground(graphics, NpcSnapDebug.RenderDebug.forGeometry(
-					BillboardDrawGeometry.rectangular(new Rectangle(20, 20, 180, 160)), 0, width, 123, false, null,
-					EnumSet.of(BillboardRedrawReason.FRAME_COUNT, BillboardRedrawReason.ACTOR_RESIZE)));
+				debug.drawBillboardDebugForeground(graphics, new NpcSnapDebug.RenderDebug(
+					DrawGeometry.rectangular(new Rectangle(20, 20, 180, 160)), 0, width, 123, false, null,
+					EnumSet.of(RedrawReason.FRAME_COUNT, RedrawReason.ACTOR_RESIZE)));
 			}
 			finally
 			{
@@ -149,9 +149,9 @@ public class NpcSnapDebugTest
 			try
 			{
 				new NpcSnapDebug(config).drawBillboardDebugForeground(graphics,
-					NpcSnapDebug.RenderDebug.forGeometry(
-						BillboardDrawGeometry.rectangular(new Rectangle(20, 20, 60, 60)),
-						42, 0, 0, false, null, EnumSet.noneOf(BillboardRedrawReason.class)));
+					new NpcSnapDebug.RenderDebug(
+						DrawGeometry.rectangular(new Rectangle(20, 20, 60, 60)),
+						42, 0, 0, false, null, EnumSet.noneOf(RedrawReason.class)));
 			}
 			finally
 			{
@@ -182,9 +182,9 @@ public class NpcSnapDebugTest
 		try
 		{
 			new NpcSnapDebug(config).drawBillboardDebugForeground(graphics,
-				NpcSnapDebug.RenderDebug.forGeometry(
-					BillboardDrawGeometry.rectangular(new Rectangle(20, 20, 40, 40)),
-					0, 0, 0, true, Color.MAGENTA, EnumSet.noneOf(BillboardRedrawReason.class)));
+				new NpcSnapDebug.RenderDebug(
+					DrawGeometry.rectangular(new Rectangle(20, 20, 40, 40)),
+					0, 0, 0, true, Color.MAGENTA, EnumSet.noneOf(RedrawReason.class)));
 		}
 		finally
 		{

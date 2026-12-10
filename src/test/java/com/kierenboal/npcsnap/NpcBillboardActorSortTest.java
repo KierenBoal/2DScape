@@ -1,6 +1,6 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.rendering.BillboardPaintOrder;
+import com.kierenboal.npcsnap.rendering.PaintOrder;
 import com.kierenboal.npcsnap.targeting.*;
 import java.awt.Rectangle;
 import java.util.Arrays;
@@ -27,8 +27,8 @@ public class NpcBillboardActorSortTest
 		NPC flying=proxy(NPC.class,method("getIndex",1),method("getWorldView",view),method("getLocalLocation",nearPoint),
 			method("getFootprintSize",128),method("getAnimationHeightOffset",200));
 		NPC background=proxy(NPC.class,method("getIndex",2),method("getWorldView",view),method("getLocalLocation",farPoint),method("getFootprintSize",128));
-		BillboardTarget near=BillboardTarget.forRenderable(BillboardTargetType.NPC,ClassifiedObjectType.UNKNOWN,flying,1,nearPoint,0);
-		BillboardTarget far=BillboardTarget.forRenderable(BillboardTargetType.NPC,ClassifiedObjectType.UNKNOWN,background,999,farPoint,0);
+		SpriteTarget near=SpriteTarget.forRenderable(TargetType.NPC,ObjectClassification.UNKNOWN,flying,1,nearPoint,0);
+		SpriteTarget far=SpriteTarget.forRenderable(TargetType.NPC,ObjectClassification.UNKNOWN,background,999,farPoint,0);
 		Rectangle backgroundBounds=new Rectangle(200,100,100,200);
 		int anchor=overlay.sortBottomY(near,new Rectangle(200,0,100,100));
 		double distance=overlay.sortDepth(near);
@@ -38,10 +38,10 @@ public class NpcBillboardActorSortTest
 			Rectangle flyingBounds=new Rectangle(200,0,100,bottom);
 			assertEquals(anchor,overlay.sortBottomY(near,flyingBounds));
 			assertEquals(distance,overlay.sortDepth(near),0);
-			List<String> ordered=BillboardPaintOrder.sort(Arrays.asList(
-				new BillboardPaintOrder.Entry<>("flying",flyingBounds,1,BillboardPaintOrder.NO_PRIORITY_GROUP,
+			List<String> ordered=PaintOrder.sort(Arrays.asList(
+				new PaintOrder.Entry<>("flying",flyingBounds,1,PaintOrder.NO_PRIORITY_GROUP,
 					overlay.sortBottomY(near,flyingBounds),overlay.sortDepth(near), false,1),
-				new BillboardPaintOrder.Entry<>("background",backgroundBounds,1,BillboardPaintOrder.NO_PRIORITY_GROUP,
+				new PaintOrder.Entry<>("background",backgroundBounds,1,PaintOrder.NO_PRIORITY_GROUP,
 					overlay.sortBottomY(far,backgroundBounds),overlay.sortDepth(far), false,2)));
 			assertEquals(Arrays.asList("background","flying"),ordered);
 		}
@@ -50,7 +50,7 @@ public class NpcBillboardActorSortTest
 	{
 		Client client=proxy(Client.class); NpcSnapConfig config=new NpcSnapConfig() {};
 		NpcBillboardOverlay overlay=new NpcBillboardOverlay(client,null,config,new NpcSnapDebug(config),null, null);
-		BillboardTarget target=BillboardTarget.forRenderable(BillboardTargetType.NPC,ClassifiedObjectType.UNKNOWN,
+		SpriteTarget target=SpriteTarget.forRenderable(TargetType.NPC,ObjectClassification.UNKNOWN,
 			proxy(NPC.class),123,new LocalPoint(640,640),0);
 		assertEquals(50,overlay.sortBottomY(target,new Rectangle(0,10,20,40)));
 		assertEquals(123,overlay.sortDepth(target),0);

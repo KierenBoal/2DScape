@@ -17,12 +17,12 @@ public final class ShadowExportImage
 	public final Rectangle bounds;
 
 	public static ShadowExportImage render(SpriteCapture capture, ShadowLighting lighting, Color color,
-		ShadowLightVector light, double pitch, BillboardCanvasPoint groundOrigin)
+		ShadowLightVector light, double pitch, CanvasPoint groundOrigin)
 	{
 		BufferedImage sprite = capture.image;
 		Rectangle bounds = new Rectangle(0, 0, sprite.getWidth(), sprite.getHeight());
 		SpriteShadowMask mask = capture.shadow;
-		BillboardDrawGeometry geometry = null;
+		DrawGeometry geometry = null;
 		if (mask != null && color.getAlpha() != 0)
 		{
 			if (lighting != ShadowLighting.DIRECTIONAL_DOWN)
@@ -32,7 +32,7 @@ public final class ShadowExportImage
 			}
 			else
 			{
-				BillboardDrawGeometry spriteGeometry = BillboardDrawGeometry.rectangular(bounds);
+				DrawGeometry spriteGeometry = DrawGeometry.rectangular(bounds);
 				geometry = groundOrigin == null ? ShadowProjection.downward(mask, spriteGeometry, lighting)
 					: ShadowProjection.downward(mask, spriteGeometry, lighting, groundOrigin);
 			}
@@ -42,7 +42,7 @@ public final class ShadowExportImage
 		if (geometry != null)
 		{
 			BufferedImage shadow = mask.tinted(color);
-			BillboardProjectedQuad.Sample sample = new BillboardProjectedQuad.Sample();
+			ProjectedQuad.Sample sample = new ProjectedQuad.Sample();
 			for (int y = geometry.bounds.y; y < geometry.bounds.getMaxY(); y++)
 			{
 				for (int x = geometry.bounds.x; x < geometry.bounds.getMaxX(); x++)
@@ -52,7 +52,7 @@ public final class ShadowExportImage
 						Math.min(shadow.getWidth() - 1, (int)(sample.u * shadow.getWidth())),
 						Math.min(shadow.getHeight() - 1, (int)(sample.v * shadow.getHeight())));
 					int dx = x - bounds.x, dy = y - bounds.y;
-					out.setRGB(dx, dy, BillboardTriangleRasterizer.blendPixel(out.getRGB(dx, dy), pixel));
+					out.setRGB(dx, dy, TriangleRasterizer.blendPixel(out.getRGB(dx, dy), pixel));
 				}
 			}
 		}
@@ -62,27 +62,20 @@ public final class ShadowExportImage
 		return new ShadowExportImage(out, bounds);
 	}
 
-	private static BillboardDrawGeometry obliqueGeometry(SpriteShadowMask mask, ShadowLightVector light, double pitch, BillboardCanvasPoint groundOrigin)
+	private static DrawGeometry obliqueGeometry(SpriteShadowMask mask, ShadowLightVector light, double pitch, CanvasPoint groundOrigin)
 	{
 		// The caller supplies the light vector in the requested export view.
 		double sin = Math.max(0.25, Math.abs(Math.sin(pitch)));
 		double[] basis=ShadowProjection.groundBasis(mask,0,light);
 		double anchorX=groundOrigin==null ? mask.centerX : groundOrigin.x;
 		double anchorY=groundOrigin==null ? mask.feet+1 : groundOrigin.y;
-		BillboardCanvasPoint[] corners = new BillboardCanvasPoint[4];
+		CanvasPoint[] corners = new CanvasPoint[4];
 		for (int i = 0; i < 4; i++)
 		{
 			double x = mask.cornerX(i) - mask.centerX;
 			double y = mask.cornerY(i) - (mask.feet + 1);
-			corners[i] = new BillboardCanvasPoint(anchorX+x*basis[0]+y*basis[2],anchorY-sin*(x*basis[1]+y*basis[3]),100,0,0);
+			corners[i] = new CanvasPoint(anchorX+x*basis[0]+y*basis[2],anchorY-sin*(x*basis[1]+y*basis[3]),100,0,0);
 		}
-		if (light.usesGroundAlignedWidth())
-		{
-			return ShadowProjection.quad(corners, mask);
-		}
-		double minimumWidth=mask.fullResolution || Math.hypot(light.x,light.y)>1e-6
-			? ShadowProjection.minimumCastWidth(mask,mask.image.getWidth()) : 0;
-		if(mask.fullResolution) ShadowProjection.limitCastLength(corners,mask,anchorX,anchorY,Math.max(2,mask.visibleHeight*0.5));
-		return ShadowProjection.quad(corners,mask,anchorX,anchorY,minimumWidth);
+		return ShadowProjection.groundQuad(corners, mask, light, anchorX, anchorY, null, null);
 	}
 }

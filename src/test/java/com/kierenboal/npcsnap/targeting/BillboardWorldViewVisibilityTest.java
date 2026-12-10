@@ -25,7 +25,7 @@ public class BillboardWorldViewVisibilityTest
 	private final WorldView topLevel = proxy(WorldView.class, method("isTopLevel", true),
 		method("worldEntities", proxy(IndexedObjectSet.class, methodSupplier("iterator", boats::iterator))));
 	private final RenderCallbackManager callbacks = new RenderCallbackManager();
-	private final BillboardWorldViewVisibility visibility = new BillboardWorldViewVisibility(
+	private final WorldViewVisibility visibility = new WorldViewVisibility(
 		proxy(Client.class, method("getTopLevelWorldView", topLevel)), callbacks);
 
 	@Test

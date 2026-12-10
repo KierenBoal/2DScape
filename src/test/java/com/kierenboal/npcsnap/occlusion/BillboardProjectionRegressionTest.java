@@ -1,17 +1,17 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.rendering.ActorWorldPlane;
-import com.kierenboal.npcsnap.rendering.BillboardCanvasPoint;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
-import com.kierenboal.npcsnap.rendering.BillboardDepthSurface;
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.rendering.BillboardFrameBuffer;
-import com.kierenboal.npcsnap.rendering.BillboardGeometryUtils;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
-import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
-import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
+import com.kierenboal.npcsnap.rendering.CanvasPoint;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
+import com.kierenboal.npcsnap.rendering.DepthSurface;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.rendering.SpriteFrameBuffer;
+import com.kierenboal.npcsnap.rendering.SpriteGeometry;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
+import com.kierenboal.npcsnap.rendering.RenderResult;
+import com.kierenboal.npcsnap.rendering.PreparedDraw;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
-import com.kierenboal.npcsnap.targeting.WorldViewLocationResolver;
+import com.kierenboal.npcsnap.targeting.WorldViewCoordinates;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
@@ -50,7 +50,7 @@ public class BillboardProjectionRegressionTest
 					method("getCameraFpYaw", rotated ? .125f : 0f), method("getScale", 512),
 					method("getViewportWidth", 801), method("getViewportHeight", 601),
 					method("getViewportXOffset", 17), method("getViewportYOffset", 29));
-				BillboardDepthCalculator.CanvasProjection projection = new BillboardDepthCalculator(client).snapshotCanvasProjection();
+				SceneProjection.CanvasProjection projection = new SceneProjection(client).snapshotCanvasProjection();
 				for (int x : new int[] {min - 1, min, 472, 512, 552, max, max + 1})
 				{
 					for (int y : new int[] {min, 49, 50, 51, 600, max, max + 1})
@@ -59,8 +59,8 @@ public class BillboardProjectionRegressionTest
 						{
 							Point expected = Perspective.localToCanvas(client, x, y, z);
 							long packed = projection.project(x, y, z);
-							Point actual = packed == BillboardDepthCalculator.INVALID_CAMERA_POINT ? null
-								: new Point(BillboardDepthCalculator.screenX(packed), BillboardDepthCalculator.screenY(packed));
+							Point actual = packed == SceneProjection.INVALID_CAMERA_POINT ? null
+								: new Point(SceneProjection.screenX(packed), SceneProjection.screenY(packed));
 							assertEquals(expected, actual);
 						}
 					}
@@ -93,39 +93,39 @@ public class BillboardProjectionRegressionTest
 			method("getCameraFpYaw", .00017f), method("getScale", 1000), method("get3dZoom", 512),
 			method("getViewportWidth", 800), method("getViewportHeight", 600),
 			method("getViewportXOffset", 17), method("getViewportYOffset", 29));
-		BillboardDepthCalculator camera = new BillboardDepthCalculator(client);
+		SceneProjection camera = new SceneProjection(client);
 		camera.beginRender();
-		WorldViewLocationResolver.ResolvedLocation actor = resolve(client, top, boat, nested, 512, 1400, 0);
+		WorldViewCoordinates.ResolvedLocation actor = resolve(client, top, boat, nested, 512, 1400, 0);
 		assertNotNull(actor);
 		assertEquals(0d, actor.height, 0d); // Parent and deck height are each applied once.
 		Rectangle source = new Rectangle(-50, -200, 100, 200);
 		Model model = proxy(Model.class, method("getVerticesCount", 4),
 			method("getVerticesX", new float[] {-50, 50, 50, -50}),
 			method("getVerticesY", new float[] {-200, -200, 0, 0}), method("getVerticesZ", new float[4]));
-		BillboardRenderRequest request = new BillboardRenderRequest(
+		RenderRequest request = new RenderRequest(
 			proxy(Renderable.class, method("getModelHeight", 200)), model, actor.mainPoint,
 			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
-		BillboardDrawGeometry geometry = worldPlane
+		DrawGeometry geometry = worldPlane
 			? ActorWorldPlane.project(camera, actor.mainPoint, actor.height,
 				ActorWorldPlane.viewingBearing(client, actor.mainPoint), source, source, null, 0)
-			: BillboardDrawGeometry.rectangular(BillboardGeometryUtils.projectedDrawBounds(source,
+			: DrawGeometry.rectangular(SpriteGeometry.projectedDrawBounds(source,
 				camera.projectCanvasPoint(actor.mainPoint.getX(), actor.mainPoint.getY(), actor.height), client.getScale()));
 		BufferedImage sprite = new BufferedImage(100, 200, BufferedImage.TYPE_INT_ARGB);
 		int[] pixels = ((java.awt.image.DataBufferInt) sprite.getRaster().getDataBuffer()).getData();
 		Arrays.fill(pixels, 0xFF804020);
-		PreparedBillboardDraw draw = new PreparedBillboardDraw(request, new BillboardRenderResult(geometry, sprite, source), 1, null);
-		BillboardOcclusionMask mask = new BillboardOcclusionMask();
-		BillboardFrameBuffer buffer = new BillboardFrameBuffer(mask,
-			prepared -> BillboardDepthSurface.from(camera, prepared, actor.height));
-		for (BillboardOcclusionQuality quality : new BillboardOcclusionQuality[] {BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH})
+		PreparedDraw draw = new PreparedDraw(request, new RenderResult(geometry, sprite, source), 1, null);
+		OcclusionMask mask = new OcclusionMask();
+		SpriteFrameBuffer buffer = new SpriteFrameBuffer(mask,
+			prepared -> DepthSurface.from(camera, prepared, actor.height));
+		for (OcclusionQuality quality : new OcclusionQuality[] {OcclusionQuality.MEDIUM, OcclusionQuality.HIGH})
 			for (int sceneryY : new int[] {1250, 1550})
 			{
 				// A real projected vertical wall covers the left half of the sprite.
-				BillboardCanvasPoint[] corners = new BillboardCanvasPoint[4];
+				CanvasPoint[] corners = new CanvasPoint[4];
 				int[] x = {420, 507, 507, 420}, height = {-350, -350, 100, 100};
 				for (int i = 0; i < 4; i++)
 				{
-					WorldViewLocationResolver.ResolvedLocation vertex = resolve(client, top, boat, nested, x[i], sceneryY, height[i]);
+					WorldViewCoordinates.ResolvedLocation vertex = resolve(client, top, boat, nested, x[i], sceneryY, height[i]);
 					corners[i] = camera.projectCanvasPoint(vertex.mainPoint.getX(), vertex.mainPoint.getY(), vertex.height);
 				}
 				MaskFixture.prepare(mask, List.of(triangle(corners[0], corners[1], corners[2]), triangle(corners[0], corners[2], corners[3])),
@@ -143,15 +143,15 @@ public class BillboardProjectionRegressionTest
 		camera.endRender();
 	}
 
-	private static WorldViewLocationResolver.ResolvedLocation resolve(Client client, WorldView top, WorldView boat,
+	private static WorldViewCoordinates.ResolvedLocation resolve(Client client, WorldView top, WorldView boat,
 		boolean nested, int x, int y, double height)
 	{
 		return nested
-			? WorldViewLocationResolver.resolve(client, boat, new LocalPoint(1464 - y, x - 416, boat), 0, height - 30)
-			: WorldViewLocationResolver.resolve(client, top, new LocalPoint(x, y, top), 0, height);
+			? WorldViewCoordinates.resolve(client, boat, new LocalPoint(1464 - y, x - 416, boat), 0, height - 30)
+			: WorldViewCoordinates.resolve(client, top, new LocalPoint(x, y, top), 0, height);
 	}
 
-	private static BillboardOcclusionMask.Occluder triangle(BillboardCanvasPoint a, BillboardCanvasPoint b, BillboardCanvasPoint c)
+	private static OcclusionMask.Occluder triangle(CanvasPoint a, CanvasPoint b, CanvasPoint c)
 	{
 		return MaskFixture.triangle((int) Math.round(a.x), (int) Math.round(a.y), (float) a.depth,
 			(int) Math.round(b.x), (int) Math.round(b.y), (float) b.depth, (int) Math.round(c.x), (int) Math.round(c.y), (float) c.depth, null, 0, 0xFFFFFF, null);

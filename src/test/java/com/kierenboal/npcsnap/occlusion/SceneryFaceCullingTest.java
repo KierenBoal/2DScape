@@ -1,9 +1,9 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
-import com.kierenboal.npcsnap.rendering.BillboardCanvasPoint;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
+import com.kierenboal.npcsnap.rendering.TextureResolver;
+import com.kierenboal.npcsnap.rendering.CanvasPoint;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
 import java.awt.Rectangle;
 import java.util.Set;
 import java.util.List;
@@ -21,7 +21,7 @@ public class SceneryFaceCullingTest
 		for (int orientation : new int[] {0, 96})
 		{
 			Fixture accelerated = new Fixture(true, orientation), reference = new Fixture(false, orientation);
-			BillboardOcclusionMask fast = accelerated.collect(), full = reference.collect();
+			OcclusionMask fast = accelerated.collect(), full = reference.collect();
 			assertTrue(accelerated.collector.occluders().size() > 0);
 			assertEquals(reference.collector.occluders().size(), accelerated.collector.occluders().size());
 			for (int y = 220; y < 320; y += 2)
@@ -60,7 +60,7 @@ public class SceneryFaceCullingTest
 		fixture.x = fixture.x.clone();
 		for (int i = 0; i < fixture.x.length; i++) fixture.x[i] += 20_000f;
 		fixture.collector.collectTerrainOccluders(fixture.view,
-			List.of(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)), BillboardOcclusionQuality.HIGH, Set.of(), Set.of());
+			List.of(new WorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)), OcclusionQuality.HIGH, Set.of(), Set.of());
 		assertEquals(initialCount, fixture.collector.occluders().size());
 	}
 
@@ -95,16 +95,16 @@ public class SceneryFaceCullingTest
 					method("getCameraFpYaw", fromBelow ? 0f : (float) Math.PI), method("getScale", 512),
 					method("getViewportWidth", viewport.width), method("getViewportHeight", viewport.height),
 					method("getLocalPlayer", proxy(Player.class, method("getWorldView", view))));
-				BillboardDepthCalculator depth = new BillboardDepthCalculator(client);
+				SceneProjection depth = new SceneProjection(client);
 				depth.beginRender();
-				BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {},
-					depth, org.slf4j.LoggerFactory.getLogger(getClass()), null, new BillboardTextureResolver(client));
+				WorldOcclusionCollector collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {},
+					depth, org.slf4j.LoggerFactory.getLogger(getClass()), null, new TextureResolver(client));
 				MaskFixture.addInterest(collector, viewport, viewport);
-				collector.collectTerrainOccluders(view, List.of(new BillboardWorldOcclusionCollector.TraceTarget(location, 0)),
-					BillboardOcclusionQuality.HIGH, Set.of(), Set.of());
-				BillboardOcclusionMask mask = new BillboardOcclusionMask();
-				mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, collector.interest(), false);
-				BillboardCanvasPoint riser = depth.projectCanvasPoint(512, fromBelow ? 960 : 1088, fromBelow ? -12 : -36);
+				collector.collectTerrainOccluders(view, List.of(new WorldOcclusionCollector.TraceTarget(location, 0)),
+					OcclusionQuality.HIGH, Set.of(), Set.of());
+				OcclusionMask mask = new OcclusionMask();
+				mask.prepare(collector.occluders(), OcclusionQuality.HIGH, collector.interest(), false);
+				CanvasPoint riser = depth.projectCanvasPoint(512, fromBelow ? 960 : 1088, fromBelow ? -12 : -36);
 				int x = (int) Math.round(riser.x);
 				int y = (int) Math.round(riser.y);
 				assertTrue("Riser from below=" + fromBelow + " groundObject=" + groundObject,
@@ -117,7 +117,7 @@ public class SceneryFaceCullingTest
 
 	private static final class Fixture
 	{
-		final BillboardWorldOcclusionCollector collector;
+		final WorldOcclusionCollector collector;
 		final WorldView view;
 		final Tile tile;
 		float[] x = new float[768];
@@ -154,16 +154,16 @@ public class SceneryFaceCullingTest
 			Client client = proxy(Client.class, method("getWorldView", view), method("getTopLevelWorldView", view),
 				method("getLocalPlayer", proxy(Player.class, method("getWorldView", view))), method("getCameraX", 512), method("getCameraFpX", 512f),
 				method("getScale", 512), method("get3dZoom", 512), method("getViewportWidth", 800), method("getViewportHeight", 600));
-			collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {}, new BillboardDepthCalculator(client), org.slf4j.LoggerFactory.getLogger(getClass()), null, new BillboardTextureResolver(client));
+			collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {}, new SceneProjection(client), org.slf4j.LoggerFactory.getLogger(getClass()), null, new TextureResolver(client));
 		}
-		BillboardOcclusionMask collect()
+		OcclusionMask collect()
 		{
 			collector.resetFrame();
 			Rectangle region = new Rectangle(350, 220, 100, 100);
 			MaskFixture.addInterest(collector, region, new Rectangle(0, 0, 800, 600));
-			collector.collectTerrainOccluders(view, List.of(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)), BillboardOcclusionQuality.HIGH, Set.of(), Set.of());
-			BillboardOcclusionMask mask = new BillboardOcclusionMask();
-			MaskFixture.prepare(mask, collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, region);
+			collector.collectTerrainOccluders(view, List.of(new WorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)), OcclusionQuality.HIGH, Set.of(), Set.of());
+			OcclusionMask mask = new OcclusionMask();
+			MaskFixture.prepare(mask, collector.occluders(), OcclusionQuality.HIGH, 0, 0, 800, 600, region);
 			return mask;
 		}
 	}

@@ -1,6 +1,6 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.occlusion.BillboardOcclusionRegions;
+import com.kierenboal.npcsnap.occlusion.OcclusionRegions;
 
 import java.awt.Rectangle;
 import net.runelite.api.Point;
@@ -15,7 +15,7 @@ public class NpcBillboardOverlayOcclusionTest
 	{
 		assertEquals(
 			new Rectangle(84, 184, 64, 84),
-			BillboardOcclusionRegions.expanded(new Rectangle(100, 200, 32, 52), 16)
+			OcclusionRegions.expanded(new Rectangle(100, 200, 32, 52), 16)
 		);
 	}
 
@@ -24,7 +24,7 @@ public class NpcBillboardOverlayOcclusionTest
 	{
 		Rectangle bounds = new Rectangle(100, 200, 32, 52);
 
-		assertEquals(bounds, BillboardOcclusionRegions.expanded(bounds, 0));
+		assertEquals(bounds, OcclusionRegions.expanded(bounds, 0));
 	}
 
 	@Test

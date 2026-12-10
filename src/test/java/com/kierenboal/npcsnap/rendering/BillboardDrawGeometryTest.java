@@ -13,7 +13,7 @@ public class BillboardDrawGeometryTest
 	@Test
 	public void horizontalShearKeepsContentBottomFixedAndMovesTop()
 	{
-		BillboardDrawGeometry geometry = BillboardDrawGeometry.sheared(
+		DrawGeometry geometry = DrawGeometry.sheared(
 			new Rectangle(100, 50, 40, 100), 120.0d, 60.0d, 140.0d, -20.0d, 0.0d);
 
 		assertTrue(geometry.isSheared());
@@ -26,7 +26,7 @@ public class BillboardDrawGeometryTest
 	@Test
 	public void inverseMappingRejectsPixelsOutsideShearedRow()
 	{
-		BillboardDrawGeometry geometry = BillboardDrawGeometry.sheared(
+		DrawGeometry geometry = DrawGeometry.sheared(
 			new Rectangle(1, 0, 2, 2), 2.0d, 0.0d, 2.0d, -1.0d, 0.0d);
 
 		assertEquals(0, geometry.sourceXAt(0, 0, 2));
@@ -38,7 +38,7 @@ public class BillboardDrawGeometryTest
 	@Test
 	public void topAndBottomOffsetsInterpolateWithoutResizingTheSprite()
 	{
-		BillboardDrawGeometry geometry = BillboardDrawGeometry.sheared(
+		DrawGeometry geometry = DrawGeometry.sheared(
 			new Rectangle(100, 50, 40, 100), 120.0d, 60.0d, 140.0d, -15.0d, 10.0d);
 
 		assertEquals(-15.0d, geometry.offsetAt(60.0d), 0.001d);
@@ -50,8 +50,8 @@ public class BillboardDrawGeometryTest
 	public void invalidShearFallsBackButSubpixelShearRemainsContinuous()
 	{
 		Rectangle bounds = new Rectangle(5, 6, 7, 8);
-		BillboardDrawGeometry invalid = BillboardDrawGeometry.sheared(bounds, 8.5d, 10.0d, 10.0d, 20.0d, 0.0d);
-		BillboardDrawGeometry tiny = BillboardDrawGeometry.sheared(bounds, 8.5d, 6.0d, 14.0d, 0.25d, 0.0d);
+		DrawGeometry invalid = DrawGeometry.sheared(bounds, 8.5d, 10.0d, 10.0d, 20.0d, 0.0d);
+		DrawGeometry tiny = DrawGeometry.sheared(bounds, 8.5d, 6.0d, 14.0d, 0.25d, 0.0d);
 
 		assertFalse(invalid.isSheared());
 		assertTrue(tiny.isSheared());
@@ -65,7 +65,7 @@ public class BillboardDrawGeometryTest
 	{
 		Rectangle draw = new Rectangle(100, 50, 50, 60);
 		Rectangle image = new Rectangle(-50, -100, 100, 120);
-		BillboardDrawGeometry geometry = BillboardDrawGeometry.actorSkew(draw, image, image, 0.1d);
+		DrawGeometry geometry = DrawGeometry.actorSkew(draw, image, image, 0.1d);
 
 		assertEquals(draw, geometry.unskewedBounds);
 		assertEquals(draw.height, geometry.bounds.height);
@@ -78,10 +78,10 @@ public class BillboardDrawGeometryTest
 	@Test
 	public void paddingAndAnimationCropChangesDoNotChangeTheLeanOrPivot()
 	{
-		BillboardDrawGeometry first = BillboardDrawGeometry.actorSkew(
+		DrawGeometry first = DrawGeometry.actorSkew(
 			new Rectangle(100, 50, 50, 60), new Rectangle(-50, -100, 100, 120),
 			new Rectangle(-48, -98, 96, 116), 0.1d);
-		BillboardDrawGeometry padded = BillboardDrawGeometry.actorSkew(
+		DrawGeometry padded = DrawGeometry.actorSkew(
 			new Rectangle(95, 45, 60, 70), new Rectangle(-60, -110, 120, 140),
 			new Rectangle(-40, -90, 80, 100), 0.1d);
 

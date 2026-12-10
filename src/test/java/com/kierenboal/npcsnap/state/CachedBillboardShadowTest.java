@@ -24,7 +24,7 @@ public class CachedBillboardShadowTest
 			BufferedImage tint=mask.tinted(Color.BLACK);
 			for(ShadowLighting light:ShadowLighting.values())
 			{
-				ShadowProjection.downward(mask,BillboardDrawGeometry.rectangular(new Rectangle(0,0,90,120)),light);
+				ShadowProjection.downward(mask,DrawGeometry.rectangular(new Rectangle(0,0,90,120)),light);
 				assertSame(tint,mask.tinted(Color.MAGENTA)); assertSame(tint,mask.tinted(Color.BLACK));
 				assertSame(mask,cached.shadow); assertEquals(123,cached.lastRedrawMillis());
 				assertEquals(0xffff0000,original.getRGB(8,15)); assertEquals(0,original.getRGB(8,16));

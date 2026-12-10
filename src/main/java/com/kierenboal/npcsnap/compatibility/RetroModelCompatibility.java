@@ -2,10 +2,11 @@ package com.kierenboal.npcsnap.compatibility;
 
 import com.kierenboal.npcsnap.IdentitySets;
 import com.kierenboal.npcsnap.rendering.OwnedModel;
-import com.kierenboal.npcsnap.state.BillboardUpdateScheduler;
-import com.kierenboal.npcsnap.targeting.ClassifiedObjectType;
-import com.kierenboal.npcsnap.targeting.ObjectRenderablePart;
-import com.kierenboal.npcsnap.targeting.ObservedTileObject;
+import com.kierenboal.npcsnap.state.UpdateScheduler;
+import com.kierenboal.npcsnap.targeting.ObjectClassification;
+import com.kierenboal.npcsnap.targeting.RenderablePart;
+import com.kierenboal.npcsnap.targeting.ObjectObservation;
+import com.kierenboal.npcsnap.targeting.SceneTiles;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -33,7 +34,6 @@ import net.runelite.api.Projectile;
 import net.runelite.api.Renderable;
 import net.runelite.api.RuneLiteObjectController;
 import net.runelite.api.Scene;
-import net.runelite.api.Tile;
 import net.runelite.api.TileItem;
 import net.runelite.api.TileObject;
 import net.runelite.api.coords.LocalPoint;
@@ -158,7 +158,7 @@ public final class RetroModelCompatibility
 		}
 	}
 
-	public void addCandidates(Map<TileObject, ObservedTileObject> into, Predicate<TileObject> visible)
+	public void addCandidates(Map<TileObject, ObjectObservation> into, Predicate<TileObject> visible)
 	{
 		if (!client.isClientThread() || !hasScenery())
 		{
@@ -183,14 +183,14 @@ public final class RetroModelCompatibility
 		pending.clear();
 
 		// Stage results so a provider failure cannot leave partial Retro candidates in the frame.
-		Map<TileObject, ObservedTileObject> additions = new IdentityHashMap<>();
+		Map<TileObject, ObjectObservation> additions = new IdentityHashMap<>();
 		for (TileObject object : replaced)
 		{
 			if (!visible.test(object))
 			{
 				continue;
 			}
-			ObservedTileObject observed = observed(object);
+			ObjectObservation observed = observed(object);
 			if (!hasScenery())
 			{
 				return;
@@ -205,35 +205,18 @@ public final class RetroModelCompatibility
 
 	private void seedScene()
 	{
-		Tile[][][] tiles = scene == null ? null : scene.getTiles();
-		if (tiles == null)
+		SceneTiles.forEach(scene, tile ->
 		{
-			return;
-		}
-		for (Tile[][] plane : tiles)
-		{
-			for (Tile[] row : plane)
+			GameObject[] objects = tile.getGameObjects();
+			if (objects != null)
 			{
-				for (Tile tile : row)
-				{
-					if (tile != null)
-					{
-						GameObject[] objects = tile.getGameObjects();
-						if (objects != null)
-						{
-							for (GameObject object : objects)
-							{
-								track(object);
-							}
-						}
-						track(tile.getDecorativeObject());
-					}
-				}
+				for (GameObject object : objects) track(object);
 			}
-		}
+			track(tile.getDecorativeObject());
+		});
 	}
 
-	public ObservedTileObject observed(TileObject object)
+	public ObjectObservation observed(TileObject object)
 	{
 		if (object == null || !client.isClientThread() || !hasScenery()
 			|| (known.contains(object) && !replaced.contains(object) && !pending.contains(object)))
@@ -263,7 +246,7 @@ public final class RetroModelCompatibility
 
 		Map<RuneLiteObjectController, StandInRenderable> previous = renderables.getOrDefault(object, Collections.emptyMap());
 		Map<RuneLiteObjectController, StandInRenderable> current = new IdentityHashMap<>();
-		List<ObjectRenderablePart> parts = new ArrayList<>(controllers.size());
+		List<RenderablePart> parts = new ArrayList<>(controllers.size());
 		List<Placement> placements = new ArrayList<>(controllers.size());
 		try
 		{
@@ -291,7 +274,7 @@ public final class RetroModelCompatibility
 				LocalPoint location = controller.getLocation();
 				int level = controller.getLevel();
 				int z = controller.getZ();
-				parts.add(new ObjectRenderablePart(renderable, location, level, z, controller.getOrientation()));
+				parts.add(new RenderablePart(renderable, location, level, z, controller.getOrientation()));
 				placements.add(new Placement(controller.getModel(), model, location, level, z));
 			}
 		}
@@ -301,7 +284,7 @@ public final class RetroModelCompatibility
 			return SceneryCapture.EMPTY;
 		}
 		renderables.put(object, current);
-		return new SceneryCapture(new ObservedTileObject(object, List.copyOf(parts), ClassifiedObjectType.OBJECT),
+		return new SceneryCapture(new ObjectObservation(object, List.copyOf(parts), ObjectClassification.OBJECT),
 			List.copyOf(placements));
 	}
 
@@ -350,7 +333,7 @@ public final class RetroModelCompatibility
 		{
 			SceneryCapture capture = captures.get(object);
 			if (capture != null && capture.observed != null
-				&& BillboardUpdateScheduler.allTileObjectPartsCached(capture.observed.parts, spriteCached))
+				&& UpdateScheduler.allTileObjectPartsCached(capture.observed.parts, spriteCached))
 			{
 				snapshot.put(object, capture.placements);
 			}
@@ -444,7 +427,7 @@ public final class RetroModelCompatibility
 	private static final class SceneryCapture
 	{
 		private static final SceneryCapture EMPTY = new SceneryCapture(null, Collections.emptyList());
-		private final ObservedTileObject observed;
+		private final ObjectObservation observed;
 		private final List<Placement> placements;
 
 	}

@@ -9,14 +9,14 @@ public class BillboardUpdateScoreTest
 	@Test
 	public void resizeOutranksOrdinaryStateChanges()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1d);
-		UpdateHeuristicSnapshot initial = snapshot(100d);
+		UpdateState state = new UpdateState(1d);
+		UpdateSnapshot initial = snapshot(100d);
 		state.observe(initial);
 		state.advance(1, 1, 1d, initial, 1);
-		UpdateHeuristicSnapshot changed = new UpdateHeuristicSnapshot(100d, 2, 2, 99, 2, 2, true);
-		double ordinary = BillboardUpdateScore.compute(false, false, true, true, true,
+		UpdateSnapshot changed = new UpdateSnapshot(100d, 2, 2, 99, 2, 2, true);
+		double ordinary = UpdateScore.compute(false, false, true, true, true,
 			state, changed, 100, 0);
-		double resize = BillboardUpdateScore.compute(true, true, false, false, false,
+		double resize = UpdateScore.compute(true, true, false, false, false,
 			state, initial, 2, 100);
 		assertTrue(resize > ordinary);
 	}
@@ -42,12 +42,12 @@ public class BillboardUpdateScoreTest
 	@Test
 	public void nearerAndEarlierQueueEntriesWinOtherwiseEqualTies()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1d);
-		double near = BillboardUpdateScore.compute(true, false, false, false, false,
+		UpdateState state = new UpdateState(1d);
+		double near = UpdateScore.compute(true, false, false, false, false,
 			state, snapshot(100d), 10, 0);
-		double far = BillboardUpdateScore.compute(true, false, false, false, false,
+		double far = UpdateScore.compute(true, false, false, false, false,
 			state, snapshot(10_000d), 10, 0);
-		double later = BillboardUpdateScore.compute(true, false, false, false, false,
+		double later = UpdateScore.compute(true, false, false, false, false,
 			state, snapshot(100d), 10, 10);
 
 		assertTrue(near > far);
@@ -57,16 +57,16 @@ public class BillboardUpdateScoreTest
 	@Test
 	public void changedModelOutranksUnchangedAnimation()
 	{
-		BillboardUpdateState unchangedState = new BillboardUpdateState(1d);
-		BillboardUpdateState changedState = new BillboardUpdateState(1d);
-		UpdateHeuristicSnapshot initial = snapshot(100d);
+		UpdateState unchangedState = new UpdateState(1d);
+		UpdateState changedState = new UpdateState(1d);
+		UpdateSnapshot initial = snapshot(100d);
 		unchangedState.observe(initial);
 		changedState.observe(initial);
 
-		double unchanged = BillboardUpdateScore.compute(true, false, false, false, false,
+		double unchanged = UpdateScore.compute(true, false, false, false, false,
 			unchangedState, initial, 10, 0);
-		UpdateHeuristicSnapshot changed = new UpdateHeuristicSnapshot(100d, 1, 1, 99, 1, 1, false);
-		double modelChanged = BillboardUpdateScore.compute(true, false, false, false, false,
+		UpdateSnapshot changed = new UpdateSnapshot(100d, 1, 1, 99, 1, 1, false);
+		double modelChanged = UpdateScore.compute(true, false, false, false, false,
 			changedState, changed, 10, 0);
 
 		assertTrue(modelChanged > unchanged);
@@ -79,13 +79,13 @@ public class BillboardUpdateScoreTest
 		boolean spotAnimation,
 		int queueIndex)
 	{
-		return BillboardUpdateScore.compute(
+		return UpdateScore.compute(
 			cached, false, ownerLocal, ownerPriority, spotAnimation,
-			new BillboardUpdateState(1d), snapshot(100d), 10, queueIndex);
+			new UpdateState(1d), snapshot(100d), 10, queueIndex);
 	}
 
-	private static UpdateHeuristicSnapshot snapshot(double depth)
+	private static UpdateSnapshot snapshot(double depth)
 	{
-		return new UpdateHeuristicSnapshot(depth, 1, 1, 1, 1, 1, false);
+		return new UpdateSnapshot(depth, 1, 1, 1, 1, 1, false);
 	}
 }

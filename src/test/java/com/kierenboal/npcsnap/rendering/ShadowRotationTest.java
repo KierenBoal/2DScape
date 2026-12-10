@@ -40,7 +40,7 @@ public class ShadowRotationTest
 			TestProxies.method("getViewportHeight",504));
 	}
 
-	private void assertThicknessAndAnchor(BillboardDrawGeometry draw,SpriteShadowMask mask,
+	private void assertThicknessAndAnchor(DrawGeometry draw,SpriteShadowMask mask,
 		double anchorX,double anchorY,double minimumWidth)
 	{
 		assertNotNull(draw); assertNotNull(draw.projectedQuad);
@@ -90,14 +90,14 @@ public class ShadowRotationTest
 		double v=(mask.feet+1.0-mask.offsetY)/mask.image.getHeight();
 		for(double thinWidth:new double[]{0,0.01,0.1})
 		{
-			BillboardCanvasPoint[] points=new BillboardCanvasPoint[4];
+			CanvasPoint[] points=new CanvasPoint[4];
 			for(int i=0;i<4;i++)
 			{
 				double across=(i==1 || i==2 ? 1 : 0)-u,along=v-(i>=2 ? 1 : 0);
-				points[i]=new BillboardCanvasPoint(400+200*along+30*across,
+				points[i]=new CanvasPoint(400+200*along+30*across,
 					400-100*along+(-15+thinWidth)*across,100,0,0);
 			}
-			BillboardDrawGeometry draw=ShadowProjection.quad(points,mask,400,400,24);
+			DrawGeometry draw=ShadowProjection.quad(points,mask,400,400,24);
 			assertThicknessAndAnchor(draw,mask,400,400,24);
 			Point tip=draw.canvasPoint(u,0);
 			assertEquals(600,tip.getX(),1); assertEquals(300,tip.getY(),1);
@@ -117,10 +117,10 @@ public class ShadowRotationTest
 			{
 				int yawUnits = step < 0 ? screenshotYaws[step + screenshotYaws.length] : step * Perspective.SINE14.length / 64;
 				double yaw = yawUnits * Math.PI * 2 / Perspective.SINE14.length;
-				BillboardDepthCalculator calculator = new BillboardDepthCalculator(camera(
+				SceneProjection calculator = new SceneProjection(camera(
 					4096 + Math.sin(yaw) * 1600, 4096 - Math.cos(yaw) * 1600, -1574, yaw, pitch));
-				BillboardCanvasPoint floor = calculator.projectCanvasPoint(4096, 4096, 0);
-				BillboardDrawGeometry sprite = BillboardDrawGeometry.rectangular(new Rectangle(400, 200, 48, 96));
+				CanvasPoint floor = calculator.projectCanvasPoint(4096, 4096, 0);
+				DrawGeometry sprite = DrawGeometry.rectangular(new Rectangle(400, 200, 48, 96));
 				for (ShadowLightVector light : new ShadowLightVector[]{
 					ShadowLightVector.resolve(ShadowLighting.PLAYER_LANTERN, 3210, 3230, 3200, 3200, yaw),
 					ShadowLightVector.lantern(new LocalPoint(4096, 4096), new LocalPoint(3976, 4024))})
@@ -137,7 +137,7 @@ public class ShadowRotationTest
 						assertEquals(-basis[axis] * Math.sin(yaw) + basis[axis + 1] * Math.cos(yaw), exportBasis[axis + 1], 1e-12);
 					}
 
-					BillboardDrawGeometry shadow = ShadowProjection.ground(mask, sprite, calculator, 4096, 4096, 0, 2, yaw, light, floor);
+					DrawGeometry shadow = ShadowProjection.ground(mask, sprite, calculator, 4096, 4096, 0, 2, yaw, light, floor);
 					assertNotNull(shadow);
 					double footU = (mask.centerX - mask.offsetX) / mask.image.getWidth();
 					double footV = (mask.feet + 1.0 - mask.offsetY) / mask.image.getHeight();
@@ -151,7 +151,7 @@ public class ShadowRotationTest
 						double length = Math.hypot(light.x, light.y);
 						double scale = mask.visibleHeight / mask.projectionSpan() / length;
 						double cast = height * scale * (mask.fullResolution ? Math.min(length, 0.5) : length);
-						BillboardCanvasPoint expected = calculator.projectCanvasPoint(
+						CanvasPoint expected = calculator.projectCanvasPoint(
 							4096 + (width * light.y / length) - cast * light.x,
 							4096 - (width * light.x / length) - cast * light.y, 0);
 						Point actual = shadow.canvasPoint(u, v);
@@ -172,24 +172,24 @@ public class ShadowRotationTest
 			SpriteShadowType.RADIAL,SpriteShadowType.BLOB}) for(double quality:new double[]{1,0.70,0.33,0.25})
 		{
 			SpriteShadowMask mask=caster(style,quality);
-			BillboardDrawGeometry sprite=BillboardDrawGeometry.rectangular(new Rectangle(365,137,107,187));
+			DrawGeometry sprite=DrawGeometry.rectangular(new Rectangle(365,137,107,187));
 			for(int step=-1;step<64;step++)
 			{
 				double yaw=step<0 ? loggedYaw : step*Math.PI/32;
 				Client client=step<0 ? camera(7141.01953125,7783.93115234375,-1716.547119140625,yaw,loggedPitch)
 					: camera(5952+Math.sin(yaw)*1600,7744-Math.cos(yaw)*1600,-1716,yaw,loggedPitch);
-				BillboardDepthCalculator calculator=new BillboardDepthCalculator(client);
-				BillboardCanvasPoint receiver=calculator.projectCanvasPoint(5952,7744,-304);
+				SceneProjection calculator=new SceneProjection(client);
+				CanvasPoint receiver=calculator.projectCanvasPoint(5952,7744,-304);
 				assertNotNull(receiver);
 				for(ShadowLighting mode:new ShadowLighting[]{ShadowLighting.WORLD_DIRECTIONAL,ShadowLighting.CAMERA_DIRECTIONAL})
 				{
 					ShadowLightVector light=ShadowLightVector.resolve(mode,3158,3484,3150,3482,yaw);
 					double unit=117.0/mask.sourceWidth;
-					BillboardDrawGeometry draw=ShadowProjection.ground(mask,sprite,calculator,5952,7744,-304,
+					DrawGeometry draw=ShadowProjection.ground(mask,sprite,calculator,5952,7744,-304,
 						unit,yaw,light,receiver);
 					assertThicknessAndAnchor(draw,mask,receiver.x,receiver.y,ShadowProjection.minimumCastWidth(mask,sprite));
 					double height=(mask.feet+1-mask.offsetY)*mask.visibleHeight/mask.projectionSpan()*unit;
-					BillboardCanvasPoint expected=calculator.projectCanvasPoint(5952+height*light.x,7744+height*light.y,-304);
+					CanvasPoint expected=calculator.projectCanvasPoint(5952+height*light.x,7744+height*light.y,-304);
 					Point actual=draw.canvasPoint((mask.centerX-mask.offsetX)/mask.image.getWidth(),0);
 					double maxLength=mask.fullResolution ? 187*mask.visibleHeight/(double)mask.sourceHeight*0.5 : Double.POSITIVE_INFINITY;
 					double dx=expected.x-receiver.x,dy=expected.y-receiver.y;
@@ -260,29 +260,29 @@ public class ShadowRotationTest
 		for(int yawUnits:new int[]{880,3100,5800,8400,11200,14198})
 		{
 			double yaw=yawUnits*Math.PI*2/Perspective.SINE14.length;
-			BillboardDepthCalculator calculator=new BillboardDepthCalculator(camera(
+			SceneProjection calculator=new SceneProjection(camera(
 				4096+Math.sin(yaw)*2000,4096-Math.cos(yaw)*2000,-1600,yaw,Math.PI/4));
 			ShadowLightVector light=ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL,3210,3210,0,0,yaw);
-			BillboardCanvasPoint floor=calculator.projectCanvasPoint(4096,4096,0);
-			BillboardDrawGeometry sprite=BillboardDrawGeometry.rectangular(new Rectangle(400,200,24,192));
+			CanvasPoint floor=calculator.projectCanvasPoint(4096,4096,0);
+			DrawGeometry sprite=DrawGeometry.rectangular(new Rectangle(400,200,24,192));
 			double scale=mask.visibleHeight/mask.projectionSpan();
 			// A well-conditioned cast must match direct world projection at every
 			// row, including asymmetric weapon pixels, with no extra flip or shear.
-			BillboardCanvasPoint left=calculator.projectCanvasPoint(4096-24*Math.cos(yaw),4096-24*Math.sin(yaw),0);
-			BillboardCanvasPoint right=calculator.projectCanvasPoint(4096+24*Math.cos(yaw),4096+24*Math.sin(yaw),0);
-			BillboardCanvasPoint tip=calculator.projectCanvasPoint(4096+mask.visibleHeight*light.x*scale,
+			CanvasPoint left=calculator.projectCanvasPoint(4096-24*Math.cos(yaw),4096-24*Math.sin(yaw),0);
+			CanvasPoint right=calculator.projectCanvasPoint(4096+24*Math.cos(yaw),4096+24*Math.sin(yaw),0);
+			CanvasPoint tip=calculator.projectCanvasPoint(4096+mask.visibleHeight*light.x*scale,
 				4096+mask.visibleHeight*light.y*scale,0);
 			double ax=tip.x-floor.x,ay=tip.y-floor.y,length=Math.hypot(ax,ay);
 			double width=Math.abs((right.x-left.x)*ay-(right.y-left.y)*ax)/length;
 			if(width<ShadowProjection.minimumCastWidth(mask,sprite)+2) continue;
 			checked++;
-			BillboardDrawGeometry result=ShadowProjection.ground(mask,sprite,calculator,4096,4096,0,1,yaw,light,floor);
+			DrawGeometry result=ShadowProjection.ground(mask,sprite,calculator,4096,4096,0,1,yaw,light,floor);
 			assertNotNull(result);
 			for(double u:new double[]{0.1,0.3,0.5,0.8}) for(double v:new double[]{0.1,0.4,0.9,1})
 			{
 				double x=mask.offsetX+u*mask.image.getWidth()-mask.centerX;
 				double y=(mask.feet+1-mask.offsetY-v*mask.image.getHeight())*scale;
-				BillboardCanvasPoint expected=calculator.projectCanvasPoint(4096+x*Math.cos(yaw)+y*light.x,
+				CanvasPoint expected=calculator.projectCanvasPoint(4096+x*Math.cos(yaw)+y*light.x,
 					4096+x*Math.sin(yaw)+y*light.y,0);
 				Point actual=result.canvasPoint(u,v);
 				assertEquals(expected.x,actual.getX(),1); assertEquals(expected.y,actual.getY(),1);
@@ -298,18 +298,18 @@ public class ShadowRotationTest
 			SpriteShadowMask mask=caster(style,1);
 			double u=(mask.centerX-mask.offsetX)/mask.image.getWidth();
 			double v=(mask.feet+1.0-mask.offsetY)/mask.image.getHeight();
-			BillboardCanvasPoint[] points=new BillboardCanvasPoint[4];
+			CanvasPoint[] points=new CanvasPoint[4];
 			for(int i=0;i<4;i++)
 			{
 				double x=(i==1 || i==2 ? 1 : 0)-u,y=(i>=2 ? 1 : 0)-v;
 				double depth=1000+10*x+200*y;
-				points[i]=new BillboardCanvasPoint(400+(40000*x-250000*y)/depth,
+				points[i]=new CanvasPoint(400+(40000*x-250000*y)/depth,
 					400+(1000*x-100000*y)/depth,depth,0,0);
 			}
-			BillboardDrawGeometry original=ShadowProjection.quad(points,mask,400,400,0);
+			DrawGeometry original=ShadowProjection.quad(points,mask,400,400,0);
 			Point oldTip=original.canvasPoint(u,0),left=original.canvasPoint(0,v),right=original.canvasPoint(1,v);
 			ShadowProjection.limitCastLength(points,mask,400,400,70);
-			BillboardDrawGeometry limited=ShadowProjection.quad(points,mask,400,400,0);
+			DrawGeometry limited=ShadowProjection.quad(points,mask,400,400,0);
 			assertNotNull(limited);
 			Point tip=limited.canvasPoint(u,0);
 			assertEquals(70,Math.hypot(tip.getX()-400,tip.getY()-400),1);
@@ -319,7 +319,7 @@ public class ShadowRotationTest
 			double oldLength=Math.hypot(oldTip.getX()-400,oldTip.getY()-400);
 			assertEquals((oldTip.getX()-400)/oldLength,(tip.getX()-400)/70.0,0.02);
 			assertEquals((oldTip.getY()-400)/oldLength,(tip.getY()-400)/70.0,0.02);
-			BillboardCanvasPoint first=points[0];
+			CanvasPoint first=points[0];
 			ShadowProjection.limitCastLength(points,mask,400,400,80);
 			assertSame(first,points[0]);
 		}

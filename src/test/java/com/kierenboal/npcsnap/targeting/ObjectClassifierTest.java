@@ -20,7 +20,7 @@ public class ObjectClassifierTest
 		DynamicObject dynamicObject = proxy(DynamicObject.class);
 		GroundObject groundObject = proxy(GroundObject.class, method("getRenderable", dynamicObject));
 
-		Assert.assertEquals(ClassifiedObjectType.UNKNOWN, ObjectClassifier.classifyTileObject(groundObject, null));
+		Assert.assertEquals(ObjectClassification.UNKNOWN, ObjectClassifier.classifyTileObject(groundObject, null));
 	}
 
 	@Test
@@ -29,7 +29,7 @@ public class ObjectClassifierTest
 		GraphicsObject graphicsObject = proxy(GraphicsObject.class);
 		GroundObject groundObject = proxy(GroundObject.class, method("getRenderable", graphicsObject));
 
-		Assert.assertEquals(ClassifiedObjectType.EFFECT, ObjectClassifier.classifyTileObject(groundObject, null));
+		Assert.assertEquals(ObjectClassification.EFFECT, ObjectClassifier.classifyTileObject(groundObject, null));
 	}
 
 	@Test
@@ -37,6 +37,6 @@ public class ObjectClassifierTest
 	{
 		Renderable dynamicObject = proxy(DynamicObject.class);
 
-		Assert.assertEquals(ClassifiedObjectType.OBJECT, ObjectClassifier.classifyDecision(dynamicObject, null).classification);
+		Assert.assertEquals(ObjectClassification.OBJECT, ObjectClassifier.classifyDecision(dynamicObject, null).classification);
 	}
 }

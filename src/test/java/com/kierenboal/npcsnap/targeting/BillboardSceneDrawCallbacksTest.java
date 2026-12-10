@@ -61,7 +61,7 @@ public class BillboardSceneDrawCallbacksTest
 		FakeOverlay overlay = new FakeOverlay();
 		Scene scene = TestProxies.proxy(Scene.class);
 		overlay.hiddenRenderables.add(scene);
-		BillboardSceneDrawCallbacks callbacks = callbacks(false, false, overlay);
+		SceneDrawCallbacks callbacks = callbacks(false, false, overlay);
 
 		assertTrue(callbacks.addEntity(scene, false));
 		assertFalse(callbacks.draw(scene, false));
@@ -74,7 +74,7 @@ public class BillboardSceneDrawCallbacksTest
 		FakeOverlay overlay = new FakeOverlay();
 		Renderable renderable = TestProxies.proxy(Renderable.class);
 		overlay.hiddenRenderables.add(renderable);
-		BillboardSceneDrawCallbacks callbacks = callbacks(false, false, overlay);
+		SceneDrawCallbacks callbacks = callbacks(false, false, overlay);
 
 		assertTrue(callbacks.addEntity(renderable, false));
 		assertFalse(callbacks.draw(renderable, false));
@@ -88,7 +88,7 @@ public class BillboardSceneDrawCallbacksTest
 		Renderable part = TestProxies.proxy(Renderable.class);
 		GameObject object = TestProxies.proxy(GameObject.class, TestProxies.method("getRenderable", part));
 		overlay.hiddenRenderables.add(part);
-		BillboardSceneDrawCallbacks callbacks = callbacks(false, false, overlay);
+		SceneDrawCallbacks callbacks = callbacks(false, false, overlay);
 
 		assertFalse(callbacks.drawObject(object));
 		assertTrue(callbacks.addEntity(part, false));
@@ -134,7 +134,7 @@ public class BillboardSceneDrawCallbacksTest
 			TestProxies.method("getTop", top));
 		overlay.hiddenRenderables.add(middle);
 
-		BillboardSceneDrawCallbacks callbacks = callbacks(false, false, overlay);
+		SceneDrawCallbacks callbacks = callbacks(false, false, overlay);
 		assertTrue(callbacks.drawObject(layer));
 		overlay.hiddenRenderables.add(bottom);
 		overlay.hiddenRenderables.add(top);
@@ -156,7 +156,7 @@ public class BillboardSceneDrawCallbacksTest
 
 		NpcSnapConfig noBoxTicked = TestProxies.proxy(NpcSnapConfig.class,
 			TestProxies.method("applyToObjects", true));
-		assertTrue(new BillboardSceneDrawCallbacks(noBoxTicked, overlay).drawObject(object));
+		assertTrue(new SceneDrawCallbacks(noBoxTicked, overlay).drawObject(object));
 		assertTrue("World objects with no category ticked convert nothing, so nothing is observed",
 			overlay.observed.isEmpty());
 	}
@@ -170,7 +170,7 @@ public class BillboardSceneDrawCallbacksTest
 		NpcSnapConfig config = TestProxies.proxy(NpcSnapConfig.class,
 			TestProxies.method("applyToTrees", true));
 
-		assertTrue(new BillboardSceneDrawCallbacks(config, overlay).drawObject(object));
+		assertTrue(new SceneDrawCallbacks(config, overlay).drawObject(object));
 		assertFalse(overlay.observed.contains(object));
 	}
 
@@ -187,7 +187,7 @@ public class BillboardSceneDrawCallbacksTest
 				reads.incrementAndGet();
 				return trees[0];
 			}));
-		BillboardSceneDrawCallbacks callbacks = new BillboardSceneDrawCallbacks(config, overlay);
+		SceneDrawCallbacks callbacks = new SceneDrawCallbacks(config, overlay);
 		int readsBeforeDrawing = reads.get();
 
 		GameObject first = object();
@@ -209,17 +209,17 @@ public class BillboardSceneDrawCallbacksTest
 			TestProxies.method("getRenderable", TestProxies.proxy(Renderable.class)));
 	}
 
-	private static BillboardSceneDrawCallbacks callbacks(
+	private static SceneDrawCallbacks callbacks(
 		boolean objects, boolean graphicsObjects, FakeOverlay overlay)
 	{
 		NpcSnapConfig config = TestProxies.proxy(NpcSnapConfig.class,
 			TestProxies.method("applyToObjects", objects),
 			TestProxies.method("worldObjectOther", objects),
 			TestProxies.method("applyToGraphicsObjects", graphicsObjects));
-		return new BillboardSceneDrawCallbacks(config, overlay);
+		return new SceneDrawCallbacks(config, overlay);
 	}
 
-	private static final class FakeOverlay implements BillboardSceneDrawCallbacks.OverlayAccess
+	private static final class FakeOverlay implements SceneDrawCallbacks.OverlayAccess
 	{
 		private final Set<Renderable> noted = identitySet();
 		private final Set<TileObject> observed = identitySet();

@@ -2,8 +2,8 @@ package com.kierenboal.npcsnap.targeting;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.TestProxies;
-import com.kierenboal.npcsnap.rendering.BillboardOrientationCalculator;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequestFactory;
+import com.kierenboal.npcsnap.rendering.SpriteOrientation;
+import com.kierenboal.npcsnap.rendering.RenderRequestFactory;
 
 import java.awt.Polygon;
 import java.awt.Rectangle;
@@ -98,8 +98,8 @@ public class BillboardTargetEligibilityTest
 	{
 		Client client = TestProxies.proxy(Client.class);
 		NpcSnapConfig config = TestProxies.proxy(NpcSnapConfig.class, TestProxies.method("billboardRadiusTiles", 10));
-		BillboardRenderRequestFactory requests = new BillboardRenderRequestFactory(client, config, null,
-			new BillboardOrientationCalculator(client, config));
+		RenderRequestFactory requests = new RenderRequestFactory(client, config, null,
+			new SpriteOrientation(client, config));
 		Projectile projectile = TestProxies.proxy(Projectile.class, TestProxies.method("getX", 128d),
 			TestProxies.method("getModel", TestProxies.proxy(Model.class)));
 		for (int acceptedBy = 0; acceptedBy < 3; acceptedBy++)

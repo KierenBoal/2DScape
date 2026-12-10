@@ -1,6 +1,6 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.occlusion.BillboardOcclusionQuality;
+import com.kierenboal.npcsnap.occlusion.OcclusionQuality;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
 import java.awt.image.BufferedImage;
@@ -39,7 +39,7 @@ public class NpcBillboardResizeTest
 		@Override public boolean applyToGraphicsObjects() { return false; }
 		@Override public boolean applyToGroundItems() { return false; }
 		@Override public boolean useRetroOverheads() { return false; }
-		@Override public BillboardOcclusionQuality billboardOcclusionQuality() { return BillboardOcclusionQuality.OFF; }
+		@Override public OcclusionQuality billboardOcclusionQuality() { return OcclusionQuality.OFF; }
 		@Override public int billboardMaxDrawsPerFrame() { return budget.get(); }
 		@Override public int redrawOnClickboxResizePercent() { return percent.get(); }
 	};

@@ -23,12 +23,12 @@ public class BillboardDepthCalculatorTest
 		{
 			Client client = proxy(Client.class, method("isGpu", gpu), method("getScale", 512),
 				method("getViewportWidth", 801), method("getViewportHeight", 603));
-			BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+			SceneProjection calculator = new SceneProjection(client);
 			calculator.beginRender();
 			long point = calculator.projectCameraSpaceCoordinates(new double[] {-800, -650, 512});
-			assertEquals(gpu ? -399 : -400, BillboardDepthCalculator.screenX(point));
-			assertEquals(gpu ? -348 : -349, BillboardDepthCalculator.screenY(point));
-			assertEquals(BillboardDepthCalculator.INVALID_CAMERA_POINT,
+			assertEquals(gpu ? -399 : -400, SceneProjection.screenX(point));
+			assertEquals(gpu ? -348 : -349, SceneProjection.screenY(point));
+			assertEquals(SceneProjection.INVALID_CAMERA_POINT,
 				calculator.projectCameraSpaceCoordinates(new double[] {0, 0, 49}));
 		}
 	}
@@ -40,18 +40,18 @@ public class BillboardDepthCalculatorTest
 		java.util.concurrent.atomic.AtomicInteger scale = new java.util.concurrent.atomic.AtomicInteger(512);
 		Client client = proxy(Client.class, methodSupplier("getCameraX", cameraX::get),
 			methodSupplier("getScale", scale::get), method("getViewportWidth", 800), method("getViewportHeight", 600));
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+		SceneProjection calculator = new SceneProjection(client);
 		calculator.beginFrame();
 		cameraX.set(200);
 		scale.set(1600);
 		calculator.beginRender();
-		BillboardCanvasPoint captured = calculator.projectCanvasPoint(300, 1000, 0);
+		CanvasPoint captured = calculator.projectCanvasPoint(300, 1000, 0);
 		assertEquals(Perspective.localToCanvas(client, 300, 1000, 0), calculator.localToCanvas(300, 1000, 0));
 		cameraX.set(400);
 		scale.set(777);
 		assertEquals(captured.x, calculator.projectCanvasPoint(300, 1000, 0).x, 0.0d);
 		calculator.endRender();
-		assertEquals(new BillboardDepthCalculator(client).projectCanvasPoint(300, 1000, 0).x,
+		assertEquals(new SceneProjection(client).projectCanvasPoint(300, 1000, 0).x,
 			calculator.projectCanvasPoint(300, 1000, 0).x, 0.0d);
 		calculator.beginFrame();
 		calculator.beginRender();
@@ -68,14 +68,14 @@ public class BillboardDepthCalculatorTest
 		Client client = proxy(Client.class, methodSupplier("getCameraX", cameraX::get),
 			methodSupplier("getViewportHeight", viewport::get), methodSupplier("getScale", scale::get),
 			method("getViewportWidth", 800), method("getCameraPitch", 2048));
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+		SceneProjection calculator = new SceneProjection(client);
 		calculator.beginFrame();
 		assertNotNull(calculator.projectCanvasPoint(100, 1000, 0));
 		cameraX.set(200);
 		viewport.set(1009);
 		scale.set(2048);
-		BillboardCanvasPoint expected = new BillboardDepthCalculator(client).projectCanvasPoint(100, 1000, 0);
-		BillboardCanvasPoint actual = calculator.projectCanvasPoint(100, 1000, 0);
+		CanvasPoint expected = new SceneProjection(client).projectCanvasPoint(100, 1000, 0);
+		CanvasPoint actual = calculator.projectCanvasPoint(100, 1000, 0);
 		assertEquals(expected.x, actual.x, 0.0d);
 		assertEquals(expected.y, actual.y, 0.0d);
 	}
@@ -93,10 +93,10 @@ public class BillboardDepthCalculatorTest
 				method("getScale", 1600), method("get3dZoom", 512),
 				method("getViewportWidth", 801), method("getViewportHeight", 1009),
 				method("getViewportXOffset", 17), method("getViewportYOffset", 29));
-			BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+			SceneProjection calculator = new SceneProjection(client);
 			for (int height : new int[] {-200, -100, 0, 100})
 			{
-				BillboardCanvasPoint point = calculator.projectCanvasPoint(350, 1400, height);
+				CanvasPoint point = calculator.projectCanvasPoint(350, 1400, height);
 				assertNotNull(point);
 				assertEquals(point.depth, calculator.cameraForwardDepth(350, 1400, height), 1e-8d);
 				assertEquals(point.depth, calculator.cameraForwardDepthOnVerticalPlane(350, 1400,
@@ -117,7 +117,7 @@ public class BillboardDepthCalculatorTest
 				method("getCameraFpYaw", .2128f), method("getCameraFpPitch", .8053f),
 				method("getScale", 567), method("getViewportWidth", 801), method("getViewportHeight", 603),
 				method("getViewportXOffset", 17), method("getViewportYOffset", 29));
-			BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+			SceneProjection calculator = new SceneProjection(client);
 			calculator.beginFrame();
 			calculator.beginRender();
 			for (int x : new int[] {-5000, -64, 350, 1024, 18000})
@@ -133,7 +133,7 @@ public class BillboardDepthCalculatorTest
 	{
 		Client client = proxy(Client.class, method("getCameraFpX", 100.0f),
 			method("getCameraFpY", 200.0f), method("getCameraFpZ", -100.0f));
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+		SceneProjection calculator = new SceneProjection(client);
 		for (int modelHeight : new int[] {0, 20, 400})
 		{
 			Projectile projectile = proxy(Projectile.class, method("getX", 100.5d),
@@ -145,8 +145,8 @@ public class BillboardDepthCalculatorTest
 	@Test
 	public void positiveHeightOffsetProjectsAboveTheTile()
 	{
-		assertEquals(60.0d, BillboardDepthCalculator.worldHeight(100.0d, 40.0d), 0.0d);
-		assertEquals(140.0d, BillboardDepthCalculator.worldHeight(100.0d, -40.0d), 0.0d);
+		assertEquals(60.0d, SceneProjection.worldHeight(100.0d, 40.0d), 0.0d);
+		assertEquals(140.0d, SceneProjection.worldHeight(100.0d, -40.0d), 0.0d);
 	}
 
 	@Test
@@ -166,9 +166,9 @@ public class BillboardDepthCalculatorTest
 			method("getViewportWidth", 800),
 			method("getViewportHeight", 600)
 		);
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+		SceneProjection calculator = new SceneProjection(client);
 
-		BillboardCanvasPoint projected = calculator.projectCanvasPoint(1.0d, 1000.0d, -64.0d);
+		CanvasPoint projected = calculator.projectCanvasPoint(1.0d, 1000.0d, -64.0d);
 
 		assertNotNull(projected);
 		assertEquals(410.512d, projected.x, 0.0001d);
@@ -179,11 +179,11 @@ public class BillboardDepthCalculatorTest
 	@Test
 	public void fullHeightProjectionChangesLeanSideAcrossCameraAxis()
 	{
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(projectionClient(0, 1024));
-		BillboardCanvasPoint rightBase = calculator.projectCanvasPoint(200.0d, 1000.0d, 0.0d);
-		BillboardCanvasPoint rightTop = calculator.projectCanvasPoint(200.0d, 1000.0d, -400.0d);
-		BillboardCanvasPoint leftBase = calculator.projectCanvasPoint(-200.0d, 1000.0d, 0.0d);
-		BillboardCanvasPoint leftTop = calculator.projectCanvasPoint(-200.0d, 1000.0d, -400.0d);
+		SceneProjection calculator = new SceneProjection(projectionClient(0, 1024));
+		CanvasPoint rightBase = calculator.projectCanvasPoint(200.0d, 1000.0d, 0.0d);
+		CanvasPoint rightTop = calculator.projectCanvasPoint(200.0d, 1000.0d, -400.0d);
+		CanvasPoint leftBase = calculator.projectCanvasPoint(-200.0d, 1000.0d, 0.0d);
+		CanvasPoint leftTop = calculator.projectCanvasPoint(-200.0d, 1000.0d, -400.0d);
 
 		assertNotNull(rightBase);
 		assertNotNull(rightTop);
@@ -192,19 +192,19 @@ public class BillboardDepthCalculatorTest
 		assertTrue(rightTop.x > rightBase.x);
 		assertTrue(leftTop.x < leftBase.x);
 		assertEquals(
-			BillboardGeometryUtils.projectionShearSlope(rightBase.verticalRight, rightBase.verticalUp),
-			-BillboardGeometryUtils.projectionShearSlope(leftBase.verticalRight, leftBase.verticalUp),
+			SpriteGeometry.projectionShearSlope(rightBase.verticalRight, rightBase.verticalUp),
+			-SpriteGeometry.projectionShearSlope(leftBase.verticalRight, leftBase.verticalUp),
 			0.00001d);
 	}
 
 	@Test
 	public void verticalDirectionMatchesProjectedAxisRegardlessOfModelHeight()
 	{
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(projectionClient(0, 2048));
-		BillboardCanvasPoint base = calculator.projectCanvasPoint(200.0d, 1000.0d, 0.0d);
+		SceneProjection calculator = new SceneProjection(projectionClient(0, 2048));
+		CanvasPoint base = calculator.projectCanvasPoint(200.0d, 1000.0d, 0.0d);
 		for (int height : new int[] {1, 20, 100, 400})
 		{
-			BillboardCanvasPoint top = calculator.projectCanvasPoint(200.0d, 1000.0d, -height);
+			CanvasPoint top = calculator.projectCanvasPoint(200.0d, 1000.0d, -height);
 			assertEquals((top.x - base.x) / (base.y - top.y),
 				base.verticalRight / base.verticalUp, 1e-10d);
 		}
@@ -220,14 +220,14 @@ public class BillboardDepthCalculatorTest
 				for (int pitch : new int[] {0, 1024, 2048, 3584})
 				{
 					Client client = referenceProjectionClient(gpu, yaw, pitch);
-					BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+					SceneProjection calculator = new SceneProjection(client);
 					double angle = yaw * Math.PI / 8192.0d;
 					for (int lateral : new int[] {-300, 0, 300})
 					{
 						int x = 1000 + (int) Math.round(lateral * Math.cos(angle) - 1024 * Math.sin(angle));
 						int y = 2000 + (int) Math.round(lateral * Math.sin(angle) + 1024 * Math.cos(angle));
 						Point reference = Perspective.localToCanvas(client, x, y, -300);
-						BillboardCanvasPoint point = calculator.projectCanvasPoint(x, y, -300);
+						CanvasPoint point = calculator.projectCanvasPoint(x, y, -300);
 						assertNotNull(reference);
 						assertNotNull(point);
 						// CPU projection truncates intermediate fixed-point rotations;
@@ -243,7 +243,7 @@ public class BillboardDepthCalculatorTest
 	@Test
 	public void nearPlaneAndInvalidProjectionsAreRejected()
 	{
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(projectionClient(0, 0));
+		SceneProjection calculator = new SceneProjection(projectionClient(0, 0));
 		assertNull(calculator.projectCanvasPoint(0, 49, 0));
 		assertNull(calculator.projectCanvasPoint(0, -100, 0));
 		assertNull(calculator.projectCanvasPoint(Double.NaN, 100, 0));
@@ -253,12 +253,12 @@ public class BillboardDepthCalculatorTest
 	@Test
 	public void overheadAndBehindVerticalAxisDoNotInvertTheSpriteLean()
 	{
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(referenceProjectionClient(true, 0, 4096));
+		SceneProjection calculator = new SceneProjection(referenceProjectionClient(true, 0, 4096));
 		for (int forward : new int[] {-300, -1, 0, 1, 100})
 		{
-			BillboardCanvasPoint base = calculator.projectCanvasPoint(1300, 2000 + forward, 0);
+			CanvasPoint base = calculator.projectCanvasPoint(1300, 2000 + forward, 0);
 			assertNotNull(base);
-			assertEquals(0.0d, BillboardGeometryUtils.projectionShearSlope(base.verticalRight, base.verticalUp), 0.0d);
+			assertEquals(0.0d, SpriteGeometry.projectionShearSlope(base.verticalRight, base.verticalUp), 0.0d);
 		}
 	}
 
@@ -273,7 +273,7 @@ public class BillboardDepthCalculatorTest
 			method("getCameraYaw", 0),
 			method("getCameraPitch", 0)
 		);
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+		SceneProjection calculator = new SceneProjection(client);
 
 		assertTrue(calculator.cameraForwardDepth(0, 256, 0.0d) > calculator.cameraForwardDepth(0, 128, 0.0d));
 	}
@@ -289,7 +289,7 @@ public class BillboardDepthCalculatorTest
 			method("getCameraYaw", 0),
 			method("getCameraPitch", 0)
 		);
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+		SceneProjection calculator = new SceneProjection(client);
 
 		assertTrue(calculator.cameraForwardDepth(0, -128, 0.0d) < 0.0d);
 	}
@@ -305,7 +305,7 @@ public class BillboardDepthCalculatorTest
 			method("getCameraYaw", 0),
 			method("getCameraPitch", 4096)
 		);
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+		SceneProjection calculator = new SceneProjection(client);
 
 		assertTrue(calculator.cameraForwardDepth(0, 0, 256.0d) > calculator.cameraForwardDepth(0, 0, 128.0d));
 	}
@@ -321,7 +321,7 @@ public class BillboardDepthCalculatorTest
 			method("getCameraYaw", 14337),
 			method("getCameraPitch", 1453)
 		);
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client);
+		SceneProjection calculator = new SceneProjection(client);
 
 		assertTrue(Math.abs(calculator.cameraYawIndex() - 1792) <= 1);
 		assertTrue(Math.abs(calculator.cameraPitchIndex() - 182) <= 1);

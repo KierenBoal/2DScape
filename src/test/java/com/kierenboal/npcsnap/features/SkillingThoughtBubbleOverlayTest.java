@@ -1,11 +1,11 @@
 package com.kierenboal.npcsnap.features;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
-import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
-import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
-import com.kierenboal.npcsnap.targeting.BillboardWorldViewVisibility;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
+import com.kierenboal.npcsnap.rendering.RenderResult;
+import com.kierenboal.npcsnap.rendering.PreparedDraw;
+import com.kierenboal.npcsnap.targeting.WorldViewVisibility;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -48,7 +48,7 @@ public class SkillingThoughtBubbleOverlayTest
 			proxy(IndexedObjectSet.class, methodSupplier("iterator", () -> Collections.singletonList(parent).iterator()))));
 		Client client = proxy(Client.class, method("getTopLevelWorldView", top),
 			method("getLocalPlayer", proxy(Player.class, method("getWorldView", boat))));
-		BillboardWorldViewVisibility visibility = new BillboardWorldViewVisibility(client, new RenderCallbackManager());
+		WorldViewVisibility visibility = new WorldViewVisibility(client, new RenderCallbackManager());
 		visibility.beginFrame();
 		AtomicInteger work = new AtomicInteger();
 		SkillingActivityTracker tracker = new SkillingActivityTracker()
@@ -77,13 +77,13 @@ public class SkillingThoughtBubbleOverlayTest
 	public void cloudTailEndsBesideTheShearedSpriteContentTopAtEachZoom()
 	{
 		Player player = proxy(Player.class);
-		BillboardDrawGeometry geometry = BillboardDrawGeometry.sheared(
+		DrawGeometry geometry = DrawGeometry.sheared(
 			new Rectangle(360, 250, 140, 160), 420, 280, 400, 40, 0);
 		BufferedImage sprite = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
-		BillboardRenderRequest request = new BillboardRenderRequest(player, null, null,
+		RenderRequest request = new RenderRequest(player, null, null,
 			0, 0, 0, 0, -1, -1, -1, -1, -1, null, null, false);
-		PreparedBillboardDraw draw = new PreparedBillboardDraw(request,
-			new BillboardRenderResult(geometry, sprite, new Rectangle(1, 1)), 0, null);
+		PreparedDraw draw = new PreparedDraw(request,
+			new RenderResult(geometry, sprite, new Rectangle(1, 1)), 0, null);
 		SkillingActivityTracker tracker = new SkillingActivityTracker();
 		tracker.seedXp(Skill.MINING, 100);
 		tracker.recordXp(Skill.MINING, 101, System.currentTimeMillis() - 1_000L, 10_000L);

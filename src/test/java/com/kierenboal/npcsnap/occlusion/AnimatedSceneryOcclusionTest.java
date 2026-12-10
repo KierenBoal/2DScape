@@ -1,8 +1,8 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
+import com.kierenboal.npcsnap.rendering.TextureResolver;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
 import java.awt.Rectangle;
 import java.util.Set;
 import java.util.Collections;
@@ -115,7 +115,7 @@ public class AnimatedSceneryOcclusionTest
 			// rendered geometry is unchanged, including on animation boundaries.
 			fixture.firstHeight.set(frame % 14 == 3 ? 0 : 200);
 			fixture.drawFirst();
-			BillboardOcclusionMask mask = fixture.collect();
+			OcclusionMask mask = fixture.collect();
 			assertEquals("Unchanged flag coverage at frame " + frame, 128, mask.transmittanceAt(400, 250, 2000, null, null));
 		}
 	}
@@ -132,7 +132,7 @@ public class AnimatedSceneryOcclusionTest
 			fixture.callbacks.get().drawTemp(null, fixture.scene, fixture.firstObject,
 				fixture.setModel(moved ? 120 : 0, moved ? 128 : 0), 0, 512, 0, 1024);
 			fixture.setModel(20_000, 255); // Renderer storage is reused before overlays run.
-			BillboardOcclusionMask mask = fixture.collect();
+			OcclusionMask mask = fixture.collect();
 			assertEquals("Original flag position in frame " + frame, moved ? 255 : 0,
 				mask.transmittanceAt(400, 250, 2000, null, null));
 			assertEquals("Animated flag position in frame " + frame, moved ? 128 : 255,
@@ -149,7 +149,7 @@ public class AnimatedSceneryOcclusionTest
 		fixture.begin();
 		fixture.drawFirst();
 		fixture.drawSecond();
-		BillboardOcclusionMask mask = fixture.collect();
+		OcclusionMask mask = fixture.collect();
 		assertEquals("Partial portal transparency", 128, mask.transmittanceAt(400, 250, 2000, null, null));
 		assertEquals("Unrelated NPC stays visible beside the portal", 255, mask.transmittanceAt(600, 250, 2000, null, null));
 	}
@@ -175,7 +175,7 @@ public class AnimatedSceneryOcclusionTest
 			fixture.setModel(20_000, 255);
 			fixture.a[0] = 2;
 			fixture.colors[0] = -2;
-			BillboardOcclusionMask mask = fixture.collect();
+			OcclusionMask mask = fixture.collect();
 			assertEquals("Portal opacity in frame " + frame, 128, mask.transmittanceAt(400, 250, 2000, null, null));
 			assertEquals("No ghost geometry beside the portal", 255, mask.transmittanceAt(600, 250, 2000, null, null));
 		}
@@ -194,7 +194,7 @@ public class AnimatedSceneryOcclusionTest
 			fixture.callbacks.get().drawDynamic(null, fixture.scene, fixture.firstObject, fixture.first,
 				model, 0, 512, 0, 1024);
 			fixture.setModel(20_000, 255); // Overwrite the live face colour before collection.
-			BillboardOcclusionMask mask = fixture.collect();
+			OcclusionMask mask = fixture.collect();
 			assertEquals(128, mask.transmittanceAt(400, 250, 2000, null, null));
 			assertEquals(brightness == 0.8d ? 0xFF2C0B43 : 0xFF3A144F,
 				mask.tintPixel(400, 250, 2000, 0xFF000000, null, null));
@@ -208,7 +208,7 @@ public class AnimatedSceneryOcclusionTest
 		fixture.secondLocation.set(new LocalPoint(512, 1024));
 		fixture.begin();
 		// No renderer snapshots: each getModel() regenerates the same model buffer.
-		BillboardOcclusionMask mask = fixture.collect();
+		OcclusionMask mask = fixture.collect();
 		assertEquals(128, mask.transmittanceAt(400, 250, 2000, null, null));
 		assertEquals(255, mask.transmittanceAt(600, 250, 2000, null, null));
 	}
@@ -223,7 +223,7 @@ public class AnimatedSceneryOcclusionTest
 			fixture.setModel(0, 0), 0, 512, 0, 1024);
 		fixture.textures[0] = -1;
 		fixture.textureB[0] = 2;
-		BillboardOcclusionMask mask = fixture.collect();
+		OcclusionMask mask = fixture.collect();
 		assertEquals(255, mask.transmittanceAt(384, 250, 2000, null, null));
 		assertEquals(0, mask.transmittanceAt(416, 250, 2000, null, null));
 	}
@@ -253,8 +253,8 @@ public class AnimatedSceneryOcclusionTest
 		final GameObject firstObject = proxy(GameObject.class, method("getLocalLocation", new LocalPoint(512, 1024)), method("getRenderable", first));
 		final GameObject secondObject = proxy(GameObject.class, methodSupplier("getLocalLocation", secondLocation::get), method("getRenderable", second));
 		final AtomicReference<DrawCallbacks> callbacks = new AtomicReference<>();
-		final BillboardSceneVisibility visibility;
-		final BillboardWorldOcclusionCollector collector;
+		final SceneVisibility visibility;
+		final WorldOcclusionCollector collector;
 		final WorldView view;
 		final Scene scene;
 
@@ -281,9 +281,9 @@ public class AnimatedSceneryOcclusionTest
 				@Override public void draw(int color) { }
 				@Override public void swapScene(Scene scene) { }
 			});
-			visibility = new BillboardSceneVisibility(callbacks::get, callbacks::set);
-			collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {}, new BillboardDepthCalculator(client),
-				org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(client));
+			visibility = new SceneVisibility(callbacks::get, callbacks::set);
+			collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {}, new SceneProjection(client),
+				org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(client));
 		}
 
 		Model setModel(int center, int transparency)
@@ -312,14 +312,14 @@ public class AnimatedSceneryOcclusionTest
 			callbacks.get().drawDynamic(1, null, scene, secondObject, second, setModel(400, 0), 0, 1024, 0, 1024);
 		}
 
-		BillboardOcclusionMask collect()
+		OcclusionMask collect()
 		{
 			Rectangle region = new Rectangle(300, 100, 400, 220);
 			MaskFixture.addInterest(collector, region, new Rectangle(0, 0, 800, 600));
-			collector.collectTerrainOccluders(view, List.of(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)),
-				BillboardOcclusionQuality.HIGH, Set.of(), Set.of());
-			BillboardOcclusionMask mask = new BillboardOcclusionMask();
-			MaskFixture.prepare(mask, collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, region);
+			collector.collectTerrainOccluders(view, List.of(new WorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)),
+				OcclusionQuality.HIGH, Set.of(), Set.of());
+			OcclusionMask mask = new OcclusionMask();
+			MaskFixture.prepare(mask, collector.occluders(), OcclusionQuality.HIGH, 0, 0, 800, 600, region);
 			return mask;
 		}
 	}

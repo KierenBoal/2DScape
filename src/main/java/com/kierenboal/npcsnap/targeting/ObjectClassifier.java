@@ -31,32 +31,32 @@ public final class ObjectClassifier
 	{
 		if (object == null)
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "object == null");
+			return ClassificationDecision.of(ObjectClassification.UNKNOWN, "object == null");
 		}
 
 		if (object instanceof NPC)
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.NPC, "object instanceof NPC");
+			return ClassificationDecision.of(ObjectClassification.NPC, "object instanceof NPC");
 		}
 
 		if (object instanceof Player)
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.PLAYER, "object instanceof Player");
+			return ClassificationDecision.of(ObjectClassification.PLAYER, "object instanceof Player");
 		}
 
 		if (object instanceof Projectile)
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.PROJECTILE, "object instanceof Projectile");
+			return ClassificationDecision.of(ObjectClassification.PROJECTILE, "object instanceof Projectile");
 		}
 
 		if (object instanceof GraphicsObject || object instanceof ActorSpotAnim)
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.EFFECT, "object instanceof GraphicsObject || object instanceof ActorSpotAnim");
+			return ClassificationDecision.of(ObjectClassification.EFFECT, "object instanceof GraphicsObject || object instanceof ActorSpotAnim");
 		}
 
 		if (object instanceof TileItem)
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.GROUND_ITEM, "object instanceof TileItem");
+			return ClassificationDecision.of(ObjectClassification.GROUND_ITEM, "object instanceof TileItem");
 		}
 
 		if (object instanceof TileObject)
@@ -69,25 +69,25 @@ public final class ObjectClassifier
 			return classifyOtherRenderable((Renderable) object);
 		}
 
-		return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "object type not handled");
+		return ClassificationDecision.of(ObjectClassification.UNKNOWN, "object type not handled");
 	}
 
 	private static ClassificationDecision classifyOtherRenderable(Renderable renderable)
 	{
 		if (renderable instanceof DynamicObject)
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.OBJECT, "renderable instanceof DynamicObject");
+			return ClassificationDecision.of(ObjectClassification.OBJECT, "renderable instanceof DynamicObject");
 		}
 
 		if (renderable instanceof Actor)
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "renderable instanceof Actor");
+			return ClassificationDecision.of(ObjectClassification.UNKNOWN, "renderable instanceof Actor");
 		}
 
-		return ClassificationDecision.of(ClassifiedObjectType.OBJECT, "renderable defaulted to OBJECT");
+		return ClassificationDecision.of(ObjectClassification.OBJECT, "renderable defaulted to OBJECT");
 	}
 
-	public static ClassifiedObjectType classifyTileObject(TileObject tileObject, Client client)
+	public static ObjectClassification classifyTileObject(TileObject tileObject, Client client)
 	{
 		return classifyTileObjectDecision(tileObject, client).classification;
 	}
@@ -96,7 +96,7 @@ public final class ObjectClassifier
 	{
 		if (tileObject == null)
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "tileObject == null");
+			return ClassificationDecision.of(ObjectClassification.UNKNOWN, "tileObject == null");
 		}
 
 		String wrapper;
@@ -124,15 +124,15 @@ public final class ObjectClassifier
 		}
 		else
 		{
-			return ClassificationDecision.of(ClassifiedObjectType.UNKNOWN, "tileObject wrapper not handled");
+			return ClassificationDecision.of(ObjectClassification.UNKNOWN, "tileObject wrapper not handled");
 		}
 
-		ClassifiedObjectType fallback = tileObject instanceof GameObject ? ClassifiedObjectType.OBJECT : ClassifiedObjectType.UNKNOWN;
-		return ClassificationDecision.of(effect ? ClassifiedObjectType.EFFECT : fallback,
+		ObjectClassification fallback = tileObject instanceof GameObject ? ObjectClassification.OBJECT : ObjectClassification.UNKNOWN;
+		return ClassificationDecision.of(effect ? ObjectClassification.EFFECT : fallback,
 			"tileObject instanceof " + wrapper + (effect ? " && hasEffectLikeRenderable" : " && !hasEffectLikeRenderable"));
 	}
 
-	public static boolean isEnabled(ClassifiedObjectType classifiedType, NpcSnapConfig config)
+	public static boolean isEnabled(ObjectClassification classifiedType, NpcSnapConfig config)
 	{
 		if (classifiedType == null || config == null)
 		{
@@ -159,7 +159,7 @@ public final class ObjectClassifier
 		}
 	}
 
-	public static int renderPriority(ClassifiedObjectType classifiedType)
+	public static int renderPriority(ObjectClassification classifiedType)
 	{
 		if (classifiedType == null)
 		{
@@ -189,10 +189,10 @@ public final class ObjectClassifier
 	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 	public static final class ClassificationDecision
 	{
-		final ClassifiedObjectType classification;
+		final ObjectClassification classification;
 		final String reason;
 
-		static ClassificationDecision of(ClassifiedObjectType classification, String reason)
+		static ClassificationDecision of(ObjectClassification classification, String reason)
 		{
 			return new ClassificationDecision(classification, reason);
 		}

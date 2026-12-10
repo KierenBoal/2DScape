@@ -17,10 +17,10 @@ public class ActorWorldPlaneTest
 	{
 		for (boolean gpu : new boolean[] {false, true})
 		{
-			BillboardDepthCalculator camera = camera(gpu, 0, 0);
+			SceneProjection camera = camera(gpu, 0, 0);
 			Rectangle content = new Rectangle(-30, -100, 80, 100);
 			Rectangle image = new Rectangle(-40, -110, 100, 120);
-			BillboardDrawGeometry geometry = ActorWorldPlane.project(camera, new LocalPoint(0, 1000), 0,
+			DrawGeometry geometry = ActorWorldPlane.project(camera, new LocalPoint(0, 1000), 0,
 				0, image, content, null, 0);
 			assertNotNull(geometry);
 			assertEquals(new Point(385, 250), geometry.canvasPoint(0.1, 1.0 / 12.0));
@@ -36,12 +36,12 @@ public class ActorWorldPlaneTest
 	@Test
 	public void perspectiveMappingRoundTripsAndDepthVariesAcrossARow()
 	{
-		BillboardDepthCalculator camera = camera(false, 0, 0);
+		SceneProjection camera = camera(false, 0, 0);
 		Rectangle image = new Rectangle(-150, -240, 300, 240);
-		BillboardDrawGeometry geometry = ActorWorldPlane.project(camera, new LocalPoint(-400, 1000),
+		DrawGeometry geometry = ActorWorldPlane.project(camera, new LocalPoint(-400, 1000),
 			0, Math.atan2(400, 1000), image, image, null, 0);
 		assertNotNull(geometry);
-		BillboardProjectedQuad.Sample sample = new BillboardProjectedQuad.Sample();
+		ProjectedQuad.Sample sample = new ProjectedQuad.Sample();
 		for (double u : new double[] {0.1, 0.3, 0.5, 0.9})
 		{
 			for (double v : new double[] {0.1, 0.5, 0.9})
@@ -69,9 +69,9 @@ public class ActorWorldPlaneTest
 		{
 			for (int pitch : new int[] {0, 1024, 2048, 3072})
 			{
-				BillboardDrawGeometry cpu = ActorWorldPlane.project(camera(false, yaw, pitch), new LocalPoint(500, 1500), 0,
+				DrawGeometry cpu = ActorWorldPlane.project(camera(false, yaw, pitch), new LocalPoint(500, 1500), 0,
 					Math.atan2(-500, 1500), image, image, null, 0);
-				BillboardDrawGeometry gpu = ActorWorldPlane.project(camera(true, yaw, pitch), new LocalPoint(500, 1500), 0,
+				DrawGeometry gpu = ActorWorldPlane.project(camera(true, yaw, pitch), new LocalPoint(500, 1500), 0,
 					Math.atan2(-500, 1500), image, image, null, 0);
 				assertNotNull(cpu);
 				assertNotNull(gpu);
@@ -99,7 +99,7 @@ public class ActorWorldPlaneTest
 				int cameraY = (int) Math.round(1000 - 1000 * Math.cos(angle));
 				Client client = cameraClient(gpu, yaw, 0, cameraX, cameraY);
 				double bearing = ActorWorldPlane.viewingBearing(client, location);
-				BillboardDrawGeometry geometry = ActorWorldPlane.project(new BillboardDepthCalculator(client), location,
+				DrawGeometry geometry = ActorWorldPlane.project(new SceneProjection(client), location,
 					0, bearing, image, image, null, 0);
 				assertNotNull(geometry);
 				// Raster bounds round outward; measure the projected corners instead.
@@ -131,8 +131,8 @@ public class ActorWorldPlaneTest
 	{
 		Rectangle image = new Rectangle(-50, -100, 100, 100);
 		Rectangle next = new Rectangle(-10, -200, 50, 200);
-		BillboardDrawGeometry a = ActorWorldPlane.project(camera(false, 0, 0), new LocalPoint(0, 1000), 0, 0, image, image, null, 0);
-		BillboardDrawGeometry b = ActorWorldPlane.project(camera(false, 0, 0), new LocalPoint(0, 1000), 0, 0, next, next, null, 0);
+		DrawGeometry a = ActorWorldPlane.project(camera(false, 0, 0), new LocalPoint(0, 1000), 0, 0, image, image, null, 0);
+		DrawGeometry b = ActorWorldPlane.project(camera(false, 0, 0), new LocalPoint(0, 1000), 0, 0, next, next, null, 0);
 		assertEquals(50, a.bounds.width);
 		assertEquals(50, a.bounds.height);
 		assertEquals(25, b.bounds.width);
@@ -174,20 +174,20 @@ public class ActorWorldPlaneTest
 					method("getCameraZ", cameraZ), method("getCameraFpZ", (float) cameraZ),
 					method("getCameraPitch", pitch), method("getCameraFpPitch", (float) (pitch * 2.0 * Math.PI / 16384)),
 					method("getScale", 500), method("getViewportWidth", 800), method("getViewportHeight", 600));
-				BillboardDepthCalculator camera = new BillboardDepthCalculator(client);
-				BillboardDrawGeometry geometry = ActorWorldPlane.project(camera, location, 0, 0, image, image, null, 0);
+				SceneProjection camera = new SceneProjection(client);
+				DrawGeometry geometry = ActorWorldPlane.project(camera, location, 0, 0, image, image, null, 0);
 				assertNotNull("pitch=" + pitch, geometry);
-				BillboardCanvasPoint base = camera.projectCanvasPoint(0, 1000, 0);
+				CanvasPoint base = camera.projectCanvasPoint(0, 1000, 0);
 				Point foot = geometry.canvasPoint(0.5, 1);
 				assertEquals(base.x, foot.getX(), 0.51);
 				assertEquals(base.y, foot.getY(), 0.51);
-				BillboardCanvasPoint top = camera.projectCanvasPoint(0, 1000, -160);
+				CanvasPoint top = camera.projectCanvasPoint(0, 1000, -160);
 				double height = foot.getY() - geometry.contentTopCenter().getY();
 				assertTrue(height >= 0.25 * 160 * 500 / base.depth - 1.0);
 				assertEquals(top.depth, geometry.projectedQuad.depthAt(0.5, 0), 1e-8);
 				assertEquals(base.depth, geometry.projectedQuad.depthAt(0.5, 1), 1e-8);
 				Point midpoint = geometry.canvasPoint(0.5, 0.5);
-				assertTrue(geometry.projectedQuad.sample(midpoint.getX(), midpoint.getY(), new BillboardProjectedQuad.Sample()));
+				assertTrue(geometry.projectedQuad.sample(midpoint.getX(), midpoint.getY(), new ProjectedQuad.Sample()));
 				if (Double.isFinite(previousHeight)) assertTrue(Math.abs(height - previousHeight) <= 2);
 				previousHeight = height;
 			}
@@ -214,9 +214,9 @@ public class ActorWorldPlaneTest
 						method("getCameraPitch", pitch), method("getCameraFpPitch", (float) angle),
 						method("getCameraFocalPointY", 1000.0f),
 						method("getScale", 500), method("getViewportWidth", 800), method("getViewportHeight", 600));
-					BillboardDepthCalculator camera = new BillboardDepthCalculator(client);
+					SceneProjection camera = new SceneProjection(client);
 					double bearing = ActorWorldPlane.viewingBearing(client, location);
-					BillboardDrawGeometry geometry = ActorWorldPlane.project(camera, location, 0, bearing, image, image, null, 0);
+					DrawGeometry geometry = ActorWorldPlane.project(camera, location, 0, bearing, image, image, null, 0);
 					String context = "gpu=" + gpu + " x=" + offsetX + " pitch=" + pitch;
 					assertNotNull(context, geometry);
 					Point left = geometry.canvasPoint(0, 0.5), right = geometry.canvasPoint(1, 0.5);
@@ -224,7 +224,7 @@ public class ActorWorldPlaneTest
 					double widthX = right.getX() - left.getX(), widthY = right.getY() - left.getY();
 					double heightX = bottom.getX() - top.getX(), heightY = bottom.getY() - top.getY();
 					double signedHeight = (widthX * heightY - widthY * heightX) / Math.hypot(widthX, widthY);
-					BillboardCanvasPoint base = camera.projectCanvasPoint(offsetX, 700, 0);
+					CanvasPoint base = camera.projectCanvasPoint(offsetX, 700, 0);
 					assertTrue(context + " signedHeight=" + signedHeight,
 						signedHeight >= 0.25 * 160 * 500 / base.depth - 1.5);
 					assertEquals(base.x, bottom.getX(), 0.51);
@@ -232,7 +232,7 @@ public class ActorWorldPlaneTest
 					for (double u : new double[] {0, 0.5, 1})
 					{
 						double horizontal = image.x + image.width * u;
-						BillboardCanvasPoint rawFoot = camera.projectCanvasPoint(offsetX + Math.cos(bearing) * horizontal,
+						CanvasPoint rawFoot = camera.projectCanvasPoint(offsetX + Math.cos(bearing) * horizontal,
 							700 + Math.sin(bearing) * horizontal, 0);
 						Point foot = geometry.canvasPoint(u, 1);
 						assertEquals(context + " projected baseline scale changed",
@@ -241,13 +241,13 @@ public class ActorWorldPlaneTest
 						assertEquals(context + " baseline rolled", base.y, foot.getY(), 0.51);
 						for (double v : new double[] {0, 0.5, 1})
 						{
-							BillboardCanvasPoint raw = camera.projectCanvasPoint(offsetX + Math.cos(bearing) * horizontal,
+							CanvasPoint raw = camera.projectCanvasPoint(offsetX + Math.cos(bearing) * horizontal,
 								700 + Math.sin(bearing) * horizontal, image.y + image.height * v);
 							assertEquals(context, raw.depth, geometry.projectedQuad.depthAt(u, v), 1e-8);
 						}
 					}
 					Point middle = geometry.canvasPoint(0.5, 0.5);
-					BillboardProjectedQuad.Sample sample = new BillboardProjectedQuad.Sample();
+					ProjectedQuad.Sample sample = new ProjectedQuad.Sample();
 					assertTrue(context, geometry.projectedQuad.sample(middle.getX(), middle.getY(), sample));
 					assertEquals(context, 0.5, sample.u, 0.035);
 					assertEquals(context, 0.5, sample.v, 0.035);
@@ -289,9 +289,9 @@ public class ActorWorldPlaneTest
 							method("getCameraPitch", pitch), method("getCameraFpPitch", (float) pitchAngle),
 							method("getCameraFocalPointY", 1000.0f),
 							method("getScale", 500), method("getViewportWidth", 800), method("getViewportHeight", 600));
-						BillboardDepthCalculator camera = new BillboardDepthCalculator(client);
+						SceneProjection camera = new SceneProjection(client);
 						double bearing = ActorWorldPlane.viewingBearing(client, location);
-						BillboardDrawGeometry geometry = ActorWorldPlane.project(camera, location, 0, bearing, image, image, null, 0);
+						DrawGeometry geometry = ActorWorldPlane.project(camera, location, 0, bearing, image, image, null, 0);
 						String context = "gpu=" + gpu + " yaw=" + yaw + " side=" + side + " pitch=" + pitch;
 						assertNotNull(context, geometry);
 						Point left = geometry.canvasPoint(0, 1), right = geometry.canvasPoint(1, 1);
@@ -311,9 +311,9 @@ public class ActorWorldPlaneTest
 		}
 	}
 
-	private static BillboardDepthCalculator camera(boolean gpu, int yaw, int pitch)
+	private static SceneProjection camera(boolean gpu, int yaw, int pitch)
 	{
-		return new BillboardDepthCalculator(cameraClient(gpu, yaw, pitch, 0, 0));
+		return new SceneProjection(cameraClient(gpu, yaw, pitch, 0, 0));
 	}
 
 	private static Client cameraClient(boolean gpu, int yaw, int pitch, int cameraX, int cameraY)

@@ -1,13 +1,13 @@
 package com.kierenboal.npcsnap.occlusion;
 
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
 import com.kierenboal.npcsnap.rendering.BillboardDepthSurfaceFixture;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
-import com.kierenboal.npcsnap.rendering.BillboardDepthSurface;
-import com.kierenboal.npcsnap.rendering.BillboardFrameBuffer;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
-import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
-import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
+import com.kierenboal.npcsnap.rendering.DepthSurface;
+import com.kierenboal.npcsnap.rendering.SpriteFrameBuffer;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
+import com.kierenboal.npcsnap.rendering.RenderResult;
+import com.kierenboal.npcsnap.rendering.PreparedDraw;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
@@ -31,10 +31,10 @@ public class GroundItemOcclusionTest
 	@Test
 	public void flatAndZeroHeightItemsUseActorDepthPlane()
 	{
-		BillboardDepthCalculator calculator = calculator();
+		SceneProjection calculator = calculator();
 		for (int height : new int[] {0, 1, 32, 100})
 		{
-			BillboardDepthSurface surface = BillboardDepthSurfaceFixture.fromRequest(calculator,
+			DepthSurface surface = BillboardDepthSurfaceFixture.fromRequest(calculator,
 				request(height, true, flatModel(), new LocalPoint(0, 0)), BOUNDS, BOUNDS, 0);
 			assertTrue(surface.supportsWorldOcclusion());
 			for (int row = 0; row < BOUNDS.height; row++)
@@ -56,22 +56,22 @@ public class GroundItemOcclusionTest
 	@Test
 	public void itemPixelsRespectPartialWallsTransparencyAndDisabledOcclusion()
 	{
-		BillboardRenderRequest request = request(0, true, flatModel(), new LocalPoint(0, 0));
-		for (BillboardOcclusionQuality quality : BillboardOcclusionQuality.values())
+		RenderRequest request = request(0, true, flatModel(), new LocalPoint(0, 0));
+		for (OcclusionQuality quality : OcclusionQuality.values())
 		{
 			assertPixels(request, quality, 500f, 0,
-				quality == BillboardOcclusionQuality.OFF ? 0xFFFF0000 : 0);
+				quality == OcclusionQuality.OFF ? 0xFFFF0000 : 0);
 			assertPixels(request, quality, 5000f, 0, 0xFFFF0000);
 			assertPixels(request, quality, 500f, 128,
-				quality == BillboardOcclusionQuality.OFF ? 0xFFFF0000 : 0xFFFF7F7F);
+				quality == OcclusionQuality.OFF ? 0xFFFF0000 : 0xFFFF7F7F);
 		}
 	}
 
-	private static void assertPixels(BillboardRenderRequest request, BillboardOcclusionQuality quality,
+	private static void assertPixels(RenderRequest request, OcclusionQuality quality,
 		float occluderDepth, int transmittance, int expectedCoveredPixel)
 	{
-		BillboardOcclusionMask mask = new BillboardOcclusionMask();
-		MaskFixture.prepare(mask, Collections.singletonList(new BillboardOcclusionMask.Occluder(
+		OcclusionMask mask = new OcclusionMask();
+		MaskFixture.prepare(mask, Collections.singletonList(new OcclusionMask.Occluder(
 			new Rectangle(0, 0, 2, 4), occluderDepth, "wall", transmittance, 0xFFFFFF, null)),
 			quality, 0, 0, 4, 4, BOUNDS, Collections.singletonList(BOUNDS));
 		BufferedImage image = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
@@ -82,9 +82,9 @@ public class GroundItemOcclusionTest
 				image.setRGB(x, y, 0xFFFF0000);
 			}
 		}
-		PreparedBillboardDraw draw = new PreparedBillboardDraw(request, new BillboardRenderResult(BillboardDrawGeometry.rectangular(BOUNDS), image, BOUNDS), 1, null);
-		BillboardFrameBuffer buffer = new BillboardFrameBuffer(mask,
-			d -> BillboardDepthSurface.from(calculator(), d, 0));
+		PreparedDraw draw = new PreparedDraw(request, new RenderResult(DrawGeometry.rectangular(BOUNDS), image, BOUNDS), 1, null);
+		SpriteFrameBuffer buffer = new SpriteFrameBuffer(mask,
+			d -> DepthSurface.from(calculator(), d, 0));
 		buffer.begin(4, 4);
 		buffer.blit(draw, 0, 0, 4, 4, false, false);
 		for (int y = 0; y < 4; y++)
@@ -94,9 +94,9 @@ public class GroundItemOcclusionTest
 		}
 	}
 
-	private static BillboardRenderRequest request(int height, boolean lowProfile, Model model, LocalPoint point)
+	private static RenderRequest request(int height, boolean lowProfile, Model model, LocalPoint point)
 	{
-		return new BillboardRenderRequest(proxy(TileItem.class, method("getModelHeight", height)), model,
+		return new RenderRequest(proxy(TileItem.class, method("getModelHeight", height)), model,
 			point, 0, 0, 0, 0, -1, -1, -1, -1, -1,
 			VerticalAnchor.BOTTOM, null, lowProfile);
 	}
@@ -109,9 +109,9 @@ public class GroundItemOcclusionTest
 			method("getVerticesZ", new float[] {-50, -50, 50, 50}));
 	}
 
-	private static BillboardDepthCalculator calculator()
+	private static SceneProjection calculator()
 	{
-		return new BillboardDepthCalculator(proxy(Client.class,
+		return new SceneProjection(proxy(Client.class,
 			method("getCameraY", -1000), method("getCameraPitch", 2048),
 			method("getScale", 512), method("getViewportHeight", 4)));
 	}

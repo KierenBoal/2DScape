@@ -1,7 +1,7 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.occlusion.BillboardOcclusionQuality;
-import com.kierenboal.npcsnap.state.BillboardPerformanceMetrics.MetricRow;
+import com.kierenboal.npcsnap.occlusion.OcclusionQuality;
+import com.kierenboal.npcsnap.state.RenderMetrics.MetricRow;
 import com.sun.management.OperatingSystemMXBean;
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
@@ -164,7 +164,7 @@ public final class ActorCrowdRenderBenchmark
 				@Override public boolean useInteractionHighlight() { return false; }
 				@Override public boolean debugDrawBillboardOutline() { return paintOrder; }
 				@Override public boolean debugPerformanceMetrics() { return metrics; }
-				@Override public BillboardOcclusionQuality billboardOcclusionQuality() { return heavy ? BillboardOcclusionQuality.MEDIUM : BillboardOcclusionQuality.OFF; }
+				@Override public OcclusionQuality billboardOcclusionQuality() { return heavy ? OcclusionQuality.MEDIUM : OcclusionQuality.OFF; }
 			};
 			debug = new NpcSnapDebug(config)
 			{

@@ -1,8 +1,8 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
+import com.kierenboal.npcsnap.rendering.TextureResolver;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
 import java.awt.Rectangle;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -74,7 +74,7 @@ public class SailingOcclusionTest
 		fixture.rendererProjection = proxy(FloatProjection.class, method("getProjection", matrix));
 		fixture.collect();
 		assertEquals(1, fixture.collector.occluders().size());
-		BillboardDepthCalculator depth = new BillboardDepthCalculator(fixture.client);
+		SceneProjection depth = new SceneProjection(fixture.client);
 		int[] sourceX = {-36, 164, 64}, sourceY = {64, 64, 64}, heights = {-120, -120, -320};
 		Point[] points = new Point[3];
 		float[] depths = new float[3];
@@ -85,12 +85,12 @@ public class SailingOcclusionTest
 			points[i] = depth.localToCanvas(x, y, heights[i]);
 			depths[i] = (float) depth.cameraForwardDepth(x, y, heights[i]);
 		}
-		BillboardOcclusionMask actual = new BillboardOcclusionMask(), expected = new BillboardOcclusionMask();
+		OcclusionMask actual = new OcclusionMask(), expected = new OcclusionMask();
 		Rectangle interest = new Rectangle(300, 100, 200, 220);
-		MaskFixture.prepare(actual, fixture.collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, interest);
+		MaskFixture.prepare(actual, fixture.collector.occluders(), OcclusionQuality.HIGH, 0, 0, 800, 600, interest);
 		MaskFixture.prepare(expected, Collections.singletonList(MaskFixture.triangle(
 			points[0].getX(), points[0].getY(), depths[0], points[1].getX(), points[1].getY(), depths[1],
-			points[2].getX(), points[2].getY(), depths[2], null, 0, 0xFFFFFF, null)), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, interest);
+			points[2].getX(), points[2].getY(), depths[2], null, 0, 0xFFFFFF, null)), OcclusionQuality.HIGH, 0, 0, 800, 600, interest);
 		for (int y = 100; y < 320; y += 2)
 			for (int x = 300; x < 500; x += 2)
 				for (double actorDepth : new double[] {1000, 1100, 2000})
@@ -108,8 +108,8 @@ public class SailingOcclusionTest
 		fixture.entities.add(neighbor.entity);
 		fixture.collect();
 		assertEquals(ownFaces * 2, fixture.collector.occluders().size());
-		BillboardOcclusionMask mask = new BillboardOcclusionMask();
-		MaskFixture.prepare(mask, fixture.collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, new Rectangle(300, 100, 200, 220));
+		OcclusionMask mask = new OcclusionMask();
+		MaskFixture.prepare(mask, fixture.collector.occluders(), OcclusionQuality.HIGH, 0, 0, 800, 600, new Rectangle(300, 100, 200, 220));
 		assertEquals(0, mask.transmittanceAt(400, 250, 2000d, null, null));
 		neighbor.hidden.set(true);
 		fixture.collect();
@@ -185,13 +185,13 @@ public class SailingOcclusionTest
 		final java.util.concurrent.atomic.AtomicReference<Renderable> facilityRenderable = new java.util.concurrent.atomic.AtomicReference<>();
 		final Model model;
 		final java.util.concurrent.atomic.AtomicReference<DrawCallbacks> callbacks = new java.util.concurrent.atomic.AtomicReference<>();
-		final BillboardSceneVisibility visibility;
+		final SceneVisibility visibility;
 		Projection rendererProjection;
 		Model drawnModel;
 		final Tile[][][] tiles = new Tile[1][1][1];
 		final WorldView boat, top;
 		final Client client;
-		final BillboardWorldOcclusionCollector collector;
+		final WorldOcclusionCollector collector;
 		Fixture()
 		{
 			scene.set(proxy(Scene.class, method("getTiles", tiles), method("getWorldViewId", 7)));
@@ -218,8 +218,8 @@ public class SailingOcclusionTest
 				@Override public void draw(int color) { }
 				@Override public void swapScene(Scene scene) { }
 			});
-			visibility = new BillboardSceneVisibility(callbacks::get, callbacks::set);
-			collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {}, new BillboardDepthCalculator(client), org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(client));
+			visibility = new SceneVisibility(callbacks::get, callbacks::set);
+			collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {}, new SceneProjection(client), org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(client));
 		}
 		void collect()
 		{
@@ -231,7 +231,7 @@ public class SailingOcclusionTest
 			if (drawnModel != null) callbacks.get().drawDynamic(0, rendererProjection, scene.get(), null,
 				facilityRenderable.get(), drawnModel, 0, 64, -40, 64);
 			MaskFixture.addInterest(collector, new Rectangle(300, 100, 200, 220), new Rectangle(0, 0, 800, 600));
-			collector.collectNestedOccluders(top, null, BillboardOcclusionQuality.HIGH, Collections.emptySet(), Collections.emptySet());
+			collector.collectNestedOccluders(top, null, OcclusionQuality.HIGH, Collections.emptySet(), Collections.emptySet());
 		}
 	}
 }

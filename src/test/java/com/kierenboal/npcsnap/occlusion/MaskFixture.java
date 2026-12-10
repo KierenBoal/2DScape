@@ -1,6 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
-import com.kierenboal.npcsnap.occlusion.BillboardOcclusionMask.Occluder;
+import com.kierenboal.npcsnap.occlusion.OcclusionMask.Occluder;
 import java.awt.Rectangle;
 import java.util.Collection;
 import java.util.List;
@@ -12,24 +12,24 @@ public final class MaskFixture
 	{
 	}
 
-	public static void prepare(BillboardOcclusionMask mask, List<Occluder> occluders, BillboardOcclusionQuality quality,
+	public static void prepare(OcclusionMask mask, List<Occluder> occluders, OcclusionQuality quality,
 		int x, int y, int w, int h)
 	{
 		prepare(mask, occluders, quality, x, y, w, h, null, null);
 	}
 
-	public static void prepare(BillboardOcclusionMask mask, List<Occluder> occluders, BillboardOcclusionQuality quality,
+	public static void prepare(OcclusionMask mask, List<Occluder> occluders, OcclusionQuality quality,
 		int x, int y, int w, int h, Rectangle interest)
 	{
 		prepare(mask, occluders, quality, x, y, w, h, interest, null);
 	}
 
-	public static void prepare(BillboardOcclusionMask mask, List<Occluder> occluders, BillboardOcclusionQuality quality,
+	public static void prepare(OcclusionMask mask, List<Occluder> occluders, OcclusionQuality quality,
 		int x, int y, int w, int h, Rectangle interest, Collection<Rectangle> activeRegions)
 	{
 		Rectangle clip = new Rectangle(x, y, Math.max(0, w), Math.max(0, h));
 		if (interest != null) clip = clip.intersection(interest);
-		BillboardOcclusionRegions fallbackRegions = new BillboardOcclusionRegions();
+		OcclusionRegions fallbackRegions = new OcclusionRegions();
 		if (activeRegions == null || activeRegions.isEmpty())
 		{
 			fallbackRegions.add(clip, clip);
@@ -57,8 +57,8 @@ public final class MaskFixture
 		return occluder;
 	}
 
-	static void addInterest(BillboardWorldOcclusionCollector collector, Rectangle bounds, Rectangle viewport)
+	static void addInterest(WorldOcclusionCollector collector, Rectangle bounds, Rectangle viewport)
 	{
-		collector.interest().add(BillboardOcclusionRegions.expanded(bounds, collector.occlusionInterestMargin()), viewport);
+		collector.interest().add(OcclusionRegions.expanded(bounds, collector.occlusionInterestMargin()), viewport);
 	}
 }

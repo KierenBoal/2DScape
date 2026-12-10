@@ -33,7 +33,7 @@ public class ObservedTileObjectBuilderTest
 			method("getZ", -417)
 		);
 
-		ObservedTileObject observed = ObservedTileObjectBuilder.build(gameObject);
+		ObjectObservation observed = ObjectObservationBuilder.build(gameObject);
 
 		Assert.assertNotNull(observed);
 		Assert.assertSame(gameObject, observed.tileObject);
@@ -63,7 +63,7 @@ public class ObservedTileObjectBuilderTest
 			method("getYOffset2", 40)
 		);
 
-		ObservedTileObject observed = ObservedTileObjectBuilder.build(decorativeObject);
+		ObjectObservation observed = ObjectObservationBuilder.build(decorativeObject);
 
 		Assert.assertNotNull(observed);
 		Assert.assertEquals(2, observed.parts.size());
@@ -95,24 +95,24 @@ public class ObservedTileObjectBuilderTest
 			methodSupplier("getLocalLocation", position::get), methodSupplier("getPlane", plane::get),
 			methodSupplier("getZ", height::get), methodSupplier("getModelOrientation", orientation::get));
 
-		ObservedTileObject original = ObservedTileObjectBuilder.build(object);
+		ObjectObservation original = ObjectObservationBuilder.build(object);
 		position.set(new LocalPoint(128, 256));
-		Assert.assertSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+		Assert.assertSame(original, ObjectObservationBuilder.buildOrReuse(object, original));
 
 		position.set(new LocalPoint(128, 256, 5));
-		Assert.assertNotSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+		Assert.assertNotSame(original, ObjectObservationBuilder.buildOrReuse(object, original));
 		position.set(new LocalPoint(128, 272));
-		Assert.assertNotSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+		Assert.assertNotSame(original, ObjectObservationBuilder.buildOrReuse(object, original));
 		position.set(new LocalPoint(128, 256));
 
 		plane.set(2);
-		Assert.assertNotSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+		Assert.assertNotSame(original, ObjectObservationBuilder.buildOrReuse(object, original));
 		plane.set(1);
 		height.set(-110);
-		Assert.assertNotSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+		Assert.assertNotSame(original, ObjectObservationBuilder.buildOrReuse(object, original));
 		height.set(-100);
 		orientation.set(768);
-		ObservedTileObject turned = ObservedTileObjectBuilder.buildOrReuse(object, original);
+		ObjectObservation turned = ObjectObservationBuilder.buildOrReuse(object, original);
 		Assert.assertNotSame(original, turned);
 		Assert.assertEquals(768, turned.parts.get(0).modelOrientation);
 	}
@@ -127,27 +127,27 @@ public class ObservedTileObjectBuilderTest
 			method("getLocalLocation", new LocalPoint(128, 256)), methodSupplier("getRenderable", first::get),
 			method("getRenderable2", second), methodSupplier("getXOffset2", offset::get));
 
-		ObservedTileObject original = ObservedTileObjectBuilder.build(object);
-		Assert.assertSame(original, ObservedTileObjectBuilder.buildOrReuse(object, original));
+		ObjectObservation original = ObjectObservationBuilder.build(object);
+		Assert.assertSame(original, ObjectObservationBuilder.buildOrReuse(object, original));
 
 		offset.set(24);
-		ObservedTileObject moved = ObservedTileObjectBuilder.buildOrReuse(object, original);
+		ObjectObservation moved = ObjectObservationBuilder.buildOrReuse(object, original);
 		Assert.assertNotSame(original, moved);
 		Assert.assertEquals(new LocalPoint(152, 256), moved.parts.get(1).localPoint);
 
 		first.set(proxy(Renderable.class));
-		ObservedTileObject replaced = ObservedTileObjectBuilder.buildOrReuse(object, moved);
+		ObjectObservation replaced = ObjectObservationBuilder.buildOrReuse(object, moved);
 		Assert.assertNotSame(moved, replaced);
 		Assert.assertSame(first.get(), replaced.parts.get(0).renderable);
 
 		first.set(null);
-		ObservedTileObject secondOnly = ObservedTileObjectBuilder.buildOrReuse(object, replaced);
+		ObjectObservation secondOnly = ObjectObservationBuilder.buildOrReuse(object, replaced);
 		Assert.assertEquals(1, secondOnly.parts.size());
 		Assert.assertSame(second, secondOnly.parts.get(0).renderable);
-		Assert.assertSame(secondOnly, ObservedTileObjectBuilder.buildOrReuse(object, secondOnly));
+		Assert.assertSame(secondOnly, ObjectObservationBuilder.buildOrReuse(object, secondOnly));
 	}
 
-	private static ObservedTileObject observedGameObject(Renderable renderable)
+	private static ObjectObservation observedGameObject(Renderable renderable)
 	{
 		GameObject gameObject = proxy(
 			GameObject.class,
@@ -155,6 +155,6 @@ public class ObservedTileObjectBuilderTest
 			method("getLocalLocation", new LocalPoint(128, 256)),
 			method("getPlane", 0)
 		);
-		return ObservedTileObjectBuilder.build(gameObject);
+		return ObjectObservationBuilder.build(gameObject);
 	}
 }

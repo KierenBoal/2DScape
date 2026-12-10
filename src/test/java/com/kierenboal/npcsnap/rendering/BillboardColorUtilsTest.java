@@ -9,43 +9,43 @@ public class BillboardColorUtilsTest
 	@Test
 	public void skipsExactCapeArtifactFaceColor()
 	{
-		Assert.assertTrue(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 143, 143, 255).getRGB()));
+		Assert.assertTrue(SpriteColors.isSkippedCapeArtifactFaceColor(new Color(147, 143, 143, 255).getRGB()));
 	}
 
 	@Test
 	public void doesNotSkipCapeArtifactRgbWithDifferentAlpha()
 	{
-		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 143, 143, 254).getRGB()));
+		Assert.assertFalse(SpriteColors.isSkippedCapeArtifactFaceColor(new Color(147, 143, 143, 254).getRGB()));
 	}
 
 	@Test
 	public void doesNotSkipNearbyGrayFaceColors()
 	{
-		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(146, 143, 143, 255).getRGB()));
-		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 142, 143, 255).getRGB()));
-		Assert.assertFalse(BillboardColorUtils.isSkippedCapeArtifactFaceColor(new Color(147, 143, 142, 255).getRGB()));
+		Assert.assertFalse(SpriteColors.isSkippedCapeArtifactFaceColor(new Color(146, 143, 143, 255).getRGB()));
+		Assert.assertFalse(SpriteColors.isSkippedCapeArtifactFaceColor(new Color(147, 142, 143, 255).getRGB()));
+		Assert.assertFalse(SpriteColors.isSkippedCapeArtifactFaceColor(new Color(147, 143, 142, 255).getRGB()));
 	}
 
 	@Test
 	public void identifiesRuneLiteHiddenAndFullyTransparentFaces()
 	{
-		Assert.assertTrue(BillboardColorUtils.isInvisibleFace(0, new int[] {-2}, new byte[] {0}));
-		Assert.assertTrue(BillboardColorUtils.isInvisibleFace(0, new int[] {123}, new byte[] {(byte) 255}));
-		Assert.assertFalse(BillboardColorUtils.isInvisibleFace(0, new int[] {-1}, new byte[] {0}));
-		Assert.assertFalse(BillboardColorUtils.isInvisibleFace(0, new int[] {123}, new byte[] {(byte) 254}));
+		Assert.assertTrue(SpriteColors.isInvisibleFace(0, new int[] {-2}, new byte[] {0}));
+		Assert.assertTrue(SpriteColors.isInvisibleFace(0, new int[] {123}, new byte[] {(byte) 255}));
+		Assert.assertFalse(SpriteColors.isInvisibleFace(0, new int[] {-1}, new byte[] {0}));
+		Assert.assertFalse(SpriteColors.isInvisibleFace(0, new int[] {123}, new byte[] {(byte) 254}));
 	}
 
 	@Test
 	public void hiddenFaceSentinelRequiresAValidFaceIndex()
 	{
-		Assert.assertFalse(BillboardColorUtils.isInvisibleFace(-1, new int[] {-2}, new byte[] {(byte) 255}));
-		Assert.assertFalse(BillboardColorUtils.isInvisibleFace(1, new int[] {-2}, new byte[] {(byte) 255}));
+		Assert.assertFalse(SpriteColors.isInvisibleFace(-1, new int[] {-2}, new byte[] {(byte) 255}));
+		Assert.assertFalse(SpriteColors.isInvisibleFace(1, new int[] {-2}, new byte[] {(byte) 255}));
 	}
 
 	@Test
 	public void applyLightBoostScalesRgbAndPreservesAlpha()
 	{
-		Color color = new Color(BillboardColorUtils.applyLightBoost(new Color(80, 100, 120, 150).getRGB(), 125.0d), true);
+		Color color = new Color(SpriteColors.applyLightBoost(new Color(80, 100, 120, 150).getRGB(), 125.0d), true);
 
 		Assert.assertEquals(new Color(100, 125, 150, 150), color);
 	}
@@ -53,7 +53,7 @@ public class BillboardColorUtilsTest
 	@Test
 	public void applyLightBoostClampsRgbToMaximum()
 	{
-		Color color = new Color(BillboardColorUtils.applyLightBoost(new Color(200, 220, 240, 255).getRGB(), 150.0d), true);
+		Color color = new Color(SpriteColors.applyLightBoost(new Color(200, 220, 240, 255).getRGB(), 150.0d), true);
 
 		Assert.assertEquals(new Color(255, 255, 255, 255), color);
 	}
@@ -63,7 +63,7 @@ public class BillboardColorUtilsTest
 	{
 		int expected = NpcSnapColorBanding.snapTexturePixel(0x402020C0, 8);
 
-		int pixel = BillboardColorUtils.modulateTexturePixel(0x804080C0, new Color(128, 64, 255, 128).getRGB(), 8);
+		int pixel = SpriteColors.modulateTexturePixel(0x804080C0, new Color(128, 64, 255, 128).getRGB(), 8);
 
 		Assert.assertEquals(expected, pixel);
 	}
@@ -73,7 +73,7 @@ public class BillboardColorUtilsTest
 	{
 		int expected = NpcSnapColorBanding.snapTexturePixel(0xFF010203, 8);
 
-		int pixel = BillboardColorUtils.modulateTexturePixel(0x00010203, new Color(255, 255, 255, 255).getRGB(), 8);
+		int pixel = SpriteColors.modulateTexturePixel(0x00010203, new Color(255, 255, 255, 255).getRGB(), 8);
 
 		Assert.assertEquals(expected, pixel);
 	}
@@ -81,7 +81,7 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorPrefersUnlitMaterialColorWhenLitIsNotMoreColorful()
 	{
-		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
+		Color color = new Color(SpriteColors.resolveFaceArgb(
 			0,
 			new int[] {40},
 			new int[] {40},
@@ -96,7 +96,7 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorPrefersColorfulLitColorOverGrayUnlitColor()
 	{
-		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
+		Color color = new Color(SpriteColors.resolveFaceArgb(
 			0,
 			new int[] {(1 << 10) | (7 << 7) | 16},
 			new int[] {(1 << 10) | (7 << 7) | 16},
@@ -112,7 +112,7 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorDoesNotTreatPackedFaceColorsAsDirectRgb()
 	{
-		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
+		Color color = new Color(SpriteColors.resolveFaceArgb(
 			0,
 			new int[] {63},
 			new int[] {5},
@@ -127,7 +127,7 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorKeepsGrayUnlitColorWhenLitColorIsBlack()
 	{
-		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
+		Color color = new Color(SpriteColors.resolveFaceArgb(
 			0,
 			new int[] {0},
 			new int[] {0},
@@ -142,7 +142,7 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorUsesFlatPackedColorWhenThirdFaceColorIsMissing()
 	{
-		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
+		Color color = new Color(SpriteColors.resolveFaceArgb(
 			0,
 			new int[] {912},
 			new int[] {0},
@@ -159,7 +159,7 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorFallsBackToUnlitColorWhenLitColorsAreMissing()
 	{
-		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
+		Color color = new Color(SpriteColors.resolveFaceArgb(
 			0,
 			new int[] {-1},
 			new int[] {-1},
@@ -174,7 +174,7 @@ public class BillboardColorUtilsTest
 	@Test
 	public void resolveFaceColorUnpacksMaxSaturationWithoutWashingOutRed()
 	{
-		Color color = new Color(BillboardColorUtils.resolveFaceArgb(
+		Color color = new Color(SpriteColors.resolveFaceArgb(
 			0,
 			new int[] {-1},
 			new int[] {-1},

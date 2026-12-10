@@ -1,0 +1,123 @@
+package com.kierenboal.npcsnap.rendering;
+
+import java.awt.Rectangle;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import net.runelite.api.TileItem;
+import net.runelite.api.coords.LocalPoint;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+public final class DepthSurface
+{
+	private static final DepthSurface INVALID = new DepthSurface(null, 0, 0, Double.NaN, 0, false, null, null, null);
+
+	private final SceneProjection depthCalculator;
+	private final int baseLocalX;
+	private final int baseLocalY;
+	private final double baseHeight;
+	private final int modelHeight;
+	private final boolean supportsWorldOcclusion;
+	private final Rectangle sourceBounds;
+	private final Rectangle drawBounds;
+	private final ProjectedQuad projectedQuad;
+
+	public static DepthSurface invalid()
+	{
+		return INVALID;
+	}
+
+	public static DepthSurface from(SceneProjection depthCalculator, PreparedDraw draw, double baseHeight)
+	{
+		if (draw == null || depthCalculator == null || !Double.isFinite(baseHeight)
+			|| !hasArea(draw.sourceBounds) || !hasArea(draw.bounds))
+		{
+			return invalid();
+		}
+
+		RenderRequest request = draw.request;
+		if (request == null || request.localPoint == null || request.renderable == null) return invalid();
+		ProjectedQuad quad = draw.geometry != null ? draw.geometry.projectedQuad : null;
+		int height = quad != null ? Math.max(1, draw.modelHeight) : draw.modelHeight;
+		LocalPoint point = request.localPoint;
+		return new DepthSurface(depthCalculator, point.getX(), point.getY(),
+			SceneProjection.worldHeight(baseHeight, request.verticalOffset), height,
+			quad != null || draw.supportsWorldOcclusion, draw.sourceBounds, draw.bounds, quad);
+	}
+
+	private static boolean hasArea(Rectangle bounds)
+	{
+		return bounds != null && bounds.width > 0 && bounds.height > 0;
+	}
+
+	static int modelHeight(RenderRequest request)
+	{
+		if (request == null || request.renderable == null)
+		{
+			return 0;
+		}
+		int height = request.renderable.getModelHeight();
+		return request.renderable instanceof TileItem ? Math.max(1, height) : Math.max(0, height);
+	}
+
+	static boolean supportsWorldOcclusion(RenderRequest request)
+	{
+		// Ground-item sprites use the same camera-facing depth plane as actors,
+		// even when their source model is flat or reports zero height.
+		return request != null && (request.renderable instanceof TileItem
+			|| (!request.lowProfile && ModelProfile.supportsVerticalPlaneOcclusion(request.model)));
+	}
+
+	public boolean supportsWorldOcclusion()
+	{
+		return supportsWorldOcclusion;
+	}
+
+	private boolean canSampleRow(int sourceHeight)
+	{
+		return depthCalculator != null && sourceBounds != null && drawBounds != null
+			&& sourceHeight > 0 && modelHeight > 0 && Double.isFinite(baseHeight);
+	}
+
+	public double depthAtRow(int sourceHeight, int canvasY)
+	{
+		if (!canSampleRow(sourceHeight))
+		{
+			return Double.NaN;
+		}
+
+		return depthCalculator.cameraForwardDepthOnVerticalPlane(baseLocalX, baseLocalY, canvasY);
+	}
+
+	public DebugPoint debugPointAt(int sourceX, int sourceY, int sourceWidth, int sourceHeight, int canvasY)
+	{
+		if (projectedQuad != null && sourceWidth > 0 && sourceHeight > 0)
+		{
+			return new DebugPoint(baseLocalX, baseLocalY, baseHeight, 0.0d, 0.0d,
+				projectedQuad.depthAt((sourceX + 0.5d) / sourceWidth, (sourceY + 0.5d) / sourceHeight));
+		}
+		if (sourceWidth <= 0 || !canSampleRow(sourceHeight))
+		{
+			return DebugPoint.invalid();
+		}
+
+		double horizontalOffset = sourceBounds.x + (sourceX + 0.5d) * sourceBounds.width / sourceWidth;
+		return new DebugPoint(baseLocalX, baseLocalY, baseHeight, horizontalOffset, 0.0d,
+			depthCalculator.cameraForwardDepthOnVerticalPlane(baseLocalX, baseLocalY, canvasY));
+	}
+
+	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+	public static final class DebugPoint
+	{
+		public final int localX;
+		public final int localY;
+		public final double height;
+		public final double horizontalOffset;
+		public final double verticalOffset;
+		public final double depth;
+
+		private static DebugPoint invalid()
+		{
+			return new DebugPoint(0, 0, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+		}
+	}
+}

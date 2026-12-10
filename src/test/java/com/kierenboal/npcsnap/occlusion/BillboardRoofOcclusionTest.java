@@ -1,9 +1,9 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
-import com.kierenboal.npcsnap.targeting.ObservedTileObject;
+import com.kierenboal.npcsnap.rendering.TextureResolver;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
+import com.kierenboal.npcsnap.targeting.ObjectObservation;
 import java.awt.Rectangle;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,7 +27,7 @@ public class BillboardRoofOcclusionTest
 		Fixture roof = new Fixture(false);
 		roof.collect(Set.of(), 3);
 		assertTrue(roof.collector.occluders().stream().anyMatch(o -> o.terrain != null));
-		for (BillboardOcclusionMask.Occluder o : roof.collector.occluders())
+		for (OcclusionMask.Occluder o : roof.collector.occluders())
 		{
 			if (o.terrain == null) continue;
 			assertTrue(o.terrain.upperSurface);
@@ -42,7 +42,7 @@ public class BillboardRoofOcclusionTest
 		slope.scene.getTileHeights()[1][44][48] = -220;
 		slope.collect(Set.of(), 3);
 		assertTrue(slope.collector.occluders().stream().anyMatch(o -> o.terrain != null));
-		for (BillboardOcclusionMask.Occluder o : slope.collector.occluders())
+		for (OcclusionMask.Occluder o : slope.collector.occluders())
 		{
 			if (o.terrain == null) continue;
 			assertFalse(o.terrain.upperSurface);
@@ -159,14 +159,14 @@ public class BillboardRoofOcclusionTest
 		Tile tile = f.tiles[0][4][7];
 		WallObject wall = tile.getWallObject();
 		f.collect(Set.of(), 3);
-		ObservedTileObject first = f.collector.observeScenery(wall);
+		ObjectObservation first = f.collector.observeScenery(wall);
 		assertNotNull(first);
 
 		f.collect(Set.of(), 3);
 		assertSame(first, f.collector.observeScenery(wall));
 
 		f.collector.observeTileChange(tile, wall);
-		ObservedTileObject changed = f.collector.observeScenery(wall);
+		ObjectObservation changed = f.collector.observeScenery(wall);
 		assertNotSame(first, changed);
 		assertSame(changed, f.collector.observeScenery(wall));
 
@@ -209,10 +209,10 @@ public class BillboardRoofOcclusionTest
 			@Override public void draw(int color) { }
 			@Override public void swapScene(Scene scene) { }
 		});
-		final BillboardSceneVisibility visibility = new BillboardSceneVisibility(callbacks::get, callbacks::set);
-		final BillboardDepthCalculator camera;
-		final BillboardWorldOcclusionCollector collector;
-		final BillboardOcclusionMask mask = new BillboardOcclusionMask();
+		final SceneVisibility visibility = new SceneVisibility(callbacks::get, callbacks::set);
+		final SceneProjection camera;
+		final WorldOcclusionCollector collector;
+		final OcclusionMask mask = new OcclusionMask();
 		final Scene scene;
 		final WorldView view;
 
@@ -238,10 +238,10 @@ public class BillboardRoofOcclusionTest
 				method("getWorldView", view), method("getLocalPlayer", proxy(Player.class, method("getWorldView", view))),
 				method("getCameraFpX", 576f), method("getCameraFpZ", -700f), method("getCameraFpPitch", pitch),
 				method("getScale", 512), method("getViewportWidth", 800), method("getViewportHeight", 600));
-			camera = new BillboardDepthCalculator(client);
+			camera = new SceneProjection(client);
 			camera.beginRender();
-			collector = new BillboardWorldOcclusionCollector(client, config, camera,
-				org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(client));
+			collector = new WorldOcclusionCollector(client, config, camera,
+				org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(client));
 			roofs[0][44][48] = 42;
 			SceneTileModel model = modelled ? proxy(SceneTileModel.class,
 				method("getVertexX", new int[] {512, 640, 640, 512}),
@@ -282,9 +282,9 @@ public class BillboardRoofOcclusionTest
 		{
 			collector.resetFrame();
 			MaskFixture.addInterest(collector, new Rectangle(0, 0, 800, 600), new Rectangle(0, 0, 800, 600));
-			collector.collectTerrainOccluders(view, List.of(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(576, 1200), plane.get())),
-				BillboardOcclusionQuality.HIGH, Collections.emptySet(), Set.of());
-			MaskFixture.prepare(mask, collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600);
+			collector.collectTerrainOccluders(view, List.of(new WorldOcclusionCollector.TraceTarget(new LocalPoint(576, 1200), plane.get())),
+				OcclusionQuality.HIGH, Collections.emptySet(), Set.of());
+			MaskFixture.prepare(mask, collector.occluders(), OcclusionQuality.HIGH, 0, 0, 800, 600);
 		}
 
 		boolean blocked(int x, int y, int z)

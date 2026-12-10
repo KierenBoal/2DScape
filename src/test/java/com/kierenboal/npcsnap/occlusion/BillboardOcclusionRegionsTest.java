@@ -1,8 +1,8 @@
 package com.kierenboal.npcsnap.occlusion;
 
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
-import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.rendering.RenderResult;
+import com.kierenboal.npcsnap.rendering.PreparedDraw;
 import java.awt.Rectangle;
 import org.junit.Test;
 
@@ -15,10 +15,10 @@ public class BillboardOcclusionRegionsTest
 	{
 		Rectangle body = new Rectangle(10, 8, 8, 8);
 		Rectangle shadow = new Rectangle(60, 8, 16, 8);
-		PreparedBillboardDraw draw = new PreparedBillboardDraw(null, new BillboardRenderResult(BillboardDrawGeometry.rectangular(body), null, body), 1, null);
+		PreparedDraw draw = new PreparedDraw(null, new RenderResult(DrawGeometry.rectangular(body), null, body), 1, null);
 		draw.highlightWidth = 2;
-		draw.shadow = new BillboardRenderResult(BillboardDrawGeometry.rectangular(shadow), null, shadow);
-		BillboardOcclusionRegions regions = new BillboardOcclusionRegions();
+		draw.shadow = new RenderResult(DrawGeometry.rectangular(shadow), null, shadow);
+		OcclusionRegions regions = new OcclusionRegions();
 		for (int cameraX : new int[]{0, 20, 40, 60, 80})
 		{
 			regions.clear();
@@ -33,7 +33,7 @@ public class BillboardOcclusionRegionsTest
 	@Test
 	public void indexedCoverageMatchesClippedRectanglesIncludingGaps()
 	{
-		BillboardOcclusionRegions regions = new BillboardOcclusionRegions();
+		OcclusionRegions regions = new OcclusionRegions();
 		Rectangle viewport = new Rectangle(100, 200, 73, 14);
 		assertTrue(regions.add(new Rectangle(95, 204, 12, 10), viewport));
 		assertTrue(regions.add(new Rectangle(105, 211, 5, 6), viewport));
@@ -72,7 +72,7 @@ public class BillboardOcclusionRegionsTest
 	@Test
 	public void crossingTheDirectIntersectionLimitPreservesGaps()
 	{
-		BillboardOcclusionRegions regions = new BillboardOcclusionRegions();
+		OcclusionRegions regions = new OcclusionRegions();
 		Rectangle viewport = new Rectangle(200, 100, 160, 140);
 		for (int i = 0; i < 10; i++)
 		{

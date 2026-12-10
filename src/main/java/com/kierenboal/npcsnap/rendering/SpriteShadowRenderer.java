@@ -236,7 +236,7 @@ public final class SpriteShadowRenderer
 			top = Math.min(top, y);
 			bottom = y;
 		}
-		return right < left ? new Rectangle() : BillboardGeometryUtils.inclusivePixelBounds(left, top, right, bottom);
+		return right < left ? new Rectangle() : SpriteGeometry.inclusivePixelBounds(left, top, right, bottom);
 	}
 
 	static final class SourceAlpha

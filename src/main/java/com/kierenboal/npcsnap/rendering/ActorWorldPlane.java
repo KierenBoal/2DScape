@@ -9,7 +9,7 @@ import net.runelite.api.coords.LocalPoint;
 public final class ActorWorldPlane
 {
 	public static final double MIN_HEIGHT_RATIO = 0.25d;
-	private static final double CAMERA_RADIANS_PER_UNIT = 2.0d * Math.PI / BillboardAngleUtils.CAMERA_FULL_CIRCLE;
+	private static final double CAMERA_RADIANS_PER_UNIT = 2.0d * Math.PI / SpriteAngles.CAMERA_FULL_CIRCLE;
 	private static final double MIN_ORBIT_FORWARD_FRACTION = Math.sin(Math.PI / 32.0d);
 
 	private ActorWorldPlane()
@@ -77,8 +77,8 @@ public final class ActorWorldPlane
 		return Double.isFinite(radius) && radius > 1.0d ? radius * extraForwardFraction : Double.NaN;
 	}
 
-	public static BillboardDrawGeometry project(BillboardDepthCalculator calculator, LocalPoint location, double baseWorldZ,
-		double viewingBearing, Rectangle image, Rectangle content, BillboardCanvasPoint ground, double lowestY)
+	public static DrawGeometry project(SceneProjection calculator, LocalPoint location, double baseWorldZ,
+		double viewingBearing, Rectangle image, Rectangle content, CanvasPoint ground, double lowestY)
 	{
 		if (location == null || image == null || image.isEmpty() || content == null || content.isEmpty()
 			|| !Double.isFinite(baseWorldZ) || !Double.isFinite(viewingBearing))
@@ -98,7 +98,7 @@ public final class ActorWorldPlane
 		{
 			// The height floor applies to the body and the flight pivot alike.
 			// Move the entire quad so the floor cannot leave the pivot elevated overhead.
-			BillboardCanvasPoint flight = corner(calculator, location, baseWorldZ, rightX, rightY, 0, lowestY, basis, 0, 0);
+			CanvasPoint flight = corner(calculator, location, baseWorldZ, rightX, rightY, 0, lowestY, basis, 0, 0);
 			if (flight != null)
 			{
 				double blend = calculator.overheadBlend();
@@ -108,7 +108,7 @@ public final class ActorWorldPlane
 		}
 		double left = image.x, right = image.getMaxX();
 		double top = image.y, bottom = image.getMaxY();
-		return BillboardDrawGeometry.projected(BillboardProjectedQuad.create(
+		return DrawGeometry.projected(ProjectedQuad.create(
 			corner(calculator, location, baseWorldZ, rightX, rightY, left, top, basis, shiftX, shiftY),
 			corner(calculator, location, baseWorldZ, rightX, rightY, right, top, basis, shiftX, shiftY),
 			corner(calculator, location, baseWorldZ, rightX, rightY, right, bottom, basis, shiftX, shiftY),
@@ -116,7 +116,7 @@ public final class ActorWorldPlane
 			image, content));
 	}
 
-	public static double heightRatio(BillboardDepthCalculator calculator, LocalPoint location,
+	public static double heightRatio(SceneProjection calculator, LocalPoint location,
 		double baseWorldZ, double viewingBearing)
 	{
 		ProjectionBasis basis = projectionBasis(calculator, location, baseWorldZ,
@@ -124,12 +124,12 @@ public final class ActorWorldPlane
 		return basis == null ? 1.0d : basis.ratio;
 	}
 
-	private static ProjectionBasis projectionBasis(BillboardDepthCalculator calculator, LocalPoint location,
+	private static ProjectionBasis projectionBasis(SceneProjection calculator, LocalPoint location,
 		double baseWorldZ, double rightX, double rightY)
 	{
 		if (location == null) return null;
-		BillboardCanvasPoint base = calculator.projectCanvasPoint(location.getX(), location.getY(), baseWorldZ);
-		BillboardCanvasPoint right = calculator.projectCanvasPoint(location.getX() + rightX,
+		CanvasPoint base = calculator.projectCanvasPoint(location.getX(), location.getY(), baseWorldZ);
+		CanvasPoint right = calculator.projectCanvasPoint(location.getX() + rightX,
 			location.getY() + rightY, baseWorldZ);
 		if (base == null || right == null) return null;
 		// A yaw-facing world plane rolls in screen space as the camera moves over
@@ -148,16 +148,16 @@ public final class ActorWorldPlane
 	@RequiredArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 	private static final class ProjectionBasis
 	{
-		final BillboardCanvasPoint base;
+		final CanvasPoint base;
 		final double axisX, axisY, missingHeight, ratio;
 
 	}
 
-	private static BillboardCanvasPoint corner(BillboardDepthCalculator calculator, LocalPoint location,
+	private static CanvasPoint corner(SceneProjection calculator, LocalPoint location,
 		double baseWorldZ, double rightX, double rightY, double horizontal, double vertical, ProjectionBasis basis,
 		double shiftX, double shiftY)
 	{
-		BillboardCanvasPoint point = calculator.projectCanvasPoint(location.getX() + rightX * horizontal,
+		CanvasPoint point = calculator.projectCanvasPoint(location.getX() + rightX * horizontal,
 			location.getY() + rightY * horizontal, baseWorldZ + vertical);
 		if (point == null) return null;
 		// A rotation about the feet is affine in screen space, so it preserves the
@@ -165,7 +165,7 @@ public final class ActorWorldPlane
 		// floor along the now-upright screen axis, never along the rolled plane.
 		double dx = point.x - basis.base.x, dy = point.y - basis.base.y;
 		double lift = vertical * basis.missingHeight * calculator.projectionScale() / point.depth;
-		return new BillboardCanvasPoint(
+		return new CanvasPoint(
 			basis.base.x + basis.axisX * dx + basis.axisY * dy + shiftX,
 			basis.base.y - basis.axisY * dx + basis.axisX * dy + lift + shiftY,
 			point.depth,

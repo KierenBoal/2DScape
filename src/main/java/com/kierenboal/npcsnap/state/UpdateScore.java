@@ -1,0 +1,42 @@
+package com.kierenboal.npcsnap.state;
+
+public final class UpdateScore
+{
+	private UpdateScore()
+	{
+	}
+
+	public static double compute(
+		boolean hasCachedBillboard,
+		boolean forceActorResizeRedraw,
+		boolean ownerIsLocalPlayer,
+		boolean ownerIsPriorityActor,
+		boolean actorSpotAnimation,
+		UpdateState state,
+		UpdateSnapshot snapshot,
+		int gameCycle,
+		int queueIndex)
+	{
+		double score = hasCachedBillboard ? 0 : 10_000;
+		if (forceActorResizeRedraw) score += 100_000;
+		if (ownerIsLocalPlayer)
+		{
+			score += 6_000.0d;
+		}
+		if (ownerIsPriorityActor)
+		{
+			score += 8_000.0d;
+		}
+		if (actorSpotAnimation)
+		{
+			score += 2_500.0d;
+		}
+
+		score += state.changeScore(snapshot);
+		double depth = Math.max(0.0d, snapshot.depth);
+		score += 8_000.0d / Math.max(128.0d, depth + 128.0d);
+		score += Math.min(4_000.0d, state.cyclesSinceRedraw(gameCycle) * 160.0d);
+		score += Math.min(3_000.0d, state.overdueCycles(gameCycle) * 220.0d);
+		return score - (queueIndex * 0.01d);
+	}
+}

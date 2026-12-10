@@ -8,7 +8,7 @@ final class SceneryModelSnapshot
 {
 	// Identity only: consumers read captured data, never the live model's arrays.
 	final Model model;
-	final BillboardWorldOcclusionCollector.ModelGeometry geometry;
+	final WorldOcclusionCollector.ModelGeometry geometry;
 	final int[] colors1, colors2, colors3;
 	final short[] unlitColors;
 	final short[] textures;
@@ -21,7 +21,7 @@ final class SceneryModelSnapshot
 	private SceneryModelSnapshot(Model model, SceneryModelSnapshot previous)
 	{
 		this.model = model;
-		geometry = BillboardWorldOcclusionCollector.ModelGeometry.copyOf(model, previous == null ? null : previous.geometry);
+		geometry = WorldOcclusionCollector.ModelGeometry.copyOf(model, previous == null ? null : previous.geometry);
 		int faces = geometry.faceCount;
 		transparencies = copy(model.getFaceTransparencies(), faces, previous == null ? null : previous.transparencies);
 		transparency = model.getTransparency();
@@ -58,11 +58,11 @@ final class SceneryModelSnapshot
 		int alphaFaces = transparencies == null ? 0 : transparencies.length;
 		for (int face = 0; face < alphaFaces; face++)
 		{
-			int transmittance = BillboardWorldOcclusionCollector.faceTransmittance(face, transparencies, transparency);
+			int transmittance = WorldOcclusionCollector.faceTransmittance(face, transparencies, transparency);
 			if (transmittance > 0 && transmittance < 255) return true;
 		}
 		return alphaFaces < faces
-			&& BillboardWorldOcclusionCollector.faceTransmittance(alphaFaces, null, transparency) > 0;
+			&& WorldOcclusionCollector.faceTransmittance(alphaFaces, null, transparency) > 0;
 	}
 
 	// Copy only the active range. The previous array already belongs to the plugin.

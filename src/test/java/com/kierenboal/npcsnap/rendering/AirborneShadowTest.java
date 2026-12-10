@@ -24,7 +24,7 @@ public class AirborneShadowTest
 	{
 		return SpriteShadowRenderer.capture(image,type,new SpriteShadowRenderer.Scratch());
 	}
-	private Point contact(BillboardDrawGeometry geometry, SpriteShadowMask mask)
+	private Point contact(DrawGeometry geometry, SpriteShadowMask mask)
 	{
 		return geometry.canvasPoint((mask.centerX-mask.offsetX)/mask.image.getWidth(),
 			(mask.feet+1.0-mask.offsetY)/mask.image.getHeight());
@@ -41,15 +41,15 @@ public class AirborneShadowTest
 				Rectangle original=new Rectangle(200,50,(int)Math.round(32/quality),(int)Math.round(40/quality));
 				for(boolean worldPlane:new boolean[]{false,true})
 				{
-					BillboardDrawGeometry body=BillboardDrawGeometry.rectangular(original);
-					if(worldPlane) body=BillboardDrawGeometry.projected(BillboardProjectedQuad.create(
-						new BillboardCanvasPoint(original.x,original.y,300,0,0),
-						new BillboardCanvasPoint(original.getMaxX(),original.y,300,0,0),
-						new BillboardCanvasPoint(original.getMaxX(),original.getMaxY(),300,0,0),
-						new BillboardCanvasPoint(original.x,original.getMaxY(),300,0,0),new Rectangle(0,0,32,40),new Rectangle(0,0,32,40)));
+					DrawGeometry body=DrawGeometry.rectangular(original);
+					if(worldPlane) body=DrawGeometry.projected(ProjectedQuad.create(
+						new CanvasPoint(original.x,original.y,300,0,0),
+						new CanvasPoint(original.getMaxX(),original.y,300,0,0),
+						new CanvasPoint(original.getMaxX(),original.getMaxY(),300,0,0),
+						new CanvasPoint(original.x,original.getMaxY(),300,0,0),new Rectangle(0,0,32,40),new Rectangle(0,0,32,40)));
 					Rectangle before=new Rectangle(body.bounds);
-					BillboardCanvasPoint floor=new BillboardCanvasPoint(400,500,700,0,0);
-					BillboardDrawGeometry shadow=ShadowProjection.downward(mask,body,ShadowLighting.DIRECTIONAL_DOWN,floor);
+					CanvasPoint floor=new CanvasPoint(400,500,700,0,0);
+					DrawGeometry shadow=ShadowProjection.downward(mask,body,ShadowLighting.DIRECTIONAL_DOWN,floor);
 					assertNotNull(shadow);
 					Point planted=contact(shadow,mask);
 					double lift=!worldPlane ? original.height/40.0 :
@@ -66,9 +66,9 @@ public class AirborneShadowTest
 		BufferedImage source=flyingSprite();
 		Client client=proxy(Client.class,method("getScale",1024),method("getViewportWidth",800),method("getViewportHeight",600),
 			method("getCameraX",512),method("getCameraY",0),method("getCameraZ",-600),method("getCameraPitch",net.runelite.api.Perspective.SINE14.length/16));
-		BillboardDepthCalculator calculator=new BillboardDepthCalculator(client);
-		BillboardCanvasPoint floor=calculator.projectCanvasPoint(512,1024,-100);
-		BillboardDrawGeometry body=BillboardDrawGeometry.rectangular(new Rectangle(200,10,96,120));
+		SceneProjection calculator=new SceneProjection(client);
+		CanvasPoint floor=calculator.projectCanvasPoint(512,1024,-100);
+		DrawGeometry body=DrawGeometry.rectangular(new Rectangle(200,10,96,120));
 		for(SpriteShadowType type:new SpriteShadowType[]{SpriteShadowType.FLAT,SpriteShadowType.HARD,SpriteShadowType.RADIAL,SpriteShadowType.BLOB})
 		{
 			SpriteShadowMask root=mask(source,type);
@@ -79,7 +79,7 @@ public class AirborneShadowTest
 				for(int i=0;i<masks.length;i++)
 				{
 					if(masks[i]==null) continue;
-					BillboardDrawGeometry shadow=ShadowProjection.ground(masks[i],body,calculator,512,1024,-100,3,0,
+					DrawGeometry shadow=ShadowProjection.ground(masks[i],body,calculator,512,1024,-100,3,0,
 						ShadowLightVector.resolve(light,3210,3210,3200,3200,0),floor);
 					assertNotNull(type+" / "+light,shadow);
 					Point planted=contact(shadow,masks[i]);
@@ -91,7 +91,7 @@ public class AirborneShadowTest
 	@Test public void actorExportsExpandToIncludeGroundBelowTheFlyingModel()
 	{
 		BufferedImage source=flyingSprite();
-		BillboardCanvasPoint origin=new BillboardCanvasPoint(16,100,100,0,0);
+		CanvasPoint origin=new CanvasPoint(16,100,100,0,0);
 		for(SpriteShadowType type:SpriteShadowType.values())
 		{
 			if(type==SpriteShadowType.OFF) continue;

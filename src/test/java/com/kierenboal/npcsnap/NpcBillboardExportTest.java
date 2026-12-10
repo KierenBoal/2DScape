@@ -1,7 +1,7 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.export.BillboardExportBatch;
-import com.kierenboal.npcsnap.export.BillboardObjectExportTarget;
+import com.kierenboal.npcsnap.export.ExportBatch;
+import com.kierenboal.npcsnap.export.ObjectExportTarget;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.runelite.api.Client;
 import net.runelite.api.GameObject;
@@ -54,9 +54,9 @@ public class NpcBillboardExportTest
 		assertFalse(config.applyToObjects());
 		NpcBillboardOverlay overlay = new NpcBillboardOverlay(client, null, config,
 			new NpcSnapDebug(config), null, null);
-		BillboardObjectExportTarget target = new BillboardObjectExportTarget(1234, 2, 3, WorldView.TOPLEVEL, 0);
+		ObjectExportTarget target = new ObjectExportTarget(1234, 2, 3, WorldView.TOPLEVEL, 0);
 		// No beginFrame, scene observation, classification or billboard cache was populated.
-		BillboardExportBatch batch = overlay.captureExport(target);
+		ExportBatch batch = overlay.captureExport(target);
 		assertNotNull(batch);
 		assertEquals("Test_tree", batch.name);
 		assertFalse(batch.frames.isEmpty());
@@ -64,7 +64,7 @@ public class NpcBillboardExportTest
   for(SpriteShadowType type:SpriteShadowType.values()) for(ShadowLighting lighting:ShadowLighting.values())
   {
    style[0]=type; light[0]=lighting;
-   BillboardExportBatch variant=overlay.captureExport(target);
+   ExportBatch variant=overlay.captureExport(target);
    assertNotNull(type+" / "+lighting,variant);
    assertEquals(batch.frames.size(),variant.frames.size());
   }

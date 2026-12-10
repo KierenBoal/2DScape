@@ -1,15 +1,15 @@
 package com.kierenboal.npcsnap.occlusion;
 
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
 import com.kierenboal.npcsnap.rendering.BillboardDepthSurfaceFixture;
 import com.sun.management.OperatingSystemMXBean;
 import com.sun.management.ThreadMXBean;
 import com.kierenboal.npcsnap.SpriteShadowType;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
-import com.kierenboal.npcsnap.rendering.BillboardDepthSurface;
-import com.kierenboal.npcsnap.rendering.BillboardFrameBuffer;
-import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
-import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
+import com.kierenboal.npcsnap.rendering.DepthSurface;
+import com.kierenboal.npcsnap.rendering.SpriteFrameBuffer;
+import com.kierenboal.npcsnap.rendering.RenderResult;
+import com.kierenboal.npcsnap.rendering.PreparedDraw;
 import com.kierenboal.npcsnap.rendering.SpriteShadowMask;
 import com.kierenboal.npcsnap.rendering.SpriteShadowRenderer;
 import java.awt.Graphics2D;
@@ -33,11 +33,11 @@ import static com.kierenboal.npcsnap.TestProxies.proxy;
 public final class CrowdRenderBenchmark
 {
 	private final Rectangle viewport = new Rectangle(960, 640);
-	private final BillboardOcclusionRegions interest = new BillboardOcclusionRegions();
-	private final BillboardOcclusionMask mask = new BillboardOcclusionMask();
-	private final List<BillboardOcclusionMask.Occluder> faces = new ArrayList<>();
-	private final List<PreparedBillboardDraw> draws = new ArrayList<>();
-	private final BillboardFrameBuffer frame;
+	private final OcclusionRegions interest = new OcclusionRegions();
+	private final OcclusionMask mask = new OcclusionMask();
+	private final List<OcclusionMask.Occluder> faces = new ArrayList<>();
+	private final List<PreparedDraw> draws = new ArrayList<>();
+	private final SpriteFrameBuffer frame;
 	private final boolean overlap;
 
 	CrowdRenderBenchmark(boolean dense)
@@ -59,10 +59,10 @@ public final class CrowdRenderBenchmark
 	{
 		this.overlap = overlap;
 		Random rng = new Random(4118);
-		BillboardDepthCalculator depth = new BillboardDepthCalculator(proxy(Client.class,
+		SceneProjection depth = new SceneProjection(proxy(Client.class,
 			method("getViewportWidth", 960), method("getViewportHeight", 640), method("getScale", 512)));
 		depth.beginRender();
-		frame = new BillboardFrameBuffer(mask, draw -> BillboardDepthSurfaceFixture.verticalPlane(depth, 0, 800,
+		frame = new SpriteFrameBuffer(mask, draw -> BillboardDepthSurfaceFixture.verticalPlane(depth, 0, 800,
 			0, 100, draw.sourceBounds, draw.bounds));
 		BufferedImage sprite = new BufferedImage(16, 32, BufferedImage.TYPE_INT_ARGB);
 		int[] pixels = ((DataBufferInt) sprite.getRaster().getDataBuffer()).getData();
@@ -80,16 +80,16 @@ public final class CrowdRenderBenchmark
 				body.setBounds(-30, 28, 330, 600);
 				ground.setBounds(355, 560, 190, 40);
 			}
-			PreparedBillboardDraw draw = new PreparedBillboardDraw(null,
-				new BillboardRenderResult(BillboardDrawGeometry.rectangular(body), sprite, sprite.getRaster().getBounds()), i + 1, null);
+			PreparedDraw draw = new PreparedDraw(null,
+				new RenderResult(DrawGeometry.rectangular(body), sprite, sprite.getRaster().getBounds()), i + 1, null);
 			draw.result.rowSpans = com.kierenboal.npcsnap.state.CachedBillboard.opaqueRowSpans(sprite);
-			draw.shadow = new BillboardRenderResult(BillboardDrawGeometry.rectangular(ground), shadow, new Rectangle(1, 1));
+			draw.shadow = new RenderResult(DrawGeometry.rectangular(ground), shadow, new Rectangle(1, 1));
 			if (large && i == 0) { draw.highlightWidth = 3; draw.highlight = java.awt.Color.YELLOW; }
 			draws.add(draw);
 			interest.addDraw(draw, viewport, 0);
 		}
-		faces.add(new BillboardOcclusionMask.Occluder(new Rectangle(220, 0, 240, 640), 180, null, 0, 0xFFFFFF, null));
-		faces.add(new BillboardOcclusionMask.Occluder(new Rectangle(510, 30, 120, 490), 250, "glass", 120, 0xFFFFFF, null));
+		faces.add(new OcclusionMask.Occluder(new Rectangle(220, 0, 240, 640), 180, null, 0, 0xFFFFFF, null));
+		faces.add(new OcclusionMask.Occluder(new Rectangle(510, 30, 120, 490), 250, "glass", 120, 0xFFFFFF, null));
 		for (int i = 0; i < triangles; i++)
 		{
 			int x = rng.nextInt(960), y = rng.nextInt(640);
@@ -111,7 +111,7 @@ public final class CrowdRenderBenchmark
 		return ((DataBufferInt) frame.image().getRaster().getDataBuffer()).getData();
 	}
 
-	void prepare(BillboardOcclusionQuality quality)
+	void prepare(OcclusionQuality quality)
 	{
 		mask.prepare(faces, quality, interest, false);
 	}
@@ -132,7 +132,7 @@ public final class CrowdRenderBenchmark
 		{
 			if (n == 0 && os != null) startCpu = os.getProcessCpuTime();
 			long start = System.nanoTime();
-			prepare(BillboardOcclusionQuality.MEDIUM);
+			prepare(OcclusionQuality.MEDIUM);
 			long prepared = System.nanoTime();
 			composite(debug);
 			long composited = System.nanoTime();
@@ -177,9 +177,9 @@ public final class CrowdRenderBenchmark
 			}
 		}
 		scene.collect(java.util.Set.of(), 3);
-		List<BillboardWorldOcclusionCollector.TraceTarget> traces = new ArrayList<>();
+		List<WorldOcclusionCollector.TraceTarget> traces = new ArrayList<>();
 		for (int i = 0; i < 80; i++)
-			traces.add(new BillboardWorldOcclusionCollector.TraceTarget(new net.runelite.api.coords.LocalPoint(
+			traces.add(new WorldOcclusionCollector.TraceTarget(new net.runelite.api.coords.LocalPoint(
 				400 + i % 16 * 80, 1152 + i / 16 * 96), 0));
 		traces.addAll(new ArrayList<>(traces));
 		Rectangle viewport = new Rectangle(800, 600);
@@ -190,7 +190,7 @@ public final class CrowdRenderBenchmark
 			MaskFixture.addInterest(scene.collector, new Rectangle(200, 180, 450, 320), viewport);
 			MaskFixture.addInterest(scene.collector, large ? new Rectangle(0, 0, 330, 600) : new Rectangle(20, 300, 48, 88), viewport);
 			long start = System.nanoTime();
-			scene.collector.collectTerrainOccluders(scene.view, traces, BillboardOcclusionQuality.MEDIUM, Set.of(), Set.of());
+			scene.collector.collectTerrainOccluders(scene.view, traces, OcclusionQuality.MEDIUM, Set.of(), Set.of());
 			if (i >= 0) samples[i] = System.nanoTime() - start;
 		}
 		if (scene.collector.occluders().stream().noneMatch(o -> o.terrain != null))
@@ -213,14 +213,14 @@ public final class CrowdRenderBenchmark
 				scene.tiles[0][x][y] = scene.tile(0, x, y, 0, null, null, wall);
 			}
 		}
-		List<BillboardWorldOcclusionCollector.TraceTarget> traces = new ArrayList<>();
+		List<WorldOcclusionCollector.TraceTarget> traces = new ArrayList<>();
 		for (int x = 1; x < 9; x++)
-			traces.add(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(x * 128 + 64, 1900), 0));
+			traces.add(new WorldOcclusionCollector.TraceTarget(new LocalPoint(x * 128 + 64, 1900), 0));
 		Rectangle viewport = new Rectangle(800, 600);
 		Rectangle left = new Rectangle(40, 280, 340, 270);
 		Rectangle right = new Rectangle(420, 280, 340, 270);
-		BillboardWorldOcclusionCollector collector = scene.collector;
-		BillboardOcclusionMask mask = scene.mask;
+		WorldOcclusionCollector collector = scene.collector;
+		OcclusionMask mask = scene.mask;
 		ThreadMXBean allocations = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
 		boolean countBytes = allocations != null && allocations.isThreadAllocatedMemoryEnabled();
 		long thread = Thread.currentThread().getId();
@@ -235,10 +235,10 @@ public final class CrowdRenderBenchmark
 			collector.resetFrame();
 			MaskFixture.addInterest(collector, left, viewport);
 			MaskFixture.addInterest(collector, right, viewport);
-			collector.collectTerrainOccluders(scene.view, traces, BillboardOcclusionQuality.MEDIUM, Set.of(), Set.of());
+			collector.collectTerrainOccluders(scene.view, traces, OcclusionQuality.MEDIUM, Set.of(), Set.of());
 			long collected = System.nanoTime();
 			long collectedBytes = countBytes ? allocations.getThreadAllocatedBytes(thread) - bytes : -1;
-			mask.prepare(collector.occluders(), BillboardOcclusionQuality.MEDIUM, collector.interest(), false);
+			mask.prepare(collector.occluders(), OcclusionQuality.MEDIUM, collector.interest(), false);
 			long masked = System.nanoTime();
 			if (i >= 0)
 			{
@@ -259,10 +259,10 @@ public final class CrowdRenderBenchmark
 		System.out.printf(", total %.3f/%.3f/%.3f ms", samples[3][149] / 1e6, samples[3][284] / 1e6, samples[3][296] / 1e6);
 		if (cpuTime >= 0) System.out.printf(" CPU/frame %.3f", cpuTime / (1e6 * samples[0].length));
 		System.out.println();
-		mask.prepare(collector.occluders(), BillboardOcclusionQuality.OFF, collector.interest(), false);
+		mask.prepare(collector.occluders(), OcclusionQuality.OFF, collector.interest(), false);
 		int unobstructed = fencePixelHash(mask, scene.camera, viewport, left, right);
-		for (BillboardOcclusionQuality quality : List.of(BillboardOcclusionQuality.LOW,
-			BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH))
+		for (OcclusionQuality quality : List.of(OcclusionQuality.LOW,
+			OcclusionQuality.MEDIUM, OcclusionQuality.HIGH))
 		{
 			mask.prepare(collector.occluders(), quality, collector.interest(), false);
 			int actual = fencePixelHash(mask, scene.camera, viewport, left, right);
@@ -272,22 +272,22 @@ public final class CrowdRenderBenchmark
 		}
 		System.out.println();
 		collector.resetFrame();
-		mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, collector.interest(), false);
+		mask.prepare(collector.occluders(), OcclusionQuality.HIGH, collector.interest(), false);
 		if (mask.coveredCellCount() != 0) throw new AssertionError("Empty frame retained fence coverage");
 	}
 
-	private static int fencePixelHash(BillboardOcclusionMask mask, BillboardDepthCalculator depth, Rectangle viewport,
+	private static int fencePixelHash(OcclusionMask mask, SceneProjection depth, Rectangle viewport,
 		Rectangle left, Rectangle right)
 	{
-		BillboardFrameBuffer frame = new BillboardFrameBuffer(mask, draw -> BillboardDepthSurfaceFixture.verticalPlane(depth, 0, 2400,
+		SpriteFrameBuffer frame = new SpriteFrameBuffer(mask, draw -> BillboardDepthSurfaceFixture.verticalPlane(depth, 0, 2400,
 			0, 100, draw.sourceBounds, draw.bounds));
 		BufferedImage sprite = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
 		sprite.setRGB(0, 0, 0xff407030);
 		frame.begin(viewport.width, viewport.height);
 		for (Rectangle bounds : List.of(left, right))
 		{
-			PreparedBillboardDraw draw = new PreparedBillboardDraw(null,
-				new BillboardRenderResult(BillboardDrawGeometry.rectangular(bounds), sprite, sprite.getRaster().getBounds()), 1, null);
+			PreparedDraw draw = new PreparedDraw(null,
+				new RenderResult(DrawGeometry.rectangular(bounds), sprite, sprite.getRaster().getBounds()), 1, null);
 			frame.blit(draw, 0, 0, viewport.width, viewport.height, false, true);
 		}
 		return Arrays.hashCode(((DataBufferInt) frame.image().getRaster().getDataBuffer()).getData());
@@ -358,7 +358,7 @@ public final class CrowdRenderBenchmark
 	}
 
 	// Pixel hashes captured from the original rectangular-interest, full-row renderer.
-	private static int referenceHash(boolean large, boolean shallow, BillboardOcclusionQuality quality)
+	private static int referenceHash(boolean large, boolean shallow, OcclusionQuality quality)
 	{
 		if (!shallow) return large ? 0xf32fb4ee : 0xd786109e;
 		switch (quality)
@@ -449,12 +449,12 @@ public final class CrowdRenderBenchmark
 					CrowdRenderBenchmark fixture = new CrowdRenderBenchmark(true, 320, false, large, shallow);
 					System.out.printf("Large=%b shallow=%b%n", large, shallow);
 					fixture.measure(true, false);
-					fixture.mask.prepare(fixture.faces, BillboardOcclusionQuality.MEDIUM, fixture.interest, true);
+					fixture.mask.prepare(fixture.faces, OcclusionQuality.MEDIUM, fixture.interest, true);
 					System.out.printf("Active cells=%d triangle-cell tests=%d candidate cells=%d/%d%n",
 						fixture.mask.activeCells, fixture.mask.triangleCellTests, fixture.mask.stripCells, fixture.mask.boundingBoxCells);
 					measureTerrain(large, shallow);
-					for (BillboardOcclusionQuality quality : new BillboardOcclusionQuality[]{
-						BillboardOcclusionQuality.LOW, BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH})
+					for (OcclusionQuality quality : new OcclusionQuality[]{
+						OcclusionQuality.LOW, OcclusionQuality.MEDIUM, OcclusionQuality.HIGH})
 					{
 						fixture.prepare(quality);
 						fixture.composite(false);

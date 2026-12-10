@@ -2,15 +2,16 @@ package com.kierenboal.npcsnap.features;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.TestProxies;
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
-import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
-import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
+import com.kierenboal.npcsnap.rendering.RenderResult;
+import com.kierenboal.npcsnap.rendering.PreparedDraw;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.Point;
 import java.awt.image.BufferedImage;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -160,7 +161,7 @@ public class ActorOverheadRendererTest
 	{
 		ActorOverheadRenderer renderer = new ActorOverheadRenderer(TestProxies.proxy(Client.class), new NpcSnapConfig() {});
 		NPC actor = TestProxies.proxy(NPC.class);
-		BillboardDrawGeometry geometry = BillboardDrawGeometry.sheared(
+		DrawGeometry geometry = DrawGeometry.sheared(
 			new Rectangle(100, 50, 40, 100), 120.0d, 60.0d, 140.0d, -20.0d, 0.0d);
 
 		assertEquals(new Point(100, 60), renderer.resolveAnchor(actor, geometry));
@@ -271,11 +272,11 @@ public class ActorOverheadRendererTest
 			TestProxies.method("getDisappearsOnGameCycle", 100)));
 		type.set(HitsplatID.HEAL);
 		amount.set(99);
-		BillboardRenderRequest request = new BillboardRenderRequest(actor, null, null, 0, 0, 0, 0,
+		RenderRequest request = new RenderRequest(actor, null, null, 0, 0, 0, 0,
 			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
 		Rectangle bounds = new Rectangle(90, 20, 20, 90);
-		PreparedBillboardDraw draw = new PreparedBillboardDraw(request,
-			new BillboardRenderResult(BillboardDrawGeometry.rectangular(bounds), null, bounds), 0, null);
+		PreparedDraw draw = new PreparedDraw(request,
+			new RenderResult(DrawGeometry.rectangular(bounds), null, bounds), 0, null);
 		BufferedImage actual = renderOverheads(renderer, draw);
 		BufferedImage expected = new BufferedImage(200, 140, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = expected.createGraphics();
@@ -294,7 +295,45 @@ public class ActorOverheadRendererTest
 		assertArrayEquals(new int[200 * 140], expired.getRGB(0, 0, 200, 140, null, 0, 200));
 	}
 
-	private static BufferedImage renderOverheads(ActorOverheadRenderer renderer, PreparedBillboardDraw draw)
+	@Test
+	public void playerIconsAppearInOrderOnlyWhenAllSpritesAreAvailable()
+	{
+		Player player = TestProxies.proxy(Player.class,
+			TestProxies.method("getSkullIcon", 0), TestProxies.method("getOverheadIcon", HeadIcon.MAGIC));
+		ArrayDeque<SpritePixels[]> sprites = new ArrayDeque<>(List.of(
+			overheadIcon(0xff0000ff, HeadIcon.MAGIC.ordinal()),
+			overheadIcon(0xff00ff00, 0),
+			new SpritePixels[0],
+			overheadIcon(0xffff0000, 0)));
+		Client client = TestProxies.proxy(Client.class, TestProxies.method("getHintArrowPlayer", player),
+			TestProxies.methodSupplier("getSprites", sprites::removeFirst));
+		ActorOverheadRenderer renderer = new ActorOverheadRenderer(client, config(true));
+		RenderRequest request = new RenderRequest(player, null, null, 0, 0, 0, 0,
+			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+		Rectangle bounds = new Rectangle(90, 20, 20, 90);
+		PreparedDraw draw = new PreparedDraw(request,
+			new RenderResult(DrawGeometry.rectangular(bounds), null, bounds), 0, null);
+
+		BufferedImage fallback = renderOverheads(renderer, draw);
+		assertArrayEquals(new int[200 * 140], fallback.getRGB(0, 0, 200, 140, null, 0, 200));
+
+		BufferedImage ready = renderOverheads(renderer, draw);
+		assertEquals(0xffff0000, ready.getRGB(100, 16)); // Hint, closest to the sprite.
+		assertEquals(0xff00ff00, ready.getRGB(100, 11)); // Skull.
+		assertEquals(0xff0000ff, ready.getRGB(100, 6)); // Prayer.
+		assertTrue(sprites.isEmpty());
+	}
+
+	private static SpritePixels[] overheadIcon(int color, int index)
+	{
+		BufferedImage image = new BufferedImage(3, 3, BufferedImage.TYPE_INT_ARGB);
+		image.setRGB(1, 1, color);
+		SpritePixels[] sprites = new SpritePixels[index + 1];
+		sprites[index] = TestProxies.proxy(SpritePixels.class, TestProxies.method("toBufferedImage", image));
+		return sprites;
+	}
+
+	private static BufferedImage renderOverheads(ActorOverheadRenderer renderer, PreparedDraw draw)
 	{
 		BufferedImage image = new BufferedImage(200, 140, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = image.createGraphics();

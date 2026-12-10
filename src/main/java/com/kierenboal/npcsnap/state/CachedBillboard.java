@@ -1,6 +1,7 @@
 package com.kierenboal.npcsnap.state;
 
-import com.kierenboal.npcsnap.rendering.BillboardModelBounds;
+import com.kierenboal.npcsnap.BillboardConstants;
+import com.kierenboal.npcsnap.rendering.ModelBounds;
 import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.rendering.SpriteShadowMask;
 
@@ -14,7 +15,7 @@ import java.util.Set;
 
 public final class CachedBillboard implements TimedCacheEntry
 {
-	public final BillboardCacheKey key;
+	public final SpriteCacheKey key;
 	public final Rectangle bounds;
 	public final Rectangle contentBounds;
 	public final BufferedImage image;
@@ -36,18 +37,18 @@ public final class CachedBillboard implements TimedCacheEntry
 		}
 		return spans;
 	}
-	public final BillboardModelBounds modelBounds;
+	public final ModelBounds modelBounds;
 	public final float lowestY;
 	public final SpriteShadowMask shadow;
 	private long lastUsedMillis;
 	private long lastRedrawMillis;
 	private int debugRedrawFramesRemaining;
-	private Set<BillboardRedrawReason> debugRedrawReasons = Collections.singleton(BillboardRedrawReason.INITIAL_DRAW);
+	private Set<RedrawReason> debugRedrawReasons = Collections.singleton(RedrawReason.INITIAL_DRAW);
 	private boolean debugFrameInvalidated;
 	private Color debugFrameInvalidatedColor;
 
-	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds,
-		SpriteCapture capture, long lastUsedMillis, BillboardModelBounds modelBounds, float lowestY)
+	public CachedBillboard(SpriteCacheKey key, Rectangle bounds, Rectangle contentBounds,
+		SpriteCapture capture, long lastUsedMillis, ModelBounds modelBounds, float lowestY)
 	{
 		this.shadow = capture.shadow;
 		this.modelBounds = modelBounds;
@@ -80,14 +81,19 @@ public final class CachedBillboard implements TimedCacheEntry
 		return lastRedrawMillis;
 	}
 
-	public boolean matchesPreviewKey(BillboardCacheKey previewKey)
+	public boolean isRedrawExpired(long nowMillis)
+	{
+		return nowMillis - lastRedrawMillis > BillboardConstants.CACHE_TTL_MILLIS;
+	}
+
+	public boolean matchesPreviewKey(SpriteCacheKey previewKey)
 	{
 		return key.matchesPreview(previewKey);
 	}
 
-	public void markDebugFrameRedrawn(Collection<BillboardRedrawReason> reasons)
+	public void markDebugFrameRedrawn(Collection<RedrawReason> reasons)
 	{
-		EnumSet<BillboardRedrawReason> capturedReasons = EnumSet.noneOf(BillboardRedrawReason.class);
+		EnumSet<RedrawReason> capturedReasons = EnumSet.noneOf(RedrawReason.class);
 		capturedReasons.addAll(reasons);
 		debugRedrawReasons = Collections.unmodifiableSet(capturedReasons);
 		debugRedrawFramesRemaining = 3;
@@ -105,7 +111,7 @@ public final class CachedBillboard implements TimedCacheEntry
 		return debugRedrawFramesRemaining--;
 	}
 
-	public Set<BillboardRedrawReason> debugRedrawReasons()
+	public Set<RedrawReason> debugRedrawReasons()
 	{
 		return debugRedrawReasons;
 	}

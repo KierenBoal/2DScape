@@ -23,7 +23,7 @@ public class WorldViewLocationResolverTest
 		LocalPoint point = new LocalPoint(128, 256, top);
 		Actor actor = TestProxies.proxy(Actor.class, method("getWorldView", top), method("getLocalLocation", point));
 
-		assertSame(point, WorldViewLocationResolver.toMainWorld(top, actor));
+		assertSame(point, WorldViewCoordinates.toMainWorld(top, actor));
 	}
 
 	@Test
@@ -39,7 +39,7 @@ public class WorldViewLocationResolverTest
 		IndexedObjectSet<WorldEntity> entities = indexed(entity);
 		WorldView top = TestProxies.proxy(WorldView.class, method("isTopLevel", true), method("worldEntities", entities));
 
-		assertSame(projected, WorldViewLocationResolver.toMainWorld(top, nested, nestedPoint));
+		assertSame(projected, WorldViewCoordinates.toMainWorld(top, nested, nestedPoint));
 	}
 
 	@Test
@@ -53,7 +53,7 @@ public class WorldViewLocationResolverTest
 		Actor actor = TestProxies.proxy(Actor.class,
 			method("getWorldView", nested), method("getCurrentOrientation", 256));
 
-		assertEquals(768, WorldViewLocationResolver.toMainWorldOrientation(top, actor));
+		assertEquals(768, WorldViewCoordinates.toMainWorldOrientation(top, actor));
 	}
 
 	@Test
@@ -67,16 +67,16 @@ public class WorldViewLocationResolverTest
 		WorldView top = TestProxies.proxy(WorldView.class, method("isTopLevel", true), method("getTileHeight", 100), method("worldEntities", indexed(owner)));
 		net.runelite.api.Client client = TestProxies.proxy(net.runelite.api.Client.class, method("getTopLevelWorldView", top));
 		Actor actor = TestProxies.proxy(Actor.class, method("getWorldView", nested), method("getLocalLocation", new LocalPoint(64, 96, nested)));
-		WorldViewLocationResolver.ResolvedLocation resolved = WorldViewLocationResolver.resolve(client, actor);
+		WorldViewCoordinates.ResolvedLocation resolved = WorldViewCoordinates.resolve(client, actor);
 		assertEquals(608, resolved.mainPoint.getX());
 		assertEquals(960, resolved.mainPoint.getY());
 		assertEquals(70d, resolved.height, 0d);
 		assertSame(nested, resolved.source);
 		hidden.set(true);
-		org.junit.Assert.assertNull(WorldViewLocationResolver.resolve(client, actor));
+		org.junit.Assert.assertNull(WorldViewCoordinates.resolve(client, actor));
 		hidden.set(false);
 		WorldView missing = TestProxies.proxy(WorldView.class);
-		org.junit.Assert.assertNull(WorldViewLocationResolver.resolve(client, missing, new LocalPoint(64, 64), 0, 0));
+		org.junit.Assert.assertNull(WorldViewCoordinates.resolve(client, missing, new LocalPoint(64, 64), 0, 0));
 	}
 
 	@Test

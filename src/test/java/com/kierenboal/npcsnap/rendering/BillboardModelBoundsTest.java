@@ -11,12 +11,12 @@ public class BillboardModelBoundsTest
 	@Test
 	public void resizeComparesBothBoxAndHullAgainstCapturedModel()
 	{
-		BillboardModelBounds captured = BillboardModelBounds.sample(model(50, 50, true), false);
-		assertFalse(BillboardModelBounds.sample(model(55, 55, true), false).exceeds(captured, 10));
-		assertTrue(BillboardModelBounds.sample(model(70, 50, true), false).exceeds(captured, 10));
-		assertTrue(BillboardModelBounds.sample(model(50, 70, true), false).exceeds(captured, 10));
-		assertTrue(BillboardModelBounds.sample(model(70, 50, false), false).exceeds(captured, 10));
-		assertNull(BillboardModelBounds.sample(null, false));
+		ModelBounds captured = ModelBounds.sample(model(50, 50, true), false);
+		assertFalse(ModelBounds.sample(model(55, 55, true), false).exceeds(captured, 10));
+		assertTrue(ModelBounds.sample(model(70, 50, true), false).exceeds(captured, 10));
+		assertTrue(ModelBounds.sample(model(50, 70, true), false).exceeds(captured, 10));
+		assertTrue(ModelBounds.sample(model(70, 50, false), false).exceeds(captured, 10));
+		assertNull(ModelBounds.sample(null, false));
 	}
 
 	private static Model model(int hullHalfWidth, int boxHalfWidth, boolean withBox)

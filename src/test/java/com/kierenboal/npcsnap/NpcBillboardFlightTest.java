@@ -1,14 +1,14 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.rendering.BillboardBrightness;
-import com.kierenboal.npcsnap.rendering.BillboardAngleUtils;
-import com.kierenboal.npcsnap.rendering.BillboardCanvasPoint;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
+import com.kierenboal.npcsnap.rendering.SpriteBrightness;
+import com.kierenboal.npcsnap.rendering.SpriteAngles;
+import com.kierenboal.npcsnap.rendering.CanvasPoint;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
 import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
-import com.kierenboal.npcsnap.state.BillboardCacheKey;
+import com.kierenboal.npcsnap.state.SpriteCacheKey;
 import com.kierenboal.npcsnap.state.CachedBillboard;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
@@ -50,13 +50,13 @@ public class NpcBillboardFlightTest
 		for (boolean worldPlane : new boolean[] {false, true})
 		{
 			Fixture f = new Fixture(worldPlane, false);
-			f.pitch = BillboardAngleUtils.MAX_PITCH;
+			f.pitch = SpriteAngles.MAX_PITCH;
 			for (int offset : new int[] {0, 40, -40})
 			{
-				BillboardRenderRequest request = f.request(offset, 0);
+				RenderRequest request = f.request(offset, 0);
 				Rectangle bounds = new Rectangle(-60, offset - 120, 120, 120);
-				BillboardDrawGeometry uncorrected = f.overlay.buildDrawGeometry(request, f.npc, bounds, bounds, Float.NaN, request.relativePitch);
-				BillboardDrawGeometry draw = f.overlay.buildCachedDrawGeometry(request, f.cache(request, bounds, Math.max(0, offset)));
+				DrawGeometry uncorrected = f.overlay.buildDrawGeometry(request, f.npc, bounds, bounds, Float.NaN, request.relativePitch);
+				DrawGeometry draw = f.overlay.buildCachedDrawGeometry(request, f.cache(request, bounds, Math.max(0, offset)));
 				assertNotNull(uncorrected);
 				assertNotNull(draw);
 				assertEquals(uncorrected.bounds, draw.bounds);
@@ -75,7 +75,7 @@ public class NpcBillboardFlightTest
 		private final boolean worldPlane;
 		private final NpcSnapConfig config;
 		private final NpcBillboardOverlay overlay;
-		private final BillboardDepthCalculator calculator;
+		private final SceneProjection calculator;
 		private int pitch;
 
 		private Fixture(boolean worldPlane, boolean gpu)
@@ -94,27 +94,27 @@ public class NpcBillboardFlightTest
 			{
 				@Override public boolean enableActorWorldPlaneProjection() { return worldPlane; }
 			};
-			calculator = new BillboardDepthCalculator(client);
+			calculator = new SceneProjection(client);
 			overlay = new NpcBillboardOverlay(client, null, config, new NpcSnapDebug(config), null, null);
 		}
 
 		private double angle()
 		{
-			return pitch * (Math.PI * 2 / BillboardAngleUtils.CAMERA_FULL_CIRCLE);
+			return pitch * (Math.PI * 2 / SpriteAngles.CAMERA_FULL_CIRCLE);
 		}
 
 		private double cameraY() { return location.getY() - 1500 * Math.cos(angle()); }
 		private double cameraZ() { return -1500 * Math.sin(angle()); }
 
-		private BillboardRenderRequest request(int animationOffset, int requestedPitch)
+		private RenderRequest request(int animationOffset, int requestedPitch)
 		{
-			return new BillboardRenderRequest(npc, null, location, 0, animationOffset, 0, requestedPitch,
+			return new RenderRequest(npc, null, location, 0, animationOffset, 0, requestedPitch,
 				-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
 		}
 
-		private CachedBillboard cache(BillboardRenderRequest captured, Rectangle bounds, float lowestY)
+		private CachedBillboard cache(RenderRequest captured, Rectangle bounds, float lowestY)
 		{
-			BillboardCacheKey key = BillboardCacheKey.create(captured, config, 0, 0, 0, 0, 0, BillboardBrightness.configuredLightBoostPercent(config, captured.model));
+			SpriteCacheKey key = SpriteCacheKey.create(captured, config, 0, 0, 0, 0, 0, SpriteBrightness.configuredLightBoostPercent(config, captured.model));
 			SpriteCapture image = new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null);
 			return new CachedBillboard(key, bounds, bounds, image, 0, null, lowestY);
 		}
@@ -125,17 +125,17 @@ public class NpcBillboardFlightTest
 			Rectangle bounds = new Rectangle(-60, (int) (pivotY - 120), 120, 120);
 			CachedBillboard cache = cache(request(animationOffset, capturedPitch), bounds, lowestY);
 			double pivotV = (pivotY - bounds.y) / bounds.height;
-			for (int sample : new int[] {0, 945, 2176, 3452, BillboardAngleUtils.MAX_PITCH, 4160})
+			for (int sample : new int[] {0, 945, 2176, 3452, SpriteAngles.MAX_PITCH, 4160})
 			{
 				pitch = sample;
-				BillboardRenderRequest request = request(animationOffset, worldPlane ? 0 : -sample);
-				BillboardDrawGeometry raw = overlay.buildDrawGeometry(request, npc, bounds, bounds, Float.NaN, request.relativePitch);
-				BillboardDrawGeometry corrected = overlay.buildCachedDrawGeometry(request, cache);
+				RenderRequest request = request(animationOffset, worldPlane ? 0 : -sample);
+				DrawGeometry raw = overlay.buildDrawGeometry(request, npc, bounds, bounds, Float.NaN, request.relativePitch);
+				DrawGeometry corrected = overlay.buildCachedDrawGeometry(request, cache);
 				assertNotNull(raw);
 				assertNotNull(corrected);
 				Point flight = raw.canvasPoint(0.5, pivotV);
 				Point placed = corrected.canvasPoint(0.5, pivotV);
-				BillboardCanvasPoint ground = calculator.projectCanvasPoint(location, 0, 0);
+				CanvasPoint ground = calculator.projectCanvasPoint(location, 0, 0);
 				double remaining = Math.max(0, Math.cos(angle()));
 				assertEquals(ground.x + (flight.getX() - ground.x) * remaining, placed.getX(), 1.5);
 				assertEquals(ground.y + (flight.getY() - ground.y) * remaining, placed.getY(), 1.5);

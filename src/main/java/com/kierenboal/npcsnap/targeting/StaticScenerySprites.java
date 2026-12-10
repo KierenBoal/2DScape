@@ -24,14 +24,14 @@ public final class StaticScenerySprites
 {
 	private static final int ZONE_SIZE = 8;
 	private static final int SCENE_OFFSET = (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2;
-	private final Map<TileObject, ObservedTileObject> objects = new IdentityHashMap<>();
+	private final Map<TileObject, ObjectObservation> objects = new IdentityHashMap<>();
 	private final Set<TileObject> uploadedAsSprite = IdentitySets.create();
 	private Set<TileObject> desired = Collections.emptySet();
 	private Scene scene;
 	// Moves whenever a placement is added or removed.
 	private int revision;
 	// The placements the candidate filter last accepted, and what that answer was based on.
-	private List<Map.Entry<TileObject, ObservedTileObject>> wanted = Collections.emptyList();
+	private List<Map.Entry<TileObject, ObjectObservation>> wanted = Collections.emptyList();
 	private int wantedRevision = -1;
 	private Object wantedFilterState;
 	public synchronized void useScene(Scene current)
@@ -48,24 +48,11 @@ public final class StaticScenerySprites
 		wantedFilterState = null;
 		uploadedAsSprite.clear();
 		desired = Collections.emptySet();
-		if (scene == null)
+		SceneTiles.forEach(scene, tile ->
 		{
-			return;
-		}
-		for (Tile[][] plane : scene.getTiles())
-		{
-			for (Tile[] row : plane)
-			{
-				for (Tile tile : row)
-				{
-					seed(tile);
-					if (tile != null)
-					{
-						seed(tile.getBridge());
-					}
-				}
-			}
-		}
+			seed(tile);
+			seed(tile.getBridge());
+		});
 	}
 
 	private void seed(Tile tile)
@@ -92,7 +79,7 @@ public final class StaticScenerySprites
 		Renderable renderable = object.getRenderable();
 		if (renderable instanceof Model)
 		{
-			ObservedTileObject observed = ObservedTileObjectBuilder.build(object);
+			ObjectObservation observed = ObjectObservationBuilder.build(object);
 			if (observed != null)
 			{
 				objects.put(object, observed);
@@ -115,11 +102,11 @@ public final class StaticScenerySprites
 	 * filter only runs again once a placement is added or removed or filterState stops being
 	 * equal to the one last passed; the caller must change it whenever the filter's answers may.
 	 */
-	public void addCandidates(Map<TileObject, ObservedTileObject> candidates, Object filterState,
+	public void addCandidates(Map<TileObject, ObjectObservation> candidates, Object filterState,
 		Predicate<TileObject> filter)
 	{
-		List<Map.Entry<TileObject, ObservedTileObject>> accepted;
-		List<Map.Entry<TileObject, ObservedTileObject>> tracked = null;
+		List<Map.Entry<TileObject, ObjectObservation>> accepted;
+		List<Map.Entry<TileObject, ObjectObservation>> tracked = null;
 		int trackedRevision;
 		synchronized (this)
 		{
@@ -135,7 +122,7 @@ public final class StaticScenerySprites
 		{
 			// The filter may load object definitions; keep that off the lock the uploader waits on.
 			accepted = new ArrayList<>();
-			for (Map.Entry<TileObject, ObservedTileObject> entry : tracked)
+			for (Map.Entry<TileObject, ObjectObservation> entry : tracked)
 			{
 				if (filter.test(entry.getKey())) accepted.add(entry);
 			}
@@ -149,7 +136,7 @@ public final class StaticScenerySprites
 				}
 			}
 		}
-		for (Map.Entry<TileObject, ObservedTileObject> entry : accepted)
+		for (Map.Entry<TileObject, ObjectObservation> entry : accepted)
 		{
 			candidates.putIfAbsent(entry.getKey(), entry.getValue());
 		}

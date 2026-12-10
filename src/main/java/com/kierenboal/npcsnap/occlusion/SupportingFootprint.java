@@ -1,7 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import lombok.RequiredArgsConstructor;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
 import net.runelite.api.Actor;
 import net.runelite.api.GameObject;
 import net.runelite.api.TileItem;
@@ -20,7 +20,7 @@ public final class SupportingFootprint
 		return surface!=null && !surface.upperSurface && worldView==surface.worldView && plane==surface.plane
 			&& surface.tileX>=minX && surface.tileX<=maxX && surface.tileY>=minY && surface.tileY<=maxY;
 	}
-	public static SupportingFootprint capture(BillboardRenderRequest request, TileObject object)
+	public static SupportingFootprint capture(RenderRequest request, TileObject object)
 	{
 		if(request==null || request.localPoint==null) return null;
 		LocalPoint point=request.sceneLocation==null ? request.localPoint : request.sceneLocation.sourcePoint;

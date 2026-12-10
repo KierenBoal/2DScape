@@ -11,7 +11,7 @@ public class NpcSnapConfigChangeHandlerTest
 	public void ignoresOtherGroupsAndUnrelatedKeys()
 	{
 		Counters counters = new Counters();
-		NpcSnapConfigChangeHandler handler = counters.handler();
+		ConfigChangeHandler handler = counters.handler();
 
 		handler.handle("other", "enableUiTextureBanding");
 		handler.handle("npc-snap", "unrelated");
@@ -27,7 +27,7 @@ public class NpcSnapConfigChangeHandlerTest
 			"enableActorWorldPlaneProjection"})
 		{
 			Counters counters = new Counters();
-			NpcSnapConfigChangeHandler handler = counters.handler();
+			ConfigChangeHandler handler = counters.handler();
 			handler.handle("other", key);
 			counters.assertCounts(0);
 			handler.handle("npc-snap", key);
@@ -41,9 +41,9 @@ public class NpcSnapConfigChangeHandlerTest
 	{
 		private final AtomicInteger billboardCache = new AtomicInteger();
 
-		private NpcSnapConfigChangeHandler handler()
+		private ConfigChangeHandler handler()
 		{
-			return new NpcSnapConfigChangeHandler(billboardCache::incrementAndGet);
+			return new ConfigChangeHandler(billboardCache::incrementAndGet);
 		}
 
 		private void assertCounts(int billboardCache)

@@ -1,6 +1,6 @@
 package com.kierenboal.npcsnap.state;
 
-import com.kierenboal.npcsnap.rendering.BillboardModelBounds;
+import com.kierenboal.npcsnap.rendering.ModelBounds;
 import net.runelite.api.Renderable;
 import org.junit.Test;
 
@@ -12,7 +12,7 @@ public class BillboardCaptureStateTest
 	@Test
 	public void missedDeadlinesSkipCatchupBurstsAndKeepTheFractionalPhase()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1);
+		UpdateState state = new UpdateState(1);
 		state.advance(0, 1, 1, snapshot(1, 1, 100), 12.5);
 		state.advance(40, 1, 1, snapshot(1, 2, 100), 12.5);
 		assertFalse(state.isReady(40, true));
@@ -23,7 +23,7 @@ public class BillboardCaptureStateTest
 	@Test
 	public void forcedCaptureRestartsTheFractionalDeadlineAndCommitsOnlyOnce()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1);
+		UpdateState state = new UpdateState(1);
 		state.advance(0, 1, 1, snapshot(1, 1, 100), 12.5);
 		FrameUpdatePlan forced = new FrameUpdatePlan(1, true, state, snapshot(1, 2, 160), 3, 1, 1, 12.5);
 		forced.markRedrawSucceeded();
@@ -36,7 +36,7 @@ public class BillboardCaptureStateTest
 	@Test
 	public void multipartFailureAndRepeatedPartSuccessCannotCommitTheGroup()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1);
+		UpdateState state = new UpdateState(1);
 		FrameUpdatePlan plan = new FrameUpdatePlan(1, false, state, snapshot(1, 1, 100), 0, 1, 1, 25);
 		Renderable first = proxy(Renderable.class), second = proxy(Renderable.class);
 		plan.expectParts(2);
@@ -52,7 +52,7 @@ public class BillboardCaptureStateTest
 	@Test
 	public void resizeUsesStrictThresholdsAndAlwaysComparesWithTheDisplayedCapture()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1);
+		UpdateState state = new UpdateState(1);
 		state.advance(0, 1, 1, snapshot(1, 1, 100), 25);
 		assertFalse(state.hasCaptureException(snapshot(1, 2, 150), 50));
 		assertTrue(state.hasCaptureException(snapshot(1, 2, 151), 50));
@@ -66,15 +66,15 @@ public class BillboardCaptureStateTest
 	@Test
 	public void requestedRatesAboveGameCycleAvailabilityNeverCaptureTwiceInACycle()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1);
+		UpdateState state = new UpdateState(1);
 		state.advance(10, 1, 1, snapshot(1, 1, 100), 50d / 120);
 		assertFalse(state.isReady(10, true));
 		assertTrue(state.isReady(11, true));
 	}
 
-	private static UpdateHeuristicSnapshot snapshot(int identity, int frame, int width)
+	private static UpdateSnapshot snapshot(int identity, int frame, int width)
 	{
-		return new UpdateHeuristicSnapshot(100, 10, frame, frame, frame, 0, true,
-			identity, 7, new BillboardModelBounds(width, 100));
+		return new UpdateSnapshot(100, 10, frame, frame, frame, 0, true,
+			identity, 7, new ModelBounds(width, 100));
 	}
 }

@@ -18,7 +18,7 @@ public class BillboardVisibilityStateTest
 	@Test
 	public void clientThreadReadsLiveSelections()
 	{
-		BillboardVisibilityState state = new BillboardVisibilityState();
+		SpriteVisibility state = new SpriteVisibility();
 		Renderable active = TestProxies.proxy(Renderable.class);
 		Renderable suppressed = TestProxies.proxy(Renderable.class);
 		state.activeBillboards.add(active);
@@ -34,7 +34,7 @@ public class BillboardVisibilityStateTest
 	@Test
 	public void publishedSnapshotsAreStableUntilRepublished()
 	{
-		BillboardVisibilityState state = new BillboardVisibilityState();
+		SpriteVisibility state = new SpriteVisibility();
 		Renderable first = TestProxies.proxy(Renderable.class);
 		Renderable later = TestProxies.proxy(Renderable.class);
 		state.activeBillboards.add(first);
@@ -53,7 +53,7 @@ public class BillboardVisibilityStateTest
 	@Test
 	public void tileObjectsUseLiveOrPublishedStateByThread()
 	{
-		BillboardVisibilityState state = new BillboardVisibilityState();
+		SpriteVisibility state = new SpriteVisibility();
 		TileObject object = TestProxies.proxy(TileObject.class);
 		state.activeTileObjects.add(object);
 
@@ -69,7 +69,7 @@ public class BillboardVisibilityStateTest
 	@Test
 	public void clearSelectionsAndSnapshotsResetBothViews()
 	{
-		BillboardVisibilityState state = new BillboardVisibilityState();
+		SpriteVisibility state = new SpriteVisibility();
 		Renderable renderable = TestProxies.proxy(Renderable.class);
 		state.activeBillboards.add(renderable);
 		state.publishSnapshots();
@@ -85,7 +85,7 @@ public class BillboardVisibilityStateTest
 	@Test
 	public void drawableActorDecisionIsPublishedAndClearedIndependently()
 	{
-		BillboardVisibilityState state = new BillboardVisibilityState();
+		SpriteVisibility state = new SpriteVisibility();
 		Renderable actor = TestProxies.proxy(Renderable.class);
 		Set<Renderable> drawable = Collections.newSetFromMap(new IdentityHashMap<>());
 		drawable.add(actor);

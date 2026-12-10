@@ -4,8 +4,8 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.rendering.PreparedDraw;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -46,25 +46,30 @@ public final class ActorOverheadRenderer
 	private final Map<Actor, List<TrackedHitsplat>> hitsplats = new IdentityHashMap<>();
 	private final Map<Actor, AnchorState> anchors = new IdentityHashMap<>();
 	private final Map<Long, BufferedImage> sprites = new java.util.HashMap<>();
+	private final List<BufferedImage> drawIcons = new ArrayList<>();
 
 	public boolean canReplace(Actor actor)
 	{
-		if (actor == null)
-		{
-			return false;
-		}
+		return resolveIcons(actor, null);
+	}
 
+	/** A null destination checks readiness without collecting images. */
+	private boolean resolveIcons(Actor actor, List<BufferedImage> destination)
+	{
+		if (actor == null) return false;
 		if (actor instanceof Player)
 		{
 			Player player = (Player) actor;
 			HeadIcon prayer = player.getOverheadIcon();
-			if (prayer != null && groupedSprite(SpriteID.HEADICONS_PRAYER, prayer.ordinal()) == null)
+			BufferedImage prayerImage = prayer == null ? null : groupedSprite(SpriteID.HEADICONS_PRAYER, prayer.ordinal());
+			if (prayer != null && prayerImage == null) return false;
+			int skull = player.getSkullIcon();
+			BufferedImage skullImage = skull < 0 ? null : groupedSprite(SpriteID.HEADICONS_PK, skull);
+			if (skull >= 0 && skullImage == null) return false;
+			if (destination != null)
 			{
-				return false;
-			}
-			if (player.getSkullIcon() >= 0 && groupedSprite(SpriteID.HEADICONS_PK, player.getSkullIcon()) == null)
-			{
-				return false;
+				add(destination, skullImage);
+				add(destination, prayerImage);
 			}
 		}
 		else if (actor instanceof NPC)
@@ -76,15 +81,20 @@ public final class ActorOverheadRenderer
 			{
 				for (int i = 0; i < Math.min(archives.length, files.length); i++)
 				{
-					if (archives[i] >= 0 && files[i] >= 0 && groupedSprite(archives[i], files[i]) == null)
-					{
-						return false;
-					}
+					if (archives[i] < 0 || files[i] < 0) continue;
+					BufferedImage image = groupedSprite(archives[i], files[i]);
+					if (image == null) return false;
+					if (destination != null) destination.add(image);
 				}
 			}
 		}
-
-		return !isHintTarget(actor) || groupedSprite(SpriteID.HEADICONS_HINT, 0) != null;
+		if (isHintTarget(actor))
+		{
+			BufferedImage hint = groupedSprite(SpriteID.HEADICONS_HINT, 0);
+			if (hint == null) return false;
+			if (destination != null) destination.add(0, hint);
+		}
+		return true;
 	}
 
 	/**
@@ -144,7 +154,7 @@ public final class ActorOverheadRenderer
 		expireHitsplats(client.getGameCycle());
 	}
 
-	public void render(Graphics2D graphics, List<PreparedBillboardDraw> draws)
+	public void render(Graphics2D graphics, List<PreparedDraw> draws)
 	{
 		if (!retroOverheadReplacementEnabled())
 		{
@@ -158,23 +168,31 @@ public final class ActorOverheadRenderer
 		}
 
 		List<Rectangle> occupiedChatBounds = new ArrayList<>();
-		for (PreparedBillboardDraw draw : draws)
+		try
 		{
-			if (draw == null || draw.request == null || !(draw.request.renderable instanceof Actor)
-				|| draw.bounds == null || draw.bounds.isEmpty())
+			for (PreparedDraw draw : draws)
 			{
-				continue;
+				if (draw == null || draw.request == null || !(draw.request.renderable instanceof Actor)
+					|| draw.bounds == null || draw.bounds.isEmpty())
+				{
+					continue;
+				}
+				Actor actor = (Actor) draw.request.renderable;
+				drawIcons.clear();
+				if (!retroOverheadReplacementEnabled() || !resolveIcons(actor, drawIcons))
+				{
+					anchors.remove(actor);
+					continue;
+				}
+				Point anchor = draw.geometry != null
+					? resolveAnchor(actor, draw.geometry)
+					: resolveAnchor(actor, draw.bounds);
+				renderActor(graphics, actor, draw.bounds, anchor, occupiedChatBounds);
 			}
-			Actor actor = (Actor) draw.request.renderable;
-			if (!shouldReplace(actor))
-			{
-				anchors.remove(actor);
-				continue;
-			}
-			Point anchor = draw.geometry != null
-				? resolveAnchor(actor, draw.geometry)
-				: resolveAnchor(actor, draw.bounds);
-			renderActor(graphics, actor, draw.bounds, anchor, occupiedChatBounds);
+		}
+		finally
+		{
+			drawIcons.clear();
 		}
 	}
 
@@ -196,7 +214,7 @@ public final class ActorOverheadRenderer
 			cursorY -= ELEMENT_GAP;
 		}
 
-		for (BufferedImage icon : icons(actor))
+		for (BufferedImage icon : drawIcons)
 		{
 			cursorY -= icon.getHeight();
 			graphics.drawImage(icon, centerX - (icon.getWidth() / 2), cursorY, null);
@@ -217,44 +235,6 @@ public final class ActorOverheadRenderer
 		}
 
 		drawHitsplats(graphics, actor, billboard, anchor);
-	}
-
-	private List<BufferedImage> icons(Actor actor)
-	{
-		List<BufferedImage> icons = new ArrayList<>();
-		if (isHintTarget(actor))
-		{
-			add(icons, groupedSprite(SpriteID.HEADICONS_HINT, 0));
-		}
-		if (actor instanceof Player)
-		{
-			Player player = (Player) actor;
-			if (player.getSkullIcon() >= 0)
-			{
-				add(icons, groupedSprite(SpriteID.HEADICONS_PK, player.getSkullIcon()));
-			}
-			if (player.getOverheadIcon() != null)
-			{
-				add(icons, groupedSprite(SpriteID.HEADICONS_PRAYER, player.getOverheadIcon().ordinal()));
-			}
-		}
-		else if (actor instanceof NPC)
-		{
-			NPC npc = (NPC) actor;
-			int[] archives = npc.getOverheadArchiveIds();
-			short[] files = npc.getOverheadSpriteIds();
-			if (archives != null && files != null)
-			{
-				for (int i = 0; i < Math.min(archives.length, files.length); i++)
-				{
-					if (archives[i] >= 0 && files[i] >= 0)
-					{
-						add(icons, groupedSprite(archives[i], files[i]));
-					}
-				}
-			}
-		}
-		return icons;
 	}
 
 	private void drawHealthBar(Graphics2D graphics, int centerX, int y, int ratio, int scale)
@@ -289,10 +269,8 @@ public final class ActorOverheadRenderer
 	private BufferedImage groupedSprite(int archive, int spriteIndex)
 	{
 		long key = spriteKey(archive, spriteIndex);
-		if (sprites.containsKey(key))
-		{
-			return sprites.get(key);
-		}
+		BufferedImage cached = sprites.get(key);
+		if (cached != null) return cached;
 		SpritePixels[] loaded = client.getSprites(client.getIndexSprites(), archive, 0);
 		BufferedImage image = loaded != null && spriteIndex >= 0 && spriteIndex < loaded.length
 			&& loaded[spriteIndex] != null ? loaded[spriteIndex].toBufferedImage() : null;
@@ -340,7 +318,7 @@ public final class ActorOverheadRenderer
 		return resolveAnchor(actor, billboard, new Point(billboard.x + (billboard.width / 2), billboard.y));
 	}
 
-	Point resolveAnchor(Actor actor, BillboardDrawGeometry geometry)
+	Point resolveAnchor(Actor actor, DrawGeometry geometry)
 	{
 		return resolveAnchor(actor, geometry.bounds, awtPoint(geometry.contentTopCenter()));
 	}
@@ -354,8 +332,7 @@ public final class ActorOverheadRenderer
 			return target;
 		}
 
-		boolean sizeChanged = billboard.width != state.lastBounds.width
-			|| billboard.height != state.lastBounds.height;
+		boolean sizeChanged = billboard.width != state.width || billboard.height != state.height;
 		Point resolved;
 		if (sizeChanged)
 		{
@@ -365,7 +342,8 @@ public final class ActorOverheadRenderer
 		{
 			resolved = target;
 		}
-		state.lastBounds = new Rectangle(billboard);
+		state.width = billboard.width;
+		state.height = billboard.height;
 		state.displayed = resolved;
 		return resolved;
 	}
@@ -426,11 +404,12 @@ public final class ActorOverheadRenderer
 
 	private static final class AnchorState
 	{
-		private Rectangle lastBounds;
+		private int width, height;
 		private Point displayed;
 		private AnchorState(Rectangle bounds, Point displayed)
 		{
-			this.lastBounds = new Rectangle(bounds);
+			this.width = bounds.width;
+			this.height = bounds.height;
 			this.displayed = displayed;
 		}
 	}

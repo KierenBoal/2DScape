@@ -1,7 +1,7 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
 import java.awt.Rectangle;
 import java.util.Collections;
@@ -28,7 +28,7 @@ public class NpcBillboardWorldPlaneTest
 	public void liveBoundsAndGameCyclesCannotStretchTheDisplayedSprite()
 	{
 		Fixture f = new Fixture();
-		BillboardDrawGeometry initial = f.draw(f.actor, 0);
+		DrawGeometry initial = f.draw(f.actor, 0);
 		assertNotNull(initial.projectedQuad);
 		f.halfWidth.set(100);
 		f.halfHeight.set(200);
@@ -42,15 +42,15 @@ public class NpcBillboardWorldPlaneTest
 	public void spriteYawAndActorOrientationCannotStretchCachedBounds()
 	{
 		Fixture f = new Fixture();
-		BillboardDrawGeometry initial = f.draw(f.actor, 0);
+		DrawGeometry initial = f.draw(f.actor, 0);
 		for (int spriteYaw : new int[] {2048, 4096, 8192, 12288})
 		{
-			BillboardDrawGeometry changed = f.draw(f.actor, spriteYaw);
+			DrawGeometry changed = f.draw(f.actor, spriteYaw);
 			assertEquals(initial.polygon().getBounds(), changed.polygon().getBounds());
 			assertEquals(initial.projectedQuad.depthAt(0, 0), changed.projectedQuad.depthAt(0, 0), 1e-8);
 		}
 		f.orientation.set(512);
-		BillboardDrawGeometry turned = f.draw(f.actor, 4096);
+		DrawGeometry turned = f.draw(f.actor, 4096);
 		assertEquals(initial.bounds, turned.bounds);
 		assertEquals(initial.projectedQuad.depthAt(0, 0), turned.projectedQuad.depthAt(0, 0), 1e-8);
 		assertEquals(initial.contentTopCenter(), turned.contentTopCenter());
@@ -67,7 +67,7 @@ public class NpcBillboardWorldPlaneTest
 		Actor actor = proxy(Actor.class, method("getWorldView", nested), method("getModel", f.model),
 			method("getLocalLocation", new LocalPoint(128, 128, nested)), method("getCurrentOrientation", 0));
 		f.orientation.set(256);
-		BillboardDrawGeometry a = f.draw(actor, 2048), b = f.draw(f.actor, 2048);
+		DrawGeometry a = f.draw(actor, 2048), b = f.draw(f.actor, 2048);
 		assertNotNull(a.projectedQuad);
 		assertEquals(b.bounds, a.bounds);
 		assertEquals(b.projectedQuad.depthAt(0, 0), a.projectedQuad.depthAt(0, 0), 1e-8);
@@ -118,12 +118,12 @@ public class NpcBillboardWorldPlaneTest
 		private final NpcBillboardOverlay overlay = new NpcBillboardOverlay(client, null, config,
 			new NpcSnapDebug(config), null, null);
 
-		private BillboardDrawGeometry draw(Actor target, int requestedYaw)
+		private DrawGeometry draw(Actor target, int requestedYaw)
 		{
-			BillboardRenderRequest request = new BillboardRenderRequest(target, model, location, 0, 0,
+			RenderRequest request = new RenderRequest(target, model, location, 0, 0,
 				requestedYaw, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
 			Rectangle image = new Rectangle(-50, -100, 100, 100);
-			BillboardDrawGeometry geometry = overlay.buildDrawGeometry(request, target, image, image, Float.NaN, request.relativePitch);
+			DrawGeometry geometry = overlay.buildDrawGeometry(request, target, image, image, Float.NaN, request.relativePitch);
 			assertNotNull(geometry);
 			return geometry;
 		}

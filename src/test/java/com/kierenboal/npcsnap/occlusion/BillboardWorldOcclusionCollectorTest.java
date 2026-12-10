@@ -1,10 +1,10 @@
 package com.kierenboal.npcsnap.occlusion;
 
-import com.kierenboal.npcsnap.rendering.BillboardColorUtils;
+import com.kierenboal.npcsnap.rendering.SpriteColors;
 import com.kierenboal.npcsnap.BillboardConstants;
-import com.kierenboal.npcsnap.targeting.ClassifiedObjectType;
-import com.kierenboal.npcsnap.targeting.ObjectRenderablePart;
-import com.kierenboal.npcsnap.targeting.ObservedTileObject;
+import com.kierenboal.npcsnap.targeting.ObjectClassification;
+import com.kierenboal.npcsnap.targeting.RenderablePart;
+import com.kierenboal.npcsnap.targeting.ObjectObservation;
 import com.kierenboal.npcsnap.TestProxies;
 
 import java.awt.Rectangle;
@@ -37,11 +37,11 @@ public class BillboardWorldOcclusionCollectorTest
 		java.util.concurrent.atomic.AtomicInteger normalReads = new java.util.concurrent.atomic.AtomicInteger();
 		net.runelite.api.DynamicObject object = proxy(net.runelite.api.DynamicObject.class,
 			methodSupplier("getModel", () -> { normalReads.incrementAndGet(); return normal; }), method("getModelZbuf", recorded));
-		assertSame(recorded, BillboardWorldOcclusionCollector.occlusionModel(object, true));
+		assertSame(recorded, WorldOcclusionCollector.occlusionModel(object, true));
 		assertEquals(0, normalReads.get());
-		assertSame(normal, BillboardWorldOcclusionCollector.occlusionModel(object, false));
+		assertSame(normal, WorldOcclusionCollector.occlusionModel(object, false));
 		assertEquals(1, normalReads.get());
-		assertEquals(null, BillboardWorldOcclusionCollector.occlusionModel(proxy(net.runelite.api.DynamicObject.class,
+		assertEquals(null, WorldOcclusionCollector.occlusionModel(proxy(net.runelite.api.DynamicObject.class,
 			method("getModel", normal)), true));
 	}
 
@@ -49,11 +49,11 @@ public class BillboardWorldOcclusionCollectorTest
 	public void modelTransparencyCombinesWithFaceTransparencyLikeTheRenderer()
 	{
 		byte[] faces = {0, (byte) 128, (byte) 253, (byte) 255};
-		assertEquals(255, BillboardWorldOcclusionCollector.faceTransmittance(0, null, (byte) 255));
-		assertEquals(126, BillboardWorldOcclusionCollector.faceTransmittance(0, faces, (byte) 128));
-		assertEquals(190, BillboardWorldOcclusionCollector.faceTransmittance(1, faces, (byte) 128));
-		assertEquals(253, BillboardWorldOcclusionCollector.faceTransmittance(2, faces, (byte) 254));
-		assertEquals(255, BillboardWorldOcclusionCollector.faceTransmittance(3, faces, (byte) 128));
+		assertEquals(255, WorldOcclusionCollector.faceTransmittance(0, null, (byte) 255));
+		assertEquals(126, WorldOcclusionCollector.faceTransmittance(0, faces, (byte) 128));
+		assertEquals(190, WorldOcclusionCollector.faceTransmittance(1, faces, (byte) 128));
+		assertEquals(253, WorldOcclusionCollector.faceTransmittance(2, faces, (byte) 254));
+		assertEquals(255, WorldOcclusionCollector.faceTransmittance(3, faces, (byte) 128));
 	}
 
 	@Test
@@ -61,39 +61,39 @@ public class BillboardWorldOcclusionCollectorTest
 	{
 		Model staticModel = proxy(Model.class);
 		// This proxy's inherited getModel() returns null: a static Model must be used directly.
-		assertSame(staticModel, BillboardWorldOcclusionCollector.occlusionModel(staticModel, false));
-		assertSame(staticModel, BillboardWorldOcclusionCollector.occlusionModel(
+		assertSame(staticModel, WorldOcclusionCollector.occlusionModel(staticModel, false));
+		assertSame(staticModel, WorldOcclusionCollector.occlusionModel(
 			proxy(Renderable.class, method("getModel", staticModel)), false));
 		int[] colors = {-2, -1, 0, 1234, 1234};
 		byte[] transparencies = {0, 0, 0, (byte) 255, (byte) 128};
-		assertTrue(BillboardColorUtils.isInvisibleFace(0, colors, transparencies));
-		assertFalse(BillboardColorUtils.isInvisibleFace(1, colors, transparencies));
-		assertFalse(BillboardColorUtils.isInvisibleFace(2, colors, transparencies));
-		assertTrue(BillboardColorUtils.isInvisibleFace(3, colors, transparencies));
-		assertFalse(BillboardColorUtils.isInvisibleFace(4, colors, transparencies));
-		assertFalse(BillboardColorUtils.isInvisibleFace(0, null, null));
-		assertEquals(0, BillboardWorldOcclusionCollector.faceTransmittance(0, null));
-		assertEquals(128, BillboardWorldOcclusionCollector.faceTransmittance(4, transparencies));
-		assertEquals(255, BillboardWorldOcclusionCollector.faceTransmittance(3, transparencies));
+		assertTrue(SpriteColors.isInvisibleFace(0, colors, transparencies));
+		assertFalse(SpriteColors.isInvisibleFace(1, colors, transparencies));
+		assertFalse(SpriteColors.isInvisibleFace(2, colors, transparencies));
+		assertTrue(SpriteColors.isInvisibleFace(3, colors, transparencies));
+		assertFalse(SpriteColors.isInvisibleFace(4, colors, transparencies));
+		assertFalse(SpriteColors.isInvisibleFace(0, null, null));
+		assertEquals(0, WorldOcclusionCollector.faceTransmittance(0, null));
+		assertEquals(128, WorldOcclusionCollector.faceTransmittance(4, transparencies));
+		assertEquals(255, WorldOcclusionCollector.faceTransmittance(3, transparencies));
 		assertEquals(0xFFFFFF, new SceneryFaceColors().faceTintRgb(0, null, null, null, null, -1, -1, -1, 0));
 	}
 	@Test
 	public void directCandidatePlanesStartAtTheCurrentPlane()
 	{
-		assertArrayEquals(new int[] {0, 1, 2, 3}, BillboardWorldOcclusionCollector.directCandidatePlanes(0, 4));
-		assertArrayEquals(new int[] {2, 3}, BillboardWorldOcclusionCollector.directCandidatePlanes(2, 4));
-		assertArrayEquals(new int[] {3}, BillboardWorldOcclusionCollector.directCandidatePlanes(3, 4));
-		assertArrayEquals(new int[0], BillboardWorldOcclusionCollector.directCandidatePlanes(4, 4));
+		assertArrayEquals(new int[] {0, 1, 2, 3}, WorldOcclusionCollector.directCandidatePlanes(0, 4));
+		assertArrayEquals(new int[] {2, 3}, WorldOcclusionCollector.directCandidatePlanes(2, 4));
+		assertArrayEquals(new int[] {3}, WorldOcclusionCollector.directCandidatePlanes(3, 4));
+		assertArrayEquals(new int[0], WorldOcclusionCollector.directCandidatePlanes(4, 4));
 	}
 
 	@Test
 	public void classifiesUpperPlaneTilesWithoutRoofGroupsAsNonRoof()
 	{
 		SceneFixture fixture = sceneFixture();
-		BillboardWorldOcclusionCollector.RoofClassification classification =
-			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
+		WorldOcclusionCollector.RoofClassification classification =
+			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
 
-		assertEquals(BillboardWorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
+		assertEquals(WorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
 		assertEquals(0, classification.roofId);
 	}
 
@@ -103,10 +103,10 @@ public class BillboardWorldOcclusionCollectorTest
 		SceneFixture fixture = sceneFixture();
 		fixture.settings[1][fixture.offset][fixture.offset] = 8;
 
-		BillboardWorldOcclusionCollector.RoofClassification classification =
-			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
+		WorldOcclusionCollector.RoofClassification classification =
+			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
 
-		assertEquals(BillboardWorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
+		assertEquals(WorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
 		assertTrue(classification.visibleBelow);
 	}
 
@@ -116,10 +116,10 @@ public class BillboardWorldOcclusionCollectorTest
 		SceneFixture fixture = sceneFixture();
 		fixture.settings[1][fixture.offset][fixture.offset] = (byte) Constants.TILE_FLAG_UNDER_ROOF;
 
-		BillboardWorldOcclusionCollector.RoofClassification classification =
-			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
+		WorldOcclusionCollector.RoofClassification classification =
+			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
 
-		assertEquals(BillboardWorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
+		assertEquals(WorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
 		assertEquals(0, classification.roofId);
 		assertTrue(classification.underRoof);
 	}
@@ -130,24 +130,24 @@ public class BillboardWorldOcclusionCollectorTest
 		SceneFixture fixture = sceneFixture();
 		fixture.roofs[0][fixture.offset][fixture.offset] = 42;
 
-		BillboardWorldOcclusionCollector.RoofClassification classification =
-			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
+		WorldOcclusionCollector.RoofClassification classification =
+			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
 
-		assertEquals(BillboardWorldOcclusionCollector.RoofClassificationKind.ROOF, classification.kind);
+		assertEquals(WorldOcclusionCollector.RoofClassificationKind.ROOF, classification.kind);
 		assertEquals(42, classification.roofId);
-		assertTrue(BillboardWorldOcclusionCollector.canUseRenderedRoofEvidence(false, true));
-		assertFalse(BillboardWorldOcclusionCollector.canUseRenderedRoofEvidence(false, false));
-		assertFalse(BillboardWorldOcclusionCollector.canUseRenderedRoofEvidence(true, true));
+		assertTrue(WorldOcclusionCollector.canUseRenderedRoofEvidence(false, true));
+		assertFalse(WorldOcclusionCollector.canUseRenderedRoofEvidence(false, false));
+		assertFalse(WorldOcclusionCollector.canUseRenderedRoofEvidence(true, true));
 	}
 
 	@Test
 	public void rejectsRoofClassificationWhenMetadataIsOutOfBounds()
 	{
 		SceneFixture fixture = sceneFixture();
-		BillboardWorldOcclusionCollector.RoofClassification classification =
-			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 900, 900), fixture.tile(1, 900, 900) == null ? 0 : fixture.tile(1, 900, 900).getPlane());
+		WorldOcclusionCollector.RoofClassification classification =
+			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 900, 900), fixture.tile(1, 900, 900) == null ? 0 : fixture.tile(1, 900, 900).getPlane());
 
-		assertEquals(BillboardWorldOcclusionCollector.RoofClassificationKind.UNKNOWN, classification.kind);
+		assertEquals(WorldOcclusionCollector.RoofClassificationKind.UNKNOWN, classification.kind);
 	}
 
 	@Test
@@ -156,29 +156,29 @@ public class BillboardWorldOcclusionCollectorTest
 		Point frontA = new Point(100, 100);
 		Point frontB = new Point(100, 200);
 		Point frontC = new Point(200, 100);
-		assertFalse(BillboardWorldOcclusionCollector.isBackFace(frontA, frontB, frontC));
-		assertTrue(BillboardWorldOcclusionCollector.isBackFace(frontA, frontC, frontB));
-		assertTrue(BillboardWorldOcclusionCollector.isBackFace(frontA, frontB, null));
+		assertFalse(WorldOcclusionCollector.isBackFace(frontA, frontB, frontC));
+		assertTrue(WorldOcclusionCollector.isBackFace(frontA, frontC, frontB));
+		assertTrue(WorldOcclusionCollector.isBackFace(frontA, frontB, null));
 	}
 
 	@Test
 	public void cameraInsideFallbackBoundsIsSkippedWithOrWithoutSceneryRotation()
 	{
-		assertTrue(BillboardWorldOcclusionCollector.isCameraInsideWorldBounds(
+		assertTrue(WorldOcclusionCollector.isCameraInsideWorldBounds(
 			1000.0d, 2000.0d, 250.0d,
 			1000.0d, 2000.0d, 300.0d, 0,
 			-64.0d, 64.0d, -128.0d, 0.0d, -64.0d, 64.0d));
-		assertFalse(BillboardWorldOcclusionCollector.isCameraInsideWorldBounds(
+		assertFalse(WorldOcclusionCollector.isCameraInsideWorldBounds(
 			1100.0d, 2000.0d, 250.0d,
 			1000.0d, 2000.0d, 300.0d, 0,
 			-64.0d, 64.0d, -128.0d, 0.0d, -64.0d, 64.0d));
 
 		// At orientation 512, a model-local z extent projects along world x.
-		assertTrue(BillboardWorldOcclusionCollector.isCameraInsideWorldBounds(
+		assertTrue(WorldOcclusionCollector.isCameraInsideWorldBounds(
 			1096.0d, 2000.0d, 250.0d,
 			1000.0d, 2000.0d, 300.0d, 512,
 			-16.0d, 16.0d, -128.0d, 0.0d, -128.0d, 128.0d));
-		assertFalse(BillboardWorldOcclusionCollector.isCameraInsideWorldBounds(
+		assertFalse(WorldOcclusionCollector.isCameraInsideWorldBounds(
 			1140.0d, 2000.0d, 250.0d,
 			1000.0d, 2000.0d, 300.0d, 512,
 			-16.0d, 16.0d, -128.0d, 0.0d, -128.0d, 128.0d));
@@ -190,41 +190,41 @@ public class BillboardWorldOcclusionCollectorTest
 		SceneFixture fixture = sceneFixture();
 		fixture.roofs[2][fixture.offset][fixture.offset] = 42;
 		Tile linked = fixture.tile(3, 0, 0);
-		assertEquals(0, BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, linked, 0).roofId);
+		assertEquals(0, WorldOcclusionCollector.classifyRoof(fixture.scene, linked, 0).roofId);
 		fixture.settings[1][fixture.offset][fixture.offset] = (byte) Constants.TILE_FLAG_BRIDGE;
 		fixture.roofs[0][fixture.offset][fixture.offset] = 17;
-		assertEquals(17, BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, linked, 0).roofId);
+		assertEquals(17, WorldOcclusionCollector.classifyRoof(fixture.scene, linked, 0).roofId);
 	}
 
 	@Test
 	public void rejectsFallbackOccluderBehindOrOnNearPlane()
 	{
-		assertFalse(BillboardWorldOcclusionCollector.isForwardOccluderDepth(BillboardConstants.MIN_FORWARD_VISIBLE_DEPTH));
-		assertFalse(BillboardWorldOcclusionCollector.isForwardOccluderDepth(-1.0d));
-		assertTrue(BillboardWorldOcclusionCollector.isForwardOccluderDepth(BillboardConstants.MIN_FORWARD_VISIBLE_DEPTH + 0.1d));
+		assertFalse(WorldOcclusionCollector.isForwardOccluderDepth(BillboardConstants.MIN_FORWARD_VISIBLE_DEPTH));
+		assertFalse(WorldOcclusionCollector.isForwardOccluderDepth(-1.0d));
+		assertTrue(WorldOcclusionCollector.isForwardOccluderDepth(BillboardConstants.MIN_FORWARD_VISIBLE_DEPTH + 0.1d));
 	}
 
 	@Test
 	public void skipsLevelTerrainButKeepsSlopedTerrain()
 	{
-		assertFalse(BillboardWorldOcclusionCollector.isUnevenTerrainTriangle(320, 320, 320));
-		assertTrue(BillboardWorldOcclusionCollector.isUnevenTerrainTriangle(320, 328, 320));
+		assertFalse(WorldOcclusionCollector.isUnevenTerrainTriangle(320, 320, 320));
+		assertTrue(WorldOcclusionCollector.isUnevenTerrainTriangle(320, 328, 320));
 	}
 
 	@Test
 	public void bridgeSceneryRenderEvidenceCanBeTrackedWithoutGatingTheBridgeLayer()
 	{
 		Renderable renderedPart = proxy(Renderable.class);
-		ObservedTileObject observed = new ObservedTileObject(
+		ObjectObservation observed = new ObjectObservation(
 			null,
-			Collections.singletonList(new ObjectRenderablePart(renderedPart, null, 0, Integer.MIN_VALUE)),
-			ClassifiedObjectType.UNKNOWN
+			Collections.singletonList(new RenderablePart(renderedPart, null, 0, Integer.MIN_VALUE)),
+			ObjectClassification.UNKNOWN
 		);
 		Set<Renderable> rendered = Collections.newSetFromMap(new IdentityHashMap<>());
 
-		assertFalse(BillboardWorldOcclusionCollector.hasRenderedPart(observed, rendered));
+		assertFalse(WorldOcclusionCollector.hasRenderedPart(observed, rendered));
 		rendered.add(renderedPart);
-		assertTrue(BillboardWorldOcclusionCollector.hasRenderedPart(observed, rendered));
+		assertTrue(WorldOcclusionCollector.hasRenderedPart(observed, rendered));
 	}
 
 	@Test
@@ -241,8 +241,8 @@ public class BillboardWorldOcclusionCollectorTest
 			method("getFaceIndices2", new int[]{1}),
 			method("getFaceIndices3", new int[]{2}));
 
-		BillboardWorldOcclusionCollector.ModelGeometry geometry =
-			BillboardWorldOcclusionCollector.ModelGeometry.from(model);
+		WorldOcclusionCollector.ModelGeometry geometry =
+			WorldOcclusionCollector.ModelGeometry.from(model);
 
 		assertTrue(geometry.hasBounds);
 		assertEquals(-64.0f, geometry.minX, 0.0f);
@@ -266,15 +266,15 @@ public class BillboardWorldOcclusionCollectorTest
 			method("getVerticesY", new float[]{0.0f}),
 			method("getVerticesZ", new float[]{0.0f}));
 
-		assertFalse(BillboardWorldOcclusionCollector.ModelGeometry.from(model).hasBounds);
+		assertFalse(WorldOcclusionCollector.ModelGeometry.from(model).hasBounds);
 	}
 
 	@Test
 	public void fallbackShapeMustExistAndHaveArea()
 	{
-		assertFalse(BillboardWorldOcclusionCollector.isUsableFallbackShape(null));
-		assertFalse(BillboardWorldOcclusionCollector.isUsableFallbackShape(new Rectangle2D.Double(10, 10, 0, 20)));
-		assertTrue(BillboardWorldOcclusionCollector.isUsableFallbackShape(new Rectangle(10, 10, 20, 20)));
+		assertFalse(WorldOcclusionCollector.isUsableFallbackShape(null));
+		assertFalse(WorldOcclusionCollector.isUsableFallbackShape(new Rectangle2D.Double(10, 10, 0, 20)));
+		assertTrue(WorldOcclusionCollector.isUsableFallbackShape(new Rectangle(10, 10, 20, 20)));
 	}
 
 	private static SceneFixture sceneFixture()

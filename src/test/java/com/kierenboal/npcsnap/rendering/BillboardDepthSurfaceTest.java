@@ -20,8 +20,8 @@ public class BillboardDepthSurfaceTest
 	@Test
 	public void pixelsUseWorldVerticalPlaneThroughLocalAnchor()
 	{
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client(0, 2048));
-		BillboardDepthSurface surface = BillboardDepthSurfaceFixture.verticalPlane(
+		SceneProjection calculator = new SceneProjection(client(0, 2048));
+		DepthSurface surface = BillboardDepthSurfaceFixture.verticalPlane(
 			calculator,
 			0,
 			0,
@@ -40,8 +40,8 @@ public class BillboardDepthSurfaceTest
 	@Test
 	public void topAndBottomPixelsFollowVerticalPlaneWithCameraPitch()
 	{
-		BillboardDepthSurface surface = BillboardDepthSurfaceFixture.verticalPlane(
-			new BillboardDepthCalculator(client(0, 2048)),
+		DepthSurface surface = BillboardDepthSurfaceFixture.verticalPlane(
+			new SceneProjection(client(0, 2048)),
 			0,
 			0,
 			0.0d,
@@ -56,8 +56,8 @@ public class BillboardDepthSurfaceTest
 	@Test
 	public void leftAndRightPixelsDoNotDriftAcrossCameraFacingPlane()
 	{
-		BillboardDepthSurface surface = BillboardDepthSurfaceFixture.verticalPlane(
-			new BillboardDepthCalculator(client(0, 2048)),
+		DepthSurface surface = BillboardDepthSurfaceFixture.verticalPlane(
+			new SceneProjection(client(0, 2048)),
 			0,
 			0,
 			0.0d,
@@ -75,12 +75,12 @@ public class BillboardDepthSurfaceTest
 	@Test
 	public void fartherVerticalPlaneStaysBehindAtEveryScreenRow()
 	{
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client(0, 2048));
-		BillboardDepthSurface near = BillboardDepthSurfaceFixture.verticalPlane(
+		SceneProjection calculator = new SceneProjection(client(0, 2048));
+		DepthSurface near = BillboardDepthSurfaceFixture.verticalPlane(
 			calculator, 0, 0, 0.0d, 100,
 			new Rectangle(-10, -100, 20, 100),
 			new Rectangle(0, 0, 20, 100));
-		BillboardDepthSurface far = BillboardDepthSurfaceFixture.verticalPlane(
+		DepthSurface far = BillboardDepthSurfaceFixture.verticalPlane(
 			calculator, 0, 256, 0.0d, 100,
 			new Rectangle(-10, -100, 20, 100),
 			new Rectangle(0, 0, 20, 100));
@@ -94,24 +94,24 @@ public class BillboardDepthSurfaceTest
 	@Test
 	public void spriteRenderYawDoesNotChangeWorldDepthSurface()
 	{
-		BillboardDepthCalculator calculator = new BillboardDepthCalculator(client(0, 2048));
+		SceneProjection calculator = new SceneProjection(client(0, 2048));
 		Renderable renderable = proxy(Renderable.class, method("getModelHeight", 100));
 		Model model = proxy(Model.class,
 			method("getVerticesCount", 4),
 			method("getVerticesX", new float[] {-20, 20, 20, -20}),
 			method("getVerticesY", new float[] {0, 0, -100, -100}),
 			method("getVerticesZ", new float[] {-20, -20, 20, 20}));
-		BillboardRenderRequest forwardRequest = new BillboardRenderRequest(
+		RenderRequest forwardRequest = new RenderRequest(
 			renderable, model, new LocalPoint(0, 0), 0, 0, 0, 0,
 			-1, -1, -1, -1, -1,
 			VerticalAnchor.BOTTOM, null, false);
-		BillboardRenderRequest turnedRequest = new BillboardRenderRequest(
+		RenderRequest turnedRequest = new RenderRequest(
 			renderable, model, new LocalPoint(0, 0), 0, 0, 4096, 4096,
 			-1, -1, -1, -1, -1,
 			VerticalAnchor.BOTTOM, null, false);
-		BillboardDepthSurface forwardSprite = BillboardDepthSurfaceFixture.fromRequest(
+		DepthSurface forwardSprite = BillboardDepthSurfaceFixture.fromRequest(
 			calculator, forwardRequest, new Rectangle(-10, -100, 20, 100), new Rectangle(0, 0, 20, 100), 0.0d);
-		BillboardDepthSurface turnedSprite = BillboardDepthSurfaceFixture.fromRequest(
+		DepthSurface turnedSprite = BillboardDepthSurfaceFixture.fromRequest(
 			calculator, turnedRequest, new Rectangle(-10, -100, 20, 100), new Rectangle(0, 0, 20, 100), 0.0d);
 
 		assertTrue(Math.abs(forwardSprite.debugPointAt(10, 80, 20, 100, 81).depth - turnedSprite.debugPointAt(10, 80, 20, 100, 81).depth) < 1.0d);
@@ -120,8 +120,8 @@ public class BillboardDepthSurfaceTest
 	@Test
 	public void canvasRowControlsVerticalPlaneIntersection()
 	{
-		BillboardDepthSurface surface = BillboardDepthSurfaceFixture.verticalPlane(
-			new BillboardDepthCalculator(client(0, 2048)),
+		DepthSurface surface = BillboardDepthSurfaceFixture.verticalPlane(
+			new SceneProjection(client(0, 2048)),
 			0,
 			0,
 			0.0d,
@@ -136,7 +136,7 @@ public class BillboardDepthSurfaceTest
 	@Test
 	public void invalidSurfaceReturnsNan()
 	{
-		assertFalse(Double.isFinite(BillboardDepthSurface.invalid().debugPointAt(0, 0, 1, 1, 0).depth));
+		assertFalse(Double.isFinite(DepthSurface.invalid().debugPointAt(0, 0, 1, 1, 0).depth));
 	}
 
 	@Test
@@ -148,13 +148,13 @@ public class BillboardDepthSurfaceTest
 			method("getVerticesX", new float[] {-20, 20, 20, -20}),
 			method("getVerticesY", new float[] {0, 0, -100, -100}),
 			method("getVerticesZ", new float[] {-20, -20, 20, 20}));
-		BillboardRenderRequest request = new BillboardRenderRequest(
+		RenderRequest request = new RenderRequest(
 			renderable, model, new LocalPoint(0, 0), 0, 40, 0, 0,
 			-1, -1, -1, -1, -1,
 			VerticalAnchor.BOTTOM, null, false);
 
-		BillboardDepthSurface surface = BillboardDepthSurfaceFixture.fromRequest(
-			new BillboardDepthCalculator(client(0, 2048)), request,
+		DepthSurface surface = BillboardDepthSurfaceFixture.fromRequest(
+			new SceneProjection(client(0, 2048)), request,
 			new Rectangle(0, 0, 10, 10), new Rectangle(0, 0, 10, 10), 100.0d);
 
 		assertEquals(60.0d, surface.debugPointAt(5, 5, 10, 10, 5).height, 0.0d);
@@ -174,8 +174,8 @@ public class BillboardDepthSurfaceTest
 			method("getVerticesY", new float[] {0, 0, -100, -100}),
 			method("getVerticesZ", new float[] {-20, -20, 20, 20}));
 
-		assertFalse(BillboardDepthSurface.supportsVerticalPlaneOcclusion(flat));
-		assertTrue(BillboardDepthSurface.supportsVerticalPlaneOcclusion(upright));
+		assertFalse(ModelProfile.supportsVerticalPlaneOcclusion(flat));
+		assertTrue(ModelProfile.supportsVerticalPlaneOcclusion(upright));
 	}
 
 	@Test
@@ -188,14 +188,14 @@ public class BillboardDepthSurfaceTest
 		java.util.concurrent.atomic.AtomicInteger height = new java.util.concurrent.atomic.AtomicInteger(100);
 		Renderable renderable = proxy(Renderable.class,
 			com.kierenboal.npcsnap.TestProxies.methodSupplier("getModelHeight", height::get));
-		BillboardRenderRequest request = new BillboardRenderRequest(renderable, model, new LocalPoint(0, 0),
+		RenderRequest request = new RenderRequest(renderable, model, new LocalPoint(0, 0),
 			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
 		Rectangle bounds = new Rectangle(0, 0, 10, 10);
-		PreparedBillboardDraw draw = new PreparedBillboardDraw(request,
-			new BillboardRenderResult(BillboardDrawGeometry.rectangular(bounds), null, bounds), 1, null);
+		PreparedDraw draw = new PreparedDraw(request,
+			new RenderResult(DrawGeometry.rectangular(bounds), null, bounds), 1, null);
 		y[2] = y[3] = -100;
 		height.set(0);
-		BillboardDepthSurface surface = BillboardDepthSurface.from(new BillboardDepthCalculator(client(0, 2048)), draw, 0);
+		DepthSurface surface = DepthSurface.from(new SceneProjection(client(0, 2048)), draw, 0);
 		assertFalse(surface.supportsWorldOcclusion());
 		assertEquals(100, draw.modelHeight);
 		assertTrue(Double.isFinite(surface.depthAtRow(10, 5)));
@@ -218,21 +218,41 @@ public class BillboardDepthSurfaceTest
 		Rectangle sourceBounds = new Rectangle(0, 0, 10, 10);
 		Rectangle drawBounds = new Rectangle(0, 0, 10, 10);
 
-		BillboardRenderRequest lowProfileRequest = new BillboardRenderRequest(
+		RenderRequest lowProfileRequest = new RenderRequest(
 			renderable, flat, new LocalPoint(0, 0), 0, 0, 0, 0,
 			-1, -1, -1, -1, -1,
 			VerticalAnchor.BOTTOM, null, true);
-		BillboardRenderRequest uprightRequest = new BillboardRenderRequest(
+		RenderRequest uprightRequest = new RenderRequest(
 			renderable, upright, new LocalPoint(0, 0), 0, 0, 0, 0,
 			-1, -1, -1, -1, -1,
 			VerticalAnchor.BOTTOM, null, false);
 
 		assertFalse(BillboardDepthSurfaceFixture.fromRequest(
-			new BillboardDepthCalculator(client(0, 2048)), lowProfileRequest,
+			new SceneProjection(client(0, 2048)), lowProfileRequest,
 			sourceBounds, drawBounds, 0.0d).supportsWorldOcclusion());
 		assertTrue(BillboardDepthSurfaceFixture.fromRequest(
-			new BillboardDepthCalculator(client(0, 2048)), uprightRequest,
+			new SceneProjection(client(0, 2048)), uprightRequest,
 			sourceBounds, drawBounds, 0.0d).supportsWorldOcclusion());
+	}
+
+	@Test
+	public void projectedQuadSuppliesDepthEvenWhenTheRenderableReportsZeroHeight()
+	{
+		Renderable renderable = proxy(Renderable.class, method("getModelHeight", 0));
+		RenderRequest request = new RenderRequest(renderable, null, new LocalPoint(0, 0),
+			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, true);
+		Rectangle bounds = new Rectangle(0, 0, 10, 10);
+		ProjectedQuad quad = ProjectedQuad.create(
+			new CanvasPoint(0, 0, 125, 0, 0), new CanvasPoint(10, 0, 125, 0, 0),
+			new CanvasPoint(10, 10, 125, 0, 0), new CanvasPoint(0, 10, 125, 0, 0), bounds, bounds);
+		PreparedDraw draw = new PreparedDraw(request, new RenderResult(DrawGeometry.projected(quad), null, bounds),
+			0, null);
+		assertEquals(0, draw.modelHeight);
+		assertFalse(draw.supportsWorldOcclusion);
+		DepthSurface surface = DepthSurface.from(new SceneProjection(client(0, 2048)), draw, 0);
+		assertTrue(surface.supportsWorldOcclusion());
+		assertTrue(Double.isFinite(surface.depthAtRow(10, 50)));
+		assertEquals(125, surface.debugPointAt(5, 5, 10, 10, 50).depth, 1e-9);
 	}
 
 	private static Client client(int yaw, int pitch)

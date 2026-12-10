@@ -15,7 +15,7 @@ public class BillboardInteractionStateTest
 	{
 		Actor actor = TestProxies.proxy(Actor.class);
 		Actor other = TestProxies.proxy(Actor.class);
-		BillboardInteractionState state = new BillboardInteractionState();
+		InteractionState state = new InteractionState();
 
 		state.select(actor, 10, 0, false);
 		state.onLocalPlayerInteractionChanged(other, 10);
@@ -28,7 +28,7 @@ public class BillboardInteractionStateTest
 	public void onlyMatchingDespawnClearsClickedActor()
 	{
 		Actor actor = TestProxies.proxy(Actor.class);
-		BillboardInteractionState state = new BillboardInteractionState();
+		InteractionState state = new InteractionState();
 
 		state.select(actor, 10, 0, false);
 		state.clearIfMatches(TestProxies.proxy(Actor.class));
@@ -41,7 +41,7 @@ public class BillboardInteractionStateTest
 	public void groundItemInteractionPersistsUntilMatchingItemClears()
 	{
 		TileItem item = TestProxies.proxy(TileItem.class);
-		BillboardInteractionState state = new BillboardInteractionState();
+		InteractionState state = new InteractionState();
 
 		state.select(item, 10, 0, false);
 		state.clearIfMatches(TestProxies.proxy(TileItem.class));
@@ -53,7 +53,7 @@ public class BillboardInteractionStateTest
 	public void objectClickPersistsWhileWalkingAndClearsAfterArrivalOrReplacement()
 	{
 		net.runelite.api.TileObject object = TestProxies.proxy(net.runelite.api.TileObject.class);
-		BillboardInteractionState state = new BillboardInteractionState();
+		InteractionState state = new InteractionState();
 		state.select(object, 10, 0, false);
 		net.runelite.api.Client sameTick = TestProxies.proxy(net.runelite.api.Client.class, TestProxies.method("getTickCount", 10));
 		state.clearOnArrival(sameTick);
@@ -87,7 +87,7 @@ public class BillboardInteractionStateTest
 		net.runelite.api.WorldView view = TestProxies.proxy(net.runelite.api.WorldView.class);
 		net.runelite.api.TileObject object = TestProxies.proxy(net.runelite.api.TileObject.class,
 			TestProxies.method("getWorldView", view));
-		BillboardInteractionState state = new BillboardInteractionState();
+		InteractionState state = new InteractionState();
 		state.select(object, 10, 0, false);
 		state.unloadWorldView(TestProxies.proxy(net.runelite.api.WorldView.class));
 		assertSame(object, state.interacted);

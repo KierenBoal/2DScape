@@ -16,12 +16,12 @@ public class BillboardFaceRasterizerTest
 	public void solidFaceUsesImageOriginAndQualityScale()
 	{
 		int[] pixels = new int[16];
-		FaceDraw face = face(10, 20, 12, 20, 10, 22, null, null);
+		FaceDraw face = new FaceDraw(10, 20, 12, 20, 10, 22, 0xFFFF0000, 1d, null, null);
 
-		BillboardFaceRasterizer.rasterizeSolidFace(
-			pixels, 4, 4, new Rectangle(10, 20, 2, 2), 1.5d, face, 0xFFFF0000);
+		FaceRasterizer.rasterizeFace(
+			pixels, 4, 4, new Rectangle(10, 20, 2, 2), 1.5d, face, 0);
 
-		assertEquals(0xFFFF0000, pixels[0]);
+		assertEquals(0xFF800000, pixels[0]);
 		assertNotEquals(0, pixels[1]);
 		assertEquals(0, pixels[15]);
 	}
@@ -37,25 +37,23 @@ public class BillboardFaceRasterizerTest
 		TextureUvs uvs = new TextureUvs(0f, 0f, 1f, 0f, 0f, 1f);
 		FaceDraw face = face(0, 0, 2, 0, 0, 2, sample, uvs);
 
-		BillboardFaceRasterizer.rasterizeTexturedFace(
+		FaceRasterizer.rasterizeFace(
 			pixels, 2, 2, new Rectangle(0, 0, 2, 2), 1d, face, 16);
 
 		assertArrayEquals(new int[] {0xFFD80000, 0xFF00D800, 0xFF0000D8, 0}, pixels);
 	}
 
 	@Test
-	public void texturedFaceSkipsMissingTextureDegenerateFaceAndTransparentTexel()
+	public void texturedFaceSkipsDegenerateFaceAndTransparentTexel()
 	{
 		int[] pixels = new int[4];
-		BillboardFaceRasterizer.rasterizeTexturedFace(
-			pixels, 2, 2, new Rectangle(), 1d, face(0, 0, 2, 0, 0, 2, null, null), 16);
 
 		TextureCacheEntry transparent = new TextureCacheEntry(new int[] {0, 0, 0, 0}, 2, 2, 0L);
 		TextureSample sample = new TextureSample(transparent, 0f, 0f, 1);
 		TextureUvs uvs = new TextureUvs(0f, 0f, 1f, 0f, 0f, 1f);
-		BillboardFaceRasterizer.rasterizeTexturedFace(
+		FaceRasterizer.rasterizeFace(
 			pixels, 2, 2, new Rectangle(), 1d, face(1, 1, 1, 1, 1, 1, sample, uvs), 16);
-		BillboardFaceRasterizer.rasterizeTexturedFace(
+		FaceRasterizer.rasterizeFace(
 			pixels, 2, 2, new Rectangle(), 1d, face(0, 0, 2, 0, 0, 2, sample, uvs), 16);
 
 		for (int pixel : pixels)

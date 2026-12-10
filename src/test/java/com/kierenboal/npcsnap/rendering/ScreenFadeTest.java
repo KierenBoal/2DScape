@@ -1,6 +1,6 @@
 package com.kierenboal.npcsnap.rendering;
 
-import com.kierenboal.npcsnap.occlusion.BillboardOcclusionMask;
+import com.kierenboal.npcsnap.occlusion.OcclusionMask;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -34,13 +34,13 @@ public class ScreenFadeTest
 		assertEquals(OverlayLayer.MANUAL, observer.getLayer());
 		assertEquals(InterfaceID.FADE_OVERLAY, observer.getDrawHooks().get(0) >>> Short.SIZE);
 
-		BillboardFrameBuffer buffer = new BillboardFrameBuffer(
-			new BillboardOcclusionMask(), draw -> BillboardDepthSurface.invalid());
+		SpriteFrameBuffer buffer = new SpriteFrameBuffer(
+			new OcclusionMask(), draw -> DepthSurface.invalid());
 		Rectangle spriteBounds = new Rectangle(1, 1, 1, 1);
 		BufferedImage sprite = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
 		sprite.setRGB(0, 0, 0xffc08040);
-		PreparedBillboardDraw draw = new PreparedBillboardDraw(null,
-			new BillboardRenderResult(BillboardDrawGeometry.rectangular(spriteBounds), sprite, new Rectangle(1, 1)), 1, null);
+		PreparedDraw draw = new PreparedDraw(null,
+			new RenderResult(DrawGeometry.rectangular(spriteBounds), sprite, new Rectangle(1, 1)), 1, null);
 		for (boolean fadeBeforeSprites : new boolean[] {true, false})
 		{
 			fade.reset();

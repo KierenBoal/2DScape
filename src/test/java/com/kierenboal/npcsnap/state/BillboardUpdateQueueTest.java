@@ -1,7 +1,7 @@
 package com.kierenboal.npcsnap.state;
 
-import com.kierenboal.npcsnap.targeting.BillboardTargetKey;
-import com.kierenboal.npcsnap.targeting.BillboardTargetType;
+import com.kierenboal.npcsnap.targeting.TargetKey;
+import com.kierenboal.npcsnap.targeting.TargetType;
 import com.kierenboal.npcsnap.TestProxies;
 
 import java.util.ArrayList;
@@ -21,9 +21,9 @@ public class BillboardUpdateQueueTest
 	@Test
 	public void frontBackInsertionIsOrderedAndDeduplicated()
 	{
-		BillboardUpdateQueue queue = new BillboardUpdateQueue();
-		BillboardTargetKey first = key();
-		BillboardTargetKey second = key();
+		UpdateQueue queue = new UpdateQueue();
+		TargetKey first = key();
+		TargetKey second = key();
 
 		queue.addLast(first);
 		queue.addLast(first);
@@ -37,8 +37,8 @@ public class BillboardUpdateQueueTest
 	@Test
 	public void pollRemovesMembershipSoTargetCanBeRequeued()
 	{
-		BillboardUpdateQueue queue = new BillboardUpdateQueue();
-		BillboardTargetKey key = key();
+		UpdateQueue queue = new UpdateQueue();
+		TargetKey key = key();
 		queue.addLast(key);
 
 		assertEquals(key, queue.pollFirst());
@@ -51,10 +51,10 @@ public class BillboardUpdateQueueTest
 	@Test
 	public void pruneReturnsRemovedKeysAndPreservesValidOrder()
 	{
-		BillboardUpdateQueue queue = new BillboardUpdateQueue();
-		BillboardTargetKey first = key();
-		BillboardTargetKey removed = key();
-		BillboardTargetKey last = key();
+		UpdateQueue queue = new UpdateQueue();
+		TargetKey first = key();
+		TargetKey removed = key();
+		TargetKey last = key();
 		queue.addLast(first);
 		queue.addLast(removed);
 		queue.addLast(last);
@@ -66,12 +66,12 @@ public class BillboardUpdateQueueTest
 	@Test
 	public void replacementReordersEntriesAndScoresRemainAvailable()
 	{
-		BillboardUpdateQueue queue = new BillboardUpdateQueue();
-		BillboardTargetKey first = key();
-		BillboardTargetKey second = key();
+		UpdateQueue queue = new UpdateQueue();
+		TargetKey first = key();
+		TargetKey second = key();
 		queue.replaceWith(List.of(
-			new QueuedBillboardTarget(second, 20d, 1),
-			new QueuedBillboardTarget(first, 10d, 0)));
+			new QueuedTarget(second, 20d, 1),
+			new QueuedTarget(first, 10d, 0)));
 		queue.putDebugScore(first, 10d);
 		queue.putDebugScore(second, 20d);
 
@@ -84,12 +84,12 @@ public class BillboardUpdateQueueTest
 	@Test
 	public void prioritizingAndRotatingKeepsQueueMembership()
 	{
-		BillboardUpdateQueue queue = new BillboardUpdateQueue();
-		BillboardTargetKey first = key();
-		BillboardTargetKey second = key();
+		UpdateQueue queue = new UpdateQueue();
+		TargetKey first = key();
+		TargetKey second = key();
 		queue.addLast(first);
 		queue.addLast(second);
-		queue.reorder(List.of(new QueuedBillboardTarget(second, 2d, 1), new QueuedBillboardTarget(first, 1d, 0)));
+		queue.reorder(List.of(new QueuedTarget(second, 2d, 1), new QueuedTarget(first, 1d, 0)));
 
 		assertEquals(second, queue.rotateFirst());
 		queue.addLast(second);
@@ -101,8 +101,8 @@ public class BillboardUpdateQueueTest
 	@Test
 	public void clearResetsQueueAndDebugState()
 	{
-		BillboardUpdateQueue queue = new BillboardUpdateQueue();
-		BillboardTargetKey key = key();
+		UpdateQueue queue = new UpdateQueue();
+		TargetKey key = key();
 		queue.addLast(key);
 		queue.putDebugScore(key, 1d);
 
@@ -113,16 +113,16 @@ public class BillboardUpdateQueueTest
 		assertFalse(queue.hasDebugScores());
 	}
 
-	private static List<BillboardTargetKey> entries(BillboardUpdateQueue queue)
+	private static List<TargetKey> entries(UpdateQueue queue)
 	{
-		List<BillboardTargetKey> entries = new ArrayList<>();
+		List<TargetKey> entries = new ArrayList<>();
 		queue.forEach(entries::add);
 		return entries;
 	}
 
-	private static BillboardTargetKey key()
+	private static TargetKey key()
 	{
-		return BillboardTargetKey.forRenderable(
-			BillboardTargetType.PLAYER, TestProxies.proxy(Renderable.class), null, 0);
+		return TargetKey.forRenderable(
+			TargetType.PLAYER, TestProxies.proxy(Renderable.class), null, 0);
 	}
 }

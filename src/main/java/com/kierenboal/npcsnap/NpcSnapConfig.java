@@ -1,6 +1,6 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.occlusion.BillboardOcclusionQuality;
+import com.kierenboal.npcsnap.occlusion.OcclusionQuality;
 import java.awt.Color;
 import net.runelite.client.config.Alpha;
 import net.runelite.client.config.Config;
@@ -184,9 +184,9 @@ public interface NpcSnapConfig extends Config
 	}
 
 	@ConfigItem(keyName = "billboardOcclusionQuality", name = "Occlusion quality", description = "Hide parts of sprites behind scenery. Low, Medium, and High use different sampling costs.", section = renderingSection, position = 3)
-	default BillboardOcclusionQuality billboardOcclusionQuality()
+	default OcclusionQuality billboardOcclusionQuality()
 	{
-		return BillboardOcclusionQuality.MEDIUM;
+		return OcclusionQuality.MEDIUM;
 	}
 
 	@Range(min = 1, max = 256)

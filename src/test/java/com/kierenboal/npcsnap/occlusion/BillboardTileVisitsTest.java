@@ -23,7 +23,7 @@ public class BillboardTileVisitsTest
 		tiles[3][4] = new Tile[7];
 		for (int radius : new int[] {2, 4, 6, 8, 10})
 		{
-			BillboardTileVisits visits = new BillboardTileVisits();
+			TileVisits visits = new TileVisits();
 			visits.reset(tiles, radius);
 			Set<String> seen = new HashSet<>();
 			List<String> expected = new ArrayList<>();
@@ -74,7 +74,7 @@ public class BillboardTileVisitsTest
 	@Test
 	public void resetHandlesChangedSceneDimensionsAndQualityWithoutStaleVisits()
 	{
-		BillboardTileVisits visits = new BillboardTileVisits();
+		TileVisits visits = new TileVisits();
 		visits.reset(new Tile[4][4][7], 2);
 		assertTrue(visits.addCenter(-2, -2));
 		assertFalse(visits.addCenter(-2, -2));

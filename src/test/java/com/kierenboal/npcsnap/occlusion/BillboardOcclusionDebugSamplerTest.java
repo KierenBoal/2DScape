@@ -1,11 +1,11 @@
 package com.kierenboal.npcsnap.occlusion;
 
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.rendering.BillboardDepthSurface;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
-import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
-import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.rendering.DepthSurface;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
+import com.kierenboal.npcsnap.rendering.RenderResult;
+import com.kierenboal.npcsnap.rendering.PreparedDraw;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
 
 import java.awt.Rectangle;
@@ -26,19 +26,19 @@ public class BillboardOcclusionDebugSamplerTest
 	@Test
 	public void diagnosticsReportTheActualOcclusionBypassInsteadOfAHypotheticalCutout()
 	{
-		BillboardOcclusionMask mask = new BillboardOcclusionMask();
-		MaskFixture.prepare(mask, Collections.singletonList(new BillboardOcclusionMask.Occluder(
-			new Rectangle(10, 20, 4, 4), 20f, null, 0, 0xFFFFFF, null)), BillboardOcclusionQuality.MEDIUM, 10, 20, 4, 4);
+		OcclusionMask mask = new OcclusionMask();
+		MaskFixture.prepare(mask, Collections.singletonList(new OcclusionMask.Occluder(
+			new Rectangle(10, 20, 4, 4), 20f, null, 0, 0xFFFFFF, null)), OcclusionQuality.MEDIUM, 10, 20, 4, 4);
 		Client client = proxy(Client.class, method("getCameraFpY", -1000f),
 			method("get3dZoom", 512), method("getViewportHeight", 4));
-		BillboardDepthCalculator depth = new BillboardDepthCalculator(client);
-		BillboardRenderRequest request = new BillboardRenderRequest(
+		SceneProjection depth = new SceneProjection(client);
+		RenderRequest request = new RenderRequest(
 			proxy(Renderable.class, method("getModelHeight", 100)), null, new LocalPoint(0, 0),
 			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
-		PreparedBillboardDraw image = draw(0xFFFFFFFF);
-		PreparedBillboardDraw bypass = new PreparedBillboardDraw(request, image.result, 1, null);
-		BillboardOcclusionDebugSampler sampler = new BillboardOcclusionDebugSampler(mask,
-			draw -> BillboardDepthSurface.from(depth, draw, 0));
+		PreparedDraw image = draw(0xFFFFFFFF);
+		PreparedDraw bypass = new PreparedDraw(request, image.result, 1, null);
+		OcclusionDebugSampler sampler = new OcclusionDebugSampler(mask,
+			draw -> DepthSurface.from(depth, draw, 0));
 		sampler.collect(Collections.singletonList(bypass), true);
 		assertTrue(mask.transmittanceAt(11, 21, 1000, null, null) == 0);
 		assertEquals(12, sampler.samples().size());
@@ -52,8 +52,8 @@ public class BillboardOcclusionDebugSamplerTest
 	@Test
 	public void disabledAndTransparentDrawsProduceNoSamples()
 	{
-		BillboardOcclusionDebugSampler sampler = sampler();
-		PreparedBillboardDraw opaque = draw(0xFFFFFFFF);
+		OcclusionDebugSampler sampler = sampler();
+		PreparedDraw opaque = draw(0xFFFFFFFF);
 
 		sampler.collect(List.of(opaque), false);
 		sampler.collect(List.of(draw(0)), true);
@@ -64,9 +64,9 @@ public class BillboardOcclusionDebugSamplerTest
 	@Test
 	public void surfaceCutoffIsReportedSeparatelyFromSceneryOcclusion()
 	{
-		BillboardOcclusionDebugSampler sampler = sampler();
-		PreparedBillboardDraw image = draw(0xFFFFFFFF);
-		sampler.collect(List.of(new PreparedBillboardDraw(null, image.result, 1, null, 22, null, 0)), true);
+		OcclusionDebugSampler sampler = sampler();
+		PreparedDraw image = draw(0xFFFFFFFF);
+		sampler.collect(List.of(new PreparedDraw(null, image.result, 1, null, 22, null, 0)), true);
 		assertTrue(sampler.samples().stream().anyMatch(sample -> sample.contains("surfaceCutoff=22 surfaceOccluded=false")));
 		assertTrue(sampler.samples().stream().anyMatch(sample -> sample.contains("occluded=false surfaceCutoff=22 surfaceOccluded=true")));
 	}
@@ -74,7 +74,7 @@ public class BillboardOcclusionDebugSamplerTest
 	@Test
 	public void opaqueDrawSamplesConfiguredGridAndFormatsDiagnostics()
 	{
-		BillboardOcclusionDebugSampler sampler = sampler();
+		OcclusionDebugSampler sampler = sampler();
 
 		sampler.collect(List.of(draw(0xFFFFFFFF)), true);
 
@@ -87,7 +87,7 @@ public class BillboardOcclusionDebugSamplerTest
 	@Test
 	public void sampleCountIsCappedAndClearAllowsNextFrameSamples()
 	{
-		BillboardOcclusionDebugSampler sampler = sampler();
+		OcclusionDebugSampler sampler = sampler();
 
 		sampler.collect(List.of(draw(0xFFFFFFFF), draw(0xFFFFFFFF), draw(0xFFFFFFFF)), true);
 		assertEquals(24, sampler.samples().size());
@@ -97,14 +97,14 @@ public class BillboardOcclusionDebugSamplerTest
 		assertEquals(12, sampler.samples().size());
 	}
 
-	private static BillboardOcclusionDebugSampler sampler()
+	private static OcclusionDebugSampler sampler()
 	{
-		return new BillboardOcclusionDebugSampler(
-			new BillboardOcclusionMask(),
-			draw -> BillboardDepthSurface.invalid());
+		return new OcclusionDebugSampler(
+			new OcclusionMask(),
+			draw -> DepthSurface.invalid());
 	}
 
-	private static PreparedBillboardDraw draw(int argb)
+	private static PreparedDraw draw(int argb)
 	{
 		BufferedImage image = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
 		for (int y = 0; y < 4; y++)
@@ -115,9 +115,9 @@ public class BillboardOcclusionDebugSamplerTest
 			}
 		}
 		Rectangle bounds = new Rectangle(10, 20, 4, 4);
-		return new PreparedBillboardDraw(
+		return new PreparedDraw(
 			null,
-			new BillboardRenderResult(BillboardDrawGeometry.rectangular(bounds), image, new Rectangle(0, 0, 4, 4)),
+			new RenderResult(DrawGeometry.rectangular(bounds), image, new Rectangle(0, 0, 4, 4)),
 			1, null);
 	}
 }

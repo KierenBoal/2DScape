@@ -21,14 +21,14 @@ public class GroundItemBillboardTrackerTest
 	@Test
 	public void trackStoresGroundItemPlaneAndLocation()
 	{
-		GroundItemBillboardTracker tracker = new GroundItemBillboardTracker();
+		GroundItemTracker tracker = new GroundItemTracker();
 		TileItem item = proxy(TileItem.class);
 		LocalPoint localPoint = new LocalPoint(128, 256);
 		Tile tile = tile(2, localPoint, Arrays.asList(item), 96);
 
 		tracker.track(item, tile);
 
-		GroundItemBillboard billboard = tracker.get(item);
+		TrackedGroundItem billboard = tracker.get(item);
 		Assert.assertNotNull(billboard);
 		Assert.assertEquals(2, billboard.plane);
 		Assert.assertEquals(localPoint, billboard.localPoint);
@@ -38,7 +38,7 @@ public class GroundItemBillboardTrackerTest
 	@Test
 	public void trackIgnoresTilesWithoutLocalLocation()
 	{
-		GroundItemBillboardTracker tracker = new GroundItemBillboardTracker();
+		GroundItemTracker tracker = new GroundItemTracker();
 		TileItem item = proxy(TileItem.class);
 		Tile tile = tile(0, null, Arrays.asList(item));
 
@@ -50,7 +50,7 @@ public class GroundItemBillboardTrackerTest
 	@Test
 	public void clearAllowsASeedForTheNextScene()
 	{
-		GroundItemBillboardTracker tracker = new GroundItemBillboardTracker();
+		GroundItemTracker tracker = new GroundItemTracker();
 		TileItem firstItem = proxy(TileItem.class);
 		TileItem secondItem = proxy(TileItem.class);
 

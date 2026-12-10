@@ -33,7 +33,7 @@ public class StaticScenerySpritesTest
 		Scene scene = scene(first, second);
 		StaticScenerySprites scenery = new StaticScenerySprites();
 		scenery.useScene(scene);
-		var candidates = new IdentityHashMap<TileObject, ObservedTileObject>();
+		var candidates = new IdentityHashMap<TileObject, ObjectObservation>();
 		scenery.addCandidates(candidates, "second only", object -> object == second);
 		assertEquals("Only wanted placements become candidates", Set.of(second), candidates.keySet());
 		scenery.addCandidates(candidates, "everything", object -> true);
@@ -140,7 +140,7 @@ public class StaticScenerySpritesTest
 
 	private static Set<TileObject> candidates(StaticScenerySprites scenery, Object filterState, Predicate<TileObject> filter)
 	{
-		var candidates = new IdentityHashMap<TileObject, ObservedTileObject>();
+		var candidates = new IdentityHashMap<TileObject, ObjectObservation>();
 		scenery.addCandidates(candidates, filterState, filter);
 		return candidates.keySet();
 	}

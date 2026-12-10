@@ -1,8 +1,8 @@
 package com.kierenboal.npcsnap.state;
 
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
-import com.kierenboal.npcsnap.targeting.ObjectRenderablePart;
+import com.kierenboal.npcsnap.targeting.RenderablePart;
 import com.kierenboal.npcsnap.TestProxies;
 
 import static org.junit.Assert.assertFalse;
@@ -23,64 +23,57 @@ public class BillboardUpdateModelsTest
 	@Test
 	public void objectCadenceRequiresAnActiveAnimationAndAnEnabledLimit()
 	{
-		ObjectRenderablePart animated = new ObjectRenderablePart(TestProxies.proxy(DynamicObject.class,
+		RenderablePart animated = new RenderablePart(TestProxies.proxy(DynamicObject.class,
 			TestProxies.method("getAnimation", TestProxies.proxy(Animation.class))), null, 0, Integer.MIN_VALUE);
-		ObjectRenderablePart idle = new ObjectRenderablePart(TestProxies.proxy(DynamicObject.class), null, 0, Integer.MIN_VALUE);
-		ObjectRenderablePart stationary = new ObjectRenderablePart(renderable(), null, 0, Integer.MIN_VALUE);
-		assertTrue(BillboardUpdateScheduler.usesTileObjectAnimationCadence(Arrays.asList(stationary, animated), true));
-		assertFalse(BillboardUpdateScheduler.usesTileObjectAnimationCadence(Arrays.asList(stationary, animated), false));
-		assertFalse(BillboardUpdateScheduler.usesTileObjectAnimationCadence(Arrays.asList(stationary, idle), true));
-		assertFalse(BillboardUpdateScheduler.usesTileObjectAnimationCadence(null, true));
+		RenderablePart idle = new RenderablePart(TestProxies.proxy(DynamicObject.class), null, 0, Integer.MIN_VALUE);
+		RenderablePart stationary = new RenderablePart(renderable(), null, 0, Integer.MIN_VALUE);
+		assertTrue(UpdateScheduler.usesTileObjectAnimationCadence(Arrays.asList(stationary, animated), true));
+		assertFalse(UpdateScheduler.usesTileObjectAnimationCadence(Arrays.asList(stationary, animated), false));
+		assertFalse(UpdateScheduler.usesTileObjectAnimationCadence(Arrays.asList(stationary, idle), true));
+		assertFalse(UpdateScheduler.usesTileObjectAnimationCadence(null, true));
 	}
 
 	@Test
 	public void detectsModelChangesIndependentlyFromAnimation()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1.0d);
+		UpdateState state = new UpdateState(1.0d);
 		state.observe(snapshot(100L, 10, 20, 30, 40));
 
-		UpdateHeuristicSnapshot modelChanged = snapshot(100L, 10, 21, 30, 40);
+		UpdateSnapshot modelChanged = new UpdateSnapshot(100d, 100L, 10, 21, 30, 40, false);
 
-		assertTrue(state.hasModelChanged(modelChanged));
-		assertFalse(state.hasAnimationChanged(modelChanged));
-		assertFalse(state.hasTextureChanged(modelChanged));
+		assertEquals(25_000d, state.changeScore(modelChanged), 0d);
 	}
 
 	@Test
 	public void detectsAnimationChangesIndependentlyFromModel()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1.0d);
+		UpdateState state = new UpdateState(1.0d);
 		state.observe(snapshot(100L, 10, 20, 30, 40));
 
-		UpdateHeuristicSnapshot animationChanged = snapshot(100L, 11, 20, 30, 40);
+		UpdateSnapshot animationChanged = new UpdateSnapshot(100d, 100L, 11, 20, 30, 40, false);
 
-		assertTrue(state.hasAnimationChanged(animationChanged));
-		assertFalse(state.hasModelChanged(animationChanged));
-		assertFalse(state.hasTextureChanged(animationChanged));
+		assertEquals(12_000d, state.changeScore(animationChanged), 0d);
 	}
 
 	@Test
 	public void detectsViewChangesIndependentlyFromModelAndAnimation()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1.0d);
+		UpdateState state = new UpdateState(1.0d);
 		state.advance(0, 8, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
 
-		UpdateHeuristicSnapshot viewChanged = snapshot(100L, 10, 20, 30, 41);
+		UpdateSnapshot viewChanged = new UpdateSnapshot(100d, 100L, 10, 20, 30, 41, false);
 
-		assertTrue(state.hasViewChangedSinceRedraw(viewChanged));
-		assertFalse(state.hasAnimationChangedSinceRedraw(viewChanged));
-		assertFalse(state.hasModelChangedSinceRedraw(viewChanged));
-		assertFalse(state.hasTextureChangedSinceRedraw(viewChanged));
+		assertEquals(6_000d, state.changeScore(viewChanged), 0d);
 	}
 
 	@Test
 	public void modelChangeScoresAboveAnimationChange()
 	{
-		BillboardUpdateState modelState = observedState(snapshot(100L, 10, 20, 30, 40));
-		BillboardUpdateState animationState = observedState(snapshot(100L, 10, 20, 30, 40));
+		UpdateState modelState = observedState(snapshot(100L, 10, 20, 30, 40));
+		UpdateState animationState = observedState(snapshot(100L, 10, 20, 30, 40));
 
-		double modelScore = BillboardUpdatePriority.stateChangeScore(modelState, snapshot(100L, 10, 21, 30, 40));
-		double animationScore = BillboardUpdatePriority.stateChangeScore(animationState, snapshot(100L, 11, 20, 30, 40));
+		double modelScore = modelState.changeScore(snapshot(100L, 10, 21, 30, 40));
+		double animationScore = animationState.changeScore(snapshot(100L, 11, 20, 30, 40));
 
 		assertTrue(modelScore > animationScore);
 	}
@@ -88,11 +81,11 @@ public class BillboardUpdateModelsTest
 	@Test
 	public void animationChangeScoresAboveMovement()
 	{
-		BillboardUpdateState animationState = observedState(snapshot(100L, 10, 20, 30, 40));
-		BillboardUpdateState movementState = observedState(snapshot(100L, 10, 20, 30, 40));
+		UpdateState animationState = observedState(snapshot(100L, 10, 20, 30, 40));
+		UpdateState movementState = observedState(snapshot(100L, 10, 20, 30, 40));
 
-		double animationScore = BillboardUpdatePriority.stateChangeScore(animationState, snapshot(100L, 11, 20, 30, 40));
-		double movementScore = BillboardUpdatePriority.stateChangeScore(movementState, snapshot(101L, 10, 20, 30, 40));
+		double animationScore = animationState.changeScore(snapshot(100L, 11, 20, 30, 40));
+		double movementScore = movementState.changeScore(snapshot(101L, 10, 20, 30, 40));
 
 		assertTrue(animationScore > movementScore);
 	}
@@ -100,10 +93,10 @@ public class BillboardUpdateModelsTest
 	@Test
 	public void viewChangeReceivesPriorityBump()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1.0d);
+		UpdateState state = new UpdateState(1.0d);
 		state.advance(0, 8, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
 
-		double score = BillboardUpdatePriority.stateChangeScore(state, snapshot(100L, 10, 20, 30, 41));
+		double score = state.changeScore(snapshot(100L, 10, 20, 30, 41));
 
 		assertTrue(score >= 6_000.0d);
 	}
@@ -111,12 +104,12 @@ public class BillboardUpdateModelsTest
 	@Test
 	public void modelPriorityPersistsUntilRedraw()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1.0d);
+		UpdateState state = new UpdateState(1.0d);
 		state.advance(0, 8, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
-		UpdateHeuristicSnapshot changed = snapshot(100L, 10, 21, 30, 40);
+		UpdateSnapshot changed = snapshot(100L, 10, 21, 30, 40);
 		state.observe(changed);
 
-		double score = BillboardUpdatePriority.stateChangeScore(state, changed);
+		double score = state.changeScore(changed);
 
 		assertTrue(score >= 25_000.0d);
 	}
@@ -124,20 +117,28 @@ public class BillboardUpdateModelsTest
 	@Test
 	public void animationPriorityPersistsUntilRedraw()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1.0d);
+		UpdateState state = new UpdateState(1.0d);
 		state.advance(0, 8, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
-		UpdateHeuristicSnapshot changed = snapshot(100L, 11, 20, 30, 40);
+		UpdateSnapshot changed = snapshot(100L, 11, 20, 30, 40);
 		state.observe(changed);
 
-		double score = BillboardUpdatePriority.stateChangeScore(state, changed);
+		double score = state.changeScore(changed);
 
 		assertTrue(score >= 12_000.0d);
 	}
 
 	@Test
+	public void movementTakesPriorityOverTextureChanges()
+	{
+		UpdateState state = observedState(snapshot(100L, 10, 20, 30, 40));
+		assertEquals(450d, state.changeScore(new UpdateSnapshot(100d, 100L, 10, 20, 31, 40, false)), 0d);
+		assertEquals(1_200d, state.changeScore(new UpdateSnapshot(100d, 101L, 10, 20, 31, 40, false)), 0d);
+	}
+
+	@Test
 	public void queuedPlanDoesNotAdvanceStateBeforeSuccessfulRender()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(0.5d);
+		UpdateState state = new UpdateState(0.5d);
 		new FrameUpdatePlan(0.5d, false, state, snapshot(100L, 10, 20, 30, 40), 10, 8, 1.0d, 1);
 
 		assertEquals(64, state.cyclesSinceRedraw(20));
@@ -147,7 +148,7 @@ public class BillboardUpdateModelsTest
 	@Test
 	public void successfulRenderPlanAdvancesState()
 	{
-		BillboardUpdateState state = new BillboardUpdateState(0.5d);
+		UpdateState state = new UpdateState(0.5d);
 		FrameUpdatePlan plan = new FrameUpdatePlan(0.5d, false, state, snapshot(100L, 10, 20, 30, 40), 10, 8, 1.0d, 1);
 
 		plan.markRedrawSucceeded();
@@ -160,7 +161,7 @@ public class BillboardUpdateModelsTest
 	@Test
 	public void modelOnlySnapshotIsNotAnimated()
 	{
-		UpdateHeuristicSnapshot snapshot = UpdateHeuristicSnapshot.fromRequest(request(-1, -1, -1, -1, -1), 100.0d, 0);
+		UpdateSnapshot snapshot = UpdateSnapshot.fromRequest(request(-1, -1, -1, -1, -1), 100.0d, 0);
 
 		assertFalse(snapshot.animated);
 	}
@@ -168,15 +169,15 @@ public class BillboardUpdateModelsTest
 	@Test
 	public void animationAndTextureSnapshotsAreAnimated()
 	{
-		assertTrue(UpdateHeuristicSnapshot.fromRequest(request(7, -1, -1, -1, -1), 100.0d, 0).animated);
-		assertTrue(UpdateHeuristicSnapshot.fromRequest(request(-1, -1, -1, -1, 3), 100.0d, 123).animated);
+		assertTrue(UpdateSnapshot.fromRequest(request(7, -1, -1, -1, -1), 100.0d, 0).animated);
+		assertTrue(UpdateSnapshot.fromRequest(request(-1, -1, -1, -1, 3), 100.0d, 123).animated);
 	}
 
 	@Test
 	public void cachedTargetsSeedAtFullQuality()
 	{
-		assertEquals(0.8d, BillboardUpdateScheduler.initialQualityScale(true, 0.8d, 2, 1), 0.00001d);
-		assertEquals(0.2d, BillboardUpdateScheduler.initialQualityScale(false, 0.8d, 2, 1), 0.00001d);
+		assertEquals(0.8d, UpdateScheduler.initialQualityScale(true, 0.8d, 2, 1), 0.00001d);
+		assertEquals(0.2d, UpdateScheduler.initialQualityScale(false, 0.8d, 2, 1), 0.00001d);
 	}
 
 	@Test
@@ -186,26 +187,26 @@ public class BillboardUpdateModelsTest
 		Renderable second = renderable();
 		Set<Renderable> cached = new HashSet<>(Arrays.asList(first, second));
 
-		assertTrue(BillboardUpdateScheduler.allTileObjectPartsCached(
-			Arrays.asList(new ObjectRenderablePart(first, null, 0, Integer.MIN_VALUE), new ObjectRenderablePart(second, null, 0, Integer.MIN_VALUE)),
+		assertTrue(UpdateScheduler.allTileObjectPartsCached(
+			Arrays.asList(new RenderablePart(first, null, 0, Integer.MIN_VALUE), new RenderablePart(second, null, 0, Integer.MIN_VALUE)),
 			cached::contains));
 
 		cached.remove(second);
-		assertFalse(BillboardUpdateScheduler.allTileObjectPartsCached(
-			Arrays.asList(new ObjectRenderablePart(first, null, 0, Integer.MIN_VALUE), new ObjectRenderablePart(second, null, 0, Integer.MIN_VALUE)),
+		assertFalse(UpdateScheduler.allTileObjectPartsCached(
+			Arrays.asList(new RenderablePart(first, null, 0, Integer.MIN_VALUE), new RenderablePart(second, null, 0, Integer.MIN_VALUE)),
 			cached::contains));
 	}
 
-	private static BillboardUpdateState observedState(UpdateHeuristicSnapshot snapshot)
+	private static UpdateState observedState(UpdateSnapshot snapshot)
 	{
-		BillboardUpdateState state = new BillboardUpdateState(1.0d);
+		UpdateState state = new UpdateState(1.0d);
 		state.observe(snapshot);
 		return state;
 	}
 
-	private static UpdateHeuristicSnapshot snapshot(long positionKey, int animationHash, int modelStateHash, int textureStateHash, int viewHash)
+	private static UpdateSnapshot snapshot(long positionKey, int animationHash, int modelStateHash, int textureStateHash, int viewHash)
 	{
-		return new UpdateHeuristicSnapshot(
+		return new UpdateSnapshot(
 			100.0d,
 			positionKey,
 			animationHash,
@@ -215,9 +216,9 @@ public class BillboardUpdateModelsTest
 			animationHash >= 0);
 	}
 
-	private static BillboardRenderRequest request(int animationId, int animationFrame, int poseAnimationId, int poseAnimationFrame, int animatedTextureId)
+	private static RenderRequest request(int animationId, int animationFrame, int poseAnimationId, int poseAnimationFrame, int animatedTextureId)
 	{
-		return new BillboardRenderRequest(
+		return new RenderRequest(
 			null,
 			TestProxies.proxy(Model.class),
 			null,

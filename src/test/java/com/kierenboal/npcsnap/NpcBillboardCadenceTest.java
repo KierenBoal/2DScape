@@ -1,13 +1,13 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.occlusion.BillboardOcclusionQuality;
+import com.kierenboal.npcsnap.occlusion.OcclusionQuality;
 import com.kierenboal.npcsnap.rendering.ActorWorldPlane;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
 import java.awt.Rectangle;
-import com.kierenboal.npcsnap.targeting.BillboardTargetType;
+import com.kierenboal.npcsnap.targeting.TargetType;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
 import java.awt.image.BufferedImage;
@@ -65,7 +65,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void everyBillboardHoldsItsImageOnTheSameFractionalFpsSchedule()
 	{
-		for (BillboardTargetType type : BillboardTargetType.values())
+		for (TargetType type : TargetType.values())
 		{
 			for (int fps : new int[] {2, 4, 10, 50})
 			{
@@ -92,7 +92,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void disabledLimitCapturesNativeProgressionForEveryType()
 	{
-		for (BillboardTargetType type : BillboardTargetType.values())
+		for (TargetType type : TargetType.values())
 		{
 			Fixture f = new Fixture(type, 2, false);
 			int previous = f.frame(0);
@@ -103,7 +103,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void identityChangesAndLargeResizesBypassAndRestartEveryTimer()
 	{
-		for (BillboardTargetType type : BillboardTargetType.values())
+		for (TargetType type : TargetType.values())
 		{
 			Fixture f = new Fixture(type, 2, true);
 			int first = f.frame(0);
@@ -123,7 +123,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void appearanceChangesForceNewImagesEvenWithOtherwiseMatchingCacheKeys()
 	{
-		for (BillboardTargetType type : BillboardTargetType.values())
+		for (TargetType type : TargetType.values())
 		{
 			Fixture f = new Fixture(type, 2, true);
 			int first = f.frame(0);
@@ -137,7 +137,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void flightRotationIsCappedButCameraSelectionChangesAreImmediate()
 	{
-		Fixture f = new Fixture(BillboardTargetType.PROJECTILE, 2, true);
+		Fixture f = new Fixture(TargetType.PROJECTILE, 2, true);
 		int first = f.frame(0);
 		f.orientation.set(128);
 		assertEquals(first, f.frame(1));
@@ -148,7 +148,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void failedCaptureRetriesWithoutAdvancingTheCadence()
 	{
-		Fixture f = new Fixture(BillboardTargetType.GRAPHICS_OBJECT, 2, true);
+		Fixture f = new Fixture(TargetType.GRAPHICS_OBJECT, 2, true);
 		f.frame(0);
 		f.identity.incrementAndGet();
 		f.faceCount.set(0);
@@ -161,7 +161,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void diagnosticsDistinguishTheDisplayedCaptureFromTheLiveNativeFrame()
 	{
-		Fixture f = new Fixture(BillboardTargetType.NPC, 2, true);
+		Fixture f = new Fixture(TargetType.NPC, 2, true);
 		f.frame(0);
 		f.frame(1);
 		NpcSnapDebug.FrameDebugInfo held = f.debug.actorFrameDebugInfo((Actor) f.renderable);
@@ -176,7 +176,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void cachedActorsUseTheWorldPlaneAndHoldTheirCapturedDimensions()
 	{
-		for (BillboardTargetType type : new BillboardTargetType[] {BillboardTargetType.NPC, BillboardTargetType.PLAYER})
+		for (TargetType type : new TargetType[] {TargetType.NPC, TargetType.PLAYER})
 		{
 			Fixture f = new Fixture(type, 2, true);
 			f.improved = true;
@@ -184,10 +184,10 @@ public class NpcBillboardCadenceTest
 			int captures = f.frame(0);
 			Actor actor = (Actor) f.renderable;
 			Rectangle source = new Rectangle(-50, -100, 101, 101);
-			BillboardRenderRequest request = new BillboardRenderRequest(actor, actor.getModel(), actor.getLocalLocation(),
+			RenderRequest request = new RenderRequest(actor, actor.getModel(), actor.getLocalLocation(),
 				0, 0, 0, 0, 7, 0, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
-			BillboardDrawGeometry first = f.overlay.buildDrawGeometry(request, actor, source, source, Float.NaN, request.relativePitch);
-			BillboardDrawGeometry expected = ActorWorldPlane.project(new BillboardDepthCalculator(f.client),
+			DrawGeometry first = f.overlay.buildDrawGeometry(request, actor, source, source, Float.NaN, request.relativePitch);
+			DrawGeometry expected = ActorWorldPlane.project(new SceneProjection(f.client),
 				actor.getLocalLocation(), 0, ActorWorldPlane.viewingBearing(f.client, actor.getLocalLocation()), source, source, null, 0);
 			assertEquals(expected.bounds, first.bounds);
 			for (double u : new double[] {0, 1})
@@ -221,7 +221,7 @@ public class NpcBillboardCadenceTest
 	{
 		for (boolean worldPlane : new boolean[] {false, true})
 		{
-			Fixture f = new Fixture(BillboardTargetType.NPC, 1, true);
+			Fixture f = new Fixture(TargetType.NPC, 1, true);
 			f.improved = worldPlane;
 			f.snapRotation = true;
 			f.cameraZ = -1024;
@@ -239,7 +239,7 @@ public class NpcBillboardCadenceTest
 			f.actorModelAvailable = false;
 			assertEquals(captures, f.frame(1));
 			LocalPoint location = ((NPC) f.renderable).getLocalLocation();
-			int groundY = new BillboardDepthCalculator(f.client).localToCanvas(location.getX(), location.getY(), 0).getY();
+			int groundY = new SceneProjection(f.client).localToCanvas(location.getX(), location.getY(), 0).getY();
 			int bottom = -1;
 			for (int y = 0; y < height; y++)
 			{
@@ -254,7 +254,7 @@ public class NpcBillboardCadenceTest
 	{
 		for (SpriteShadowType shadows : SpriteShadowType.values())
 		{
-			Fixture f = new Fixture(BillboardTargetType.NPC, 1, true);
+			Fixture f = new Fixture(TargetType.NPC, 1, true);
 			f.improved = true;
 			f.shadowType = shadows;
 			f.pitch.set(2048);
@@ -273,7 +273,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void shadowCasterSurvivesShuffledCrowdAndReleasesSlotOnDespawn()
 	{
-		Fixture f = new Fixture(BillboardTargetType.NPC, 50, false);
+		Fixture f = new Fixture(TargetType.NPC, 50, false);
 		f.improved = true;
 		f.pitch.set(2048);
 		f.shadowType = SpriteShadowType.FLAT;
@@ -302,7 +302,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void nearerCasterWinsAfterCameraMoveAndOffscreenCastersReleaseTheirSlots()
 	{
-		Fixture f = new Fixture(BillboardTargetType.NPC, 50, false);
+		Fixture f = new Fixture(TargetType.NPC, 50, false);
 		f.improved = true;
 		f.pitch.set(2048);
 		f.shadowType = SpriteShadowType.FLAT;
@@ -323,7 +323,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void shadowBudgetCanBeDisabledWithoutDroppingTheSprite()
 	{
-		Fixture f = new Fixture(BillboardTargetType.NPC, 1, true);
+		Fixture f = new Fixture(TargetType.NPC, 1, true);
 		f.improved = true;
 		f.pitch.set(2048);
 		f.shadowType = SpriteShadowType.FLAT;
@@ -345,8 +345,8 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void effectsAndProjectilesDrawWithoutProjectedShadows()
 	{
-		for (BillboardTargetType type : new BillboardTargetType[] {
-			BillboardTargetType.GRAPHICS_OBJECT, BillboardTargetType.ACTOR_SPOT_ANIM, BillboardTargetType.PROJECTILE})
+		for (TargetType type : new TargetType[] {
+			TargetType.GRAPHICS_OBJECT, TargetType.ACTOR_SPOT_ANIM, TargetType.PROJECTILE})
 		{
 			Fixture f = new Fixture(type, 50, false);
 			f.pitch.set(2048);
@@ -365,7 +365,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void groundPileWarmsAndFallsBackAsAUnitAtTheSpriteCap()
 	{
-		Fixture f = new Fixture(BillboardTargetType.GROUND_ITEM, 50, false);
+		Fixture f = new Fixture(TargetType.GROUND_ITEM, 50, false);
 		TileItem first = (TileItem) f.renderable;
 		f.groundSecond = proxy(TileItem.class, method("getId", 100), method("getQuantity", 1),
 			method("getModel", first.getModel()), method("getModelHeight", 100));
@@ -392,7 +392,7 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void selectedNpcKeepsItsCachedSpriteWhenItsModelIsTemporarilyMissingAtTheCap()
 	{
-		Fixture f = new Fixture(BillboardTargetType.NPC, 50, false);
+		Fixture f = new Fixture(TargetType.NPC, 50, false);
 		f.maxSprites = 1;
 		NPC farther = f.addCrowdActor(new LocalPoint(512, 1280));
 		f.frame(0);
@@ -410,9 +410,9 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void previouslyOccludedNpcIsDrawnOnTheFirstRevealedFrameAtTheCap()
 	{
-		Fixture f = new Fixture(BillboardTargetType.NPC, 50, false);
+		Fixture f = new Fixture(TargetType.NPC, 50, false);
 		f.maxSprites = 1;
-		f.occlusionQuality = BillboardOcclusionQuality.HIGH;
+		f.occlusionQuality = OcclusionQuality.HIGH;
 		NPC farther = f.addCrowdActor(new LocalPoint(512, 1280));
 		f.frame(0);
 		int visiblePixel = f.canvas.getRGB(160, 100);
@@ -461,7 +461,7 @@ public class NpcBillboardCadenceTest
 		boolean actorModelAvailable = true;
 		int maxShadows = 32;
 		int maxSprites = 128;
-		BillboardOcclusionQuality occlusionQuality = BillboardOcclusionQuality.OFF;
+		OcclusionQuality occlusionQuality = OcclusionQuality.OFF;
 		final Tile[][][] sceneTiles = new Tile[1][16][16];
 		final java.util.List<NPC> crowd = new java.util.ArrayList<>();
 		Tile groundTile;
@@ -477,7 +477,7 @@ public class NpcBillboardCadenceTest
 		final TileObject object;
 		final BufferedImage canvas = new BufferedImage(320, 240, BufferedImage.TYPE_INT_ARGB);
 
-		Fixture(BillboardTargetType type, int fps, boolean limited)
+		Fixture(TargetType type, int fps, boolean limited)
 		{
 			Model model = proxy(Model.class, methodSupplier("getVerticesCount", () -> embeddedShadow ? 6 : 3),
 				method("getModelHeight", 100),
@@ -509,9 +509,9 @@ public class NpcBillboardCadenceTest
 				methodSupplier("npcs", () -> proxy(IndexedObjectSet.class, methodSupplier("iterator", () ->
 					crowd.iterator()))),
 				methodSupplier("players", () -> proxy(IndexedObjectSet.class, methodSupplier("iterator", () ->
-					type == BillboardTargetType.PLAYER ? Collections.singleton((Player) renderable).iterator() : Collections.emptyIterator()))),
+					type == TargetType.PLAYER ? Collections.singleton((Player) renderable).iterator() : Collections.emptyIterator()))),
 				methodSupplier("getGraphicsObjects", () -> proxy(Deque.class, methodSupplier("iterator", () ->
-					type == BillboardTargetType.GRAPHICS_OBJECT ? Collections.singleton(renderable).iterator() : Collections.emptyIterator()))));
+					type == TargetType.GRAPHICS_OBJECT ? Collections.singleton(renderable).iterator() : Collections.emptyIterator()))));
 			LocalPoint location = new LocalPoint(512, 1024);
 			ActorSpotAnim spot = proxy(ActorSpotAnim.class, methodSupplier("getId", identity::get),
 				methodSupplier("getFrame", () -> cycle.get() % 7), method("getModel", model), method("getModelHeight", 100));
@@ -524,7 +524,7 @@ public class NpcBillboardCadenceTest
 				method("getCanvasTilePoly", new Polygon(new int[] {150, 170, 170}, new int[] {100, 100, 120}, 3)),
 				method("getSpotAnims", proxy(IterableHashTable.class, methodSupplier("iterator", () -> Collections.singleton(spot).iterator())))
 			};
-			Actor actor = type == BillboardTargetType.PLAYER ? proxy(Player.class, actorMethods) : proxy(NPC.class, actorMethods);
+			Actor actor = type == TargetType.PLAYER ? proxy(Player.class, actorMethods) : proxy(NPC.class, actorMethods);
 			Renderable selected;
 			switch (type)
 			{
@@ -547,7 +547,7 @@ public class NpcBillboardCadenceTest
 			}
 			renderable = selected;
 			if (selected instanceof NPC) crowd.add((NPC) selected);
-			object = type == BillboardTargetType.TILE_OBJECT ? proxy(GameObject.class, method("getWorldView", view),
+			object = type == TargetType.TILE_OBJECT ? proxy(GameObject.class, method("getWorldView", view),
 				method("getId", 9), method("getLocalLocation", location), method("getSceneMinLocation", new Point(4, 8)),
 				method("getSceneMaxLocation", new Point(4, 8)), method("getRenderable", renderable)) : null;
 			Player local = proxy(Player.class, method("getWorldView", view), method("getLocalLocation", location));
@@ -560,17 +560,17 @@ public class NpcBillboardCadenceTest
 				method("getScale", 512), method("get3dZoom", 512),
 				method("getViewportWidth", 320), method("getViewportHeight", 240), methodSupplier("getGameCycle", cycle::get),
 				methodSupplier("getCameraPitch", pitch::get), methodSupplier("getCameraYaw", yaw::get), method("getProjectiles", proxy(Deque.class,
-					methodSupplier("iterator", () -> type == BillboardTargetType.PROJECTILE
+					methodSupplier("iterator", () -> type == TargetType.PROJECTILE
 						? Collections.singleton(renderable).iterator() : Collections.emptyIterator()))));
 			NpcSnapConfig config = new NpcSnapConfig()
 			{
-				@Override public boolean applyToNpcs() { return type == BillboardTargetType.NPC; }
-				@Override public boolean applyToPlayers() { return type == BillboardTargetType.PLAYER; }
-				@Override public boolean applyToObjects() { return type == BillboardTargetType.TILE_OBJECT; }
+				@Override public boolean applyToNpcs() { return type == TargetType.NPC; }
+				@Override public boolean applyToPlayers() { return type == TargetType.PLAYER; }
+				@Override public boolean applyToObjects() { return type == TargetType.TILE_OBJECT; }
 				@Override public boolean worldObjectOther() { return true; }
-				@Override public boolean applyToGroundItems() { return type == BillboardTargetType.GROUND_ITEM; }
-				@Override public boolean applyToProjectiles() { return type == BillboardTargetType.PROJECTILE; }
-				@Override public boolean applyToGraphicsObjects() { return type == BillboardTargetType.GRAPHICS_OBJECT || type == BillboardTargetType.ACTOR_SPOT_ANIM; }
+				@Override public boolean applyToGroundItems() { return type == TargetType.GROUND_ITEM; }
+				@Override public boolean applyToProjectiles() { return type == TargetType.PROJECTILE; }
+				@Override public boolean applyToGraphicsObjects() { return type == TargetType.GRAPHICS_OBJECT || type == TargetType.ACTOR_SPOT_ANIM; }
 				@Override public boolean useRetroOverheads() { return false; }
 				@Override public boolean enableActorWorldPlaneProjection() { return improved; }
 				@Override public SpriteShadowType shadowType() { return shadowType; }
@@ -583,12 +583,12 @@ public class NpcBillboardCadenceTest
 				@Override public boolean enableAnimationFrameSnapping() { return limited; }
 				@Override public int animationFrameCount() { return fps; }
 				@Override public int redrawOnClickboxResizePercent() { return resizePercent.get(); }
-				@Override public BillboardOcclusionQuality billboardOcclusionQuality() { return occlusionQuality; }
+				@Override public OcclusionQuality billboardOcclusionQuality() { return occlusionQuality; }
 			};
 			debug = new NpcSnapDebug(config);
 			overlay = new NpcBillboardOverlay(client, null, config, debug, null, null);
 			overlay.setActive(true);
-			if (type == BillboardTargetType.GROUND_ITEM)
+			if (type == TargetType.GROUND_ITEM)
 			{
 				ItemLayer layer = proxy(ItemLayer.class, method("getTop", renderable),
 					methodSupplier("getBottom", () -> groundSecond));

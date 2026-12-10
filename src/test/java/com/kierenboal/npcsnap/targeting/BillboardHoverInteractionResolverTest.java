@@ -1,7 +1,7 @@
 package com.kierenboal.npcsnap.targeting;
 
 import com.kierenboal.npcsnap.TestProxies;
-import com.kierenboal.npcsnap.features.GroundItemBillboard;
+import com.kierenboal.npcsnap.features.TrackedGroundItem;
 
 import java.util.Collections;
 import java.util.AbstractMap;
@@ -25,33 +25,33 @@ public class BillboardHoverInteractionResolverTest
 	@Test
 	public void recognizesActorHoverActions()
 	{
-		Assert.assertTrue(BillboardHoverInteractionResolver.isActorHoverAction(MenuAction.NPC_FIRST_OPTION));
-		Assert.assertTrue(BillboardHoverInteractionResolver.isActorHoverAction(MenuAction.PLAYER_FIRST_OPTION));
-		Assert.assertTrue(BillboardHoverInteractionResolver.isActorHoverAction(MenuAction.WIDGET_TARGET_ON_PLAYER));
+		Assert.assertTrue(HoverTargets.isActorHoverAction(MenuAction.NPC_FIRST_OPTION));
+		Assert.assertTrue(HoverTargets.isActorHoverAction(MenuAction.PLAYER_FIRST_OPTION));
+		Assert.assertTrue(HoverTargets.isActorHoverAction(MenuAction.WIDGET_TARGET_ON_PLAYER));
 	}
 
 	@Test
 	public void rejectsNonActorHoverActions()
 	{
-		Assert.assertFalse(BillboardHoverInteractionResolver.isActorHoverAction(null));
-		Assert.assertFalse(BillboardHoverInteractionResolver.isActorHoverAction(MenuAction.WALK));
-		Assert.assertFalse(BillboardHoverInteractionResolver.isActorHoverAction(MenuAction.CC_OP));
-		Assert.assertFalse(BillboardHoverInteractionResolver.isActorHoverAction(MenuAction.WORLD_ENTITY_FIRST_OPTION));
+		Assert.assertFalse(HoverTargets.isActorHoverAction(null));
+		Assert.assertFalse(HoverTargets.isActorHoverAction(MenuAction.WALK));
+		Assert.assertFalse(HoverTargets.isActorHoverAction(MenuAction.CC_OP));
+		Assert.assertFalse(HoverTargets.isActorHoverAction(MenuAction.WORLD_ENTITY_FIRST_OPTION));
 	}
 
 	@Test
 	public void recognizesWorldEntityActorInteractions()
 	{
-		Assert.assertTrue(BillboardHoverInteractionResolver.isActorInteractionAction(MenuAction.WORLD_ENTITY_FIRST_OPTION));
-		Assert.assertTrue(BillboardHoverInteractionResolver.isActorInteractionAction(MenuAction.NPC_FIRST_OPTION));
+		Assert.assertTrue(HoverTargets.isActorInteractionAction(MenuAction.WORLD_ENTITY_FIRST_OPTION));
+		Assert.assertTrue(HoverTargets.isActorInteractionAction(MenuAction.NPC_FIRST_OPTION));
 	}
 
 	@Test
 	public void recognizesAndResolvesGroundItemActions()
 	{
-		Assert.assertTrue(BillboardHoverInteractionResolver.isGroundItemAction(MenuAction.GROUND_ITEM_FIRST_OPTION));
-		Assert.assertTrue(BillboardHoverInteractionResolver.isGroundItemAction(MenuAction.ITEM_USE_ON_GROUND_ITEM));
-		Assert.assertFalse(BillboardHoverInteractionResolver.isGroundItemAction(MenuAction.WALK));
+		Assert.assertTrue(HoverTargets.isGroundItemAction(MenuAction.GROUND_ITEM_FIRST_OPTION));
+		Assert.assertTrue(HoverTargets.isGroundItemAction(MenuAction.ITEM_USE_ON_GROUND_ITEM));
+		Assert.assertFalse(HoverTargets.isGroundItemAction(MenuAction.WALK));
 
 		WorldView worldView = proxy(WorldView.class, method("getBaseX", 0), method("getBaseY", 0));
 		LocalPoint point = new LocalPoint(10 << 7, 20 << 7, worldView);
@@ -64,10 +64,10 @@ public class BillboardHoverInteractionResolverTest
 
 		Assert.assertSame(
 			item,
-			BillboardHoverInteractionResolver.groundItem(
+			HoverTargets.groundItem(
 				entry,
 				Collections.singletonList(new AbstractMap.SimpleEntry<>(
-					item, new GroundItemBillboard(0, point, 0)))));
+					item, new TrackedGroundItem(0, point, 0)))));
 	}
 
 	@Test
@@ -82,7 +82,7 @@ public class BillboardHoverInteractionResolverTest
 			method("isMenuOpen", false)
 		);
 
-		Assert.assertSame(actor, BillboardHoverInteractionResolver.hoveredActor(client));
+		Assert.assertSame(actor, HoverTargets.hoveredActor(client));
 	}
 
 	@Test
@@ -102,7 +102,7 @@ public class BillboardHoverInteractionResolverTest
 			method("getMouseCanvasPosition", new Point(40, 55))
 		);
 
-		Assert.assertSame(actor, BillboardHoverInteractionResolver.hoveredActor(client));
+		Assert.assertSame(actor, HoverTargets.hoveredActor(client));
 	}
 
 	@Test
@@ -113,8 +113,8 @@ public class BillboardHoverInteractionResolverTest
 		Player localPlayer = proxy(Player.class, method("getInteracting", playerTarget));
 		Client client = proxy(Client.class, method("getLocalPlayer", localPlayer));
 
-		Assert.assertSame(explicitActor, BillboardHoverInteractionResolver.interactedActor(client, explicitActor));
-		Assert.assertSame(playerTarget, BillboardHoverInteractionResolver.interactedActor(client, null));
+		Assert.assertSame(explicitActor, HoverTargets.interactedActor(client, explicitActor));
+		Assert.assertSame(playerTarget, HoverTargets.interactedActor(client, null));
 	}
 	@Test
 	public void objectLookupUsesWorldViewTileAndIdentityWithoutScanning()
@@ -128,15 +128,15 @@ public class BillboardHoverInteractionResolverTest
 		Client client = proxy(Client.class, method("getWorldView", view));
 		MenuEntry entry = proxy(MenuEntry.class, method("getType", MenuAction.GAME_OBJECT_FIRST_OPTION),
 			method("getWorldViewId", 7), method("getParam0", 2), method("getParam1", 3), method("getIdentifier", 42));
-		Assert.assertSame(object, BillboardHoverInteractionResolver.tileObject(client, entry));
+		Assert.assertSame(object, HoverTargets.tileObject(client, entry));
 		MenuEntry wrongId = proxy(MenuEntry.class, method("getType", MenuAction.GAME_OBJECT_FIRST_OPTION),
 			method("getParam0", 2), method("getParam1", 3), method("getIdentifier", 43));
-		Assert.assertNull(BillboardHoverInteractionResolver.tileObject(client, wrongId));
+		Assert.assertNull(HoverTargets.tileObject(client, wrongId));
 		Client missingView = proxy(Client.class);
-		Assert.assertNull(BillboardHoverInteractionResolver.tileObject(missingView, entry));
+		Assert.assertNull(HoverTargets.tileObject(missingView, entry));
 		MenuEntry invalidTile = proxy(MenuEntry.class, method("getType", MenuAction.GAME_OBJECT_FIRST_OPTION),
 			method("getParam0", -20), method("getIdentifier", 42));
-		Assert.assertNull(BillboardHoverInteractionResolver.tileObject(client, invalidTile));
+		Assert.assertNull(HoverTargets.tileObject(client, invalidTile));
 	}
 
 	@Test
@@ -154,7 +154,7 @@ public class BillboardHoverInteractionResolverTest
 			WorldView view = proxy(WorldView.class, method("getScene", scene), method("isTopLevel", true));
 			Client client = proxy(Client.class, method("getWorldView", view));
 			MenuEntry entry = proxy(MenuEntry.class, method("getType", MenuAction.WIDGET_TARGET_ON_GAME_OBJECT), method("getIdentifier", 42));
-			Assert.assertSame(object, BillboardHoverInteractionResolver.tileObject(client, entry));
+			Assert.assertSame(object, HoverTargets.tileObject(client, entry));
 		}
 	}
 
@@ -168,10 +168,10 @@ public class BillboardHoverInteractionResolverTest
 			method("getParam1", 20), method("getWorldViewId", 8));
 		MenuEntry matchingView = proxy(MenuEntry.class, method("getIdentifier", 42), method("getParam0", 10),
 			method("getParam1", 20), method("getWorldViewId", 7));
-		java.util.List<java.util.Map.Entry<TileItem, GroundItemBillboard>> tracked = Collections.singletonList(
-			new AbstractMap.SimpleEntry<>(item, new GroundItemBillboard(0, point, 0)));
-		Assert.assertNull(BillboardHoverInteractionResolver.groundItem(wrongView, tracked));
-		Assert.assertSame(item, BillboardHoverInteractionResolver.groundItem(matchingView, tracked));
+		java.util.List<java.util.Map.Entry<TileItem, TrackedGroundItem>> tracked = Collections.singletonList(
+			new AbstractMap.SimpleEntry<>(item, new TrackedGroundItem(0, point, 0)));
+		Assert.assertNull(HoverTargets.groundItem(wrongView, tracked));
+		Assert.assertSame(item, HoverTargets.groundItem(matchingView, tracked));
 	}
 
 }

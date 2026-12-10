@@ -6,9 +6,9 @@ public final class FrameUpdatePlan
 {
 	public final double qualityScale;
 	public final boolean forceActorResizeRedraw;
-	public final EnumSet<BillboardRedrawReason> redrawReasons = EnumSet.noneOf(BillboardRedrawReason.class);
-	public final BillboardUpdateState updateState;
-	public final UpdateHeuristicSnapshot snapshot;
+	public final EnumSet<RedrawReason> redrawReasons = EnumSet.noneOf(RedrawReason.class);
+	public final UpdateState updateState;
+	public final UpdateSnapshot snapshot;
 	public final int gameCycle;
 	public final int baseRefreshInterval;
 	public final double fullQualityScale;
@@ -22,8 +22,8 @@ public final class FrameUpdatePlan
 	public FrameUpdatePlan(
 		double qualityScale,
 		boolean forceActorResizeRedraw,
-		BillboardUpdateState updateState,
-		UpdateHeuristicSnapshot snapshot,
+		UpdateState updateState,
+		UpdateSnapshot snapshot,
 		int gameCycle,
 		int baseRefreshInterval,
 		double fullQualityScale,
@@ -33,7 +33,7 @@ public final class FrameUpdatePlan
 		this.forceActorResizeRedraw = forceActorResizeRedraw;
 		if (forceActorResizeRedraw)
 		{
-			redrawReasons.add(BillboardRedrawReason.ACTOR_RESIZE);
+			redrawReasons.add(RedrawReason.ACTOR_RESIZE);
 		}
 		this.updateState = updateState;
 		this.snapshot = snapshot;

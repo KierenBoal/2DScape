@@ -19,7 +19,7 @@ public class BillboardCacheStoreTest
 	@Test
 	public void putGetAndContainsUseRenderableIdentity()
 	{
-		BillboardCacheStore store = new BillboardCacheStore();
+		SpriteCache store = new SpriteCache();
 		Renderable renderable = TestProxies.proxy(Renderable.class);
 		CachedBillboard cached = cached(new TrackingImage(), 10L);
 
@@ -33,7 +33,7 @@ public class BillboardCacheStoreTest
 	@Test
 	public void replacementRemovalAndClearFlushOwnedImages()
 	{
-		BillboardCacheStore store = new BillboardCacheStore();
+		SpriteCache store = new SpriteCache();
 		Renderable firstKey = TestProxies.proxy(Renderable.class);
 		Renderable secondKey = TestProxies.proxy(Renderable.class);
 		TrackingImage replacedImage = new TrackingImage();
@@ -55,7 +55,7 @@ public class BillboardCacheStoreTest
 	@Test
 	public void expirationUsesIdleTtlAndFlushesExpiredEntries()
 	{
-		BillboardCacheStore store = new BillboardCacheStore();
+		SpriteCache store = new SpriteCache();
 		Renderable expiredKey = TestProxies.proxy(Renderable.class);
 		Renderable liveKey = TestProxies.proxy(Renderable.class);
 		TrackingImage expiredImage = new TrackingImage();

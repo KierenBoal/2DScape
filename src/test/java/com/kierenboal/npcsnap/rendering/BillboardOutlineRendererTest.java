@@ -13,7 +13,7 @@ public class BillboardOutlineRendererTest
 		boolean solidOutline, boolean highlightInline, boolean shadowInline,
 		boolean solidInline, Color color)
 	{
-		BillboardOutlineRenderer.applyOutline(image, new BillboardOutlineRenderer.Scratch(), highlightOutline,
+		OutlineRenderer.applyOutline(image, new OutlineRenderer.Scratch(), highlightOutline,
 			shadowOutline, solidOutline, highlightInline, shadowInline, solidInline, color);
 	}
 

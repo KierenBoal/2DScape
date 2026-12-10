@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.SpriteColors;
 import java.util.Arrays;
 
 /** Scene colours must use renderer lighting, not the sprite's artistic colour picker. */
@@ -27,10 +28,7 @@ final class SceneryFaceColors
 			if (!hasColor(colors2, face) || !hasColor(colors3, face)) return first;
 			int second = overriddenRgb(colors2[face], overrideHue, overrideSaturation, overrideLuminance, overrideAmount);
 			int third = overriddenRgb(colors3[face], overrideHue, overrideSaturation, overrideLuminance, overrideAmount);
-			int red = (((first >>> 16) & 255) + ((second >>> 16) & 255) + ((third >>> 16) & 255)) / 3;
-			int green = (((first >>> 8) & 255) + ((second >>> 8) & 255) + ((third >>> 8) & 255)) / 3;
-			int blue = ((first & 255) + (second & 255) + (third & 255)) / 3;
-			return (red << 16) | (green << 8) | blue;
+			return SpriteColors.averageRgb(first, second, third);
 		}
 		if (hasColor(colors3, face)) return overriddenRgb(colors3[face], overrideHue, overrideSaturation, overrideLuminance, overrideAmount);
 		if (hasColor(colors2, face)) return overriddenRgb(colors2[face], overrideHue, overrideSaturation, overrideLuminance, overrideAmount);
@@ -43,19 +41,7 @@ final class SceneryFaceColors
 
 	private int overriddenRgb(int hsl, int hue, int saturation, int luminance, int amount)
 	{
-		if (amount > 0)
-		{
-			int h = component((hsl >>> 10) & 63, hue, amount);
-			int s = component((hsl >>> 7) & 7, saturation, amount);
-			int l = component(hsl & 127, luminance, amount);
-			hsl = ((h << 10) | (s << 7) | l) & 0xFFFF;
-		}
-		return rgb(hsl);
-	}
-
-	private static int component(int current, int replacement, int amount)
-	{
-		return replacement == -1 ? current : current + ((replacement - current) * amount >> 7);
+		return rgb(amount > 0 ? SpriteColors.overridePackedHsl(hsl, hue, saturation, luminance, amount) : hsl);
 	}
 
 	int rgb(int packedHsl)

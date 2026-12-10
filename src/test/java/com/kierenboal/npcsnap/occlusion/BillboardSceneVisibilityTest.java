@@ -7,8 +7,8 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
+import com.kierenboal.npcsnap.rendering.TextureResolver;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Projection;
@@ -32,7 +32,7 @@ public class BillboardSceneVisibilityTest
     {
         AtomicReference<DrawCallbacks> callbacks = new AtomicReference<>(new Renderer());
         DrawCallbacks base = callbacks.get();
-        BillboardSceneVisibility visibility = new BillboardSceneVisibility(callbacks::get, callbacks::set);
+        SceneVisibility visibility = new SceneVisibility(callbacks::get, callbacks::set);
         visibility.beginFrame();
         DrawCallbacks observer = callbacks.get();
         assertTrue(observer instanceof java.util.function.Supplier);
@@ -40,18 +40,18 @@ public class BillboardSceneVisibilityTest
         callbacks.set(partner);
         visibility.beginFrame();
         assertSame(partner, callbacks.get());
-        assertSame(base, BillboardSceneVisibility.renderer(partner));
+        assertSame(base, SceneVisibility.renderer(partner));
         visibility.stop();
         assertSame(base, callbacks.get());
         visibility.beginFrame();
-        assertSame(base, BillboardSceneVisibility.renderer(callbacks.get()));
+        assertSame(base, SceneVisibility.renderer(callbacks.get()));
     }
 
 	@Test
 	public void diagnosticsExplainUnavailableRoofState()
 	{
 		TestClient client = new TestClient();
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
+		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		Scene scene = proxy(Scene.class);
 		visibility.beginFrame();
 		assertEquals("unavailable:no-renderer-callbacks", visibility.describe(scene));
@@ -68,7 +68,7 @@ public class BillboardSceneVisibilityTest
 		TestClient client = new TestClient();
 		Renderer renderer = new Renderer();
 		client.callbacks = renderer;
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
+		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		Scene scene = proxy(Scene.class, method("getWorldViewId", 7));
 		Renderable renderable = proxy(Renderable.class);
 		Model model = proxy(Model.class);
@@ -94,7 +94,7 @@ public class BillboardSceneVisibilityTest
 		TestClient client = new TestClient();
 		Renderer renderer = new Renderer();
 		client.callbacks = renderer;
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
+		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		Scene scene = proxy(Scene.class, method("getWorldViewId", 7));
 		Renderable renderable = proxy(Renderable.class);
 		Model model = proxy(Model.class);
@@ -118,7 +118,7 @@ public class BillboardSceneVisibilityTest
 		TestClient client = new TestClient();
 		Renderer renderer = new Renderer();
 		client.callbacks = renderer;
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
+		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		Scene scene = proxy(Scene.class, method("getWorldViewId", 7));
 		Renderable facility = proxy(Renderable.class), sail = proxy(Renderable.class);
 		Model facilityModel = proxy(Model.class), sailModel = proxy(Model.class);
@@ -143,7 +143,7 @@ public class BillboardSceneVisibilityTest
 	{
 		TestClient client = new TestClient();
 		client.callbacks = new Renderer();
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
+		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		float[] matrix = {0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 512, -100, 1024, 1};
 		FloatProjection projection = proxy(FloatProjection.class, method("getProjection", matrix));
 		Scene scene = proxy(Scene.class, method("getWorldViewId", 7));
@@ -165,16 +165,16 @@ public class BillboardSceneVisibilityTest
 	{
 		TestClient client = new TestClient();
 		client.callbacks = new Renderer();
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
+		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		Client api = proxy(Client.class, method("isGpu", true));
-		BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(api,
-			proxy(NpcSnapConfig.class), new BillboardDepthCalculator(api),
-			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(api));
+		WorldOcclusionCollector collector = new WorldOcclusionCollector(api,
+			proxy(NpcSnapConfig.class), new SceneProjection(api),
+			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(api));
 		byte[][][] flags = new byte[4][16][16];
 		int[][][] roofs = new int[4][16][16];
 		Scene scene = proxy(Scene.class, method("getWorldViewId", 7), method("getExtendedTileSettings", flags), method("getRoofs", roofs));
 		Tile upper = proxy(Tile.class, method("getPlane", 1), method("getSceneLocation", new Point(2, 9)));
-		BillboardWorldOcclusionCollector.TileCandidate candidate = BillboardWorldOcclusionCollector.TileCandidate.direct(upper, 1, true);
+		WorldOcclusionCollector.TileCandidate candidate = WorldOcclusionCollector.TileCandidate.direct(upper, 1, true);
 		visibility.beginFrame();
 		client.callbacks.preSceneDraw(scene, (Projection) null, 0, 0, 0, 0, 0, 0, 0, 0, Set.of());
 		assertFalse(collector.upperPlaneVisibility(scene, candidate, 0, false).accepted);
@@ -192,19 +192,19 @@ public class BillboardSceneVisibilityTest
 	{
 		TestClient client = new TestClient();
 		client.callbacks = new Renderer();
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
+		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		Client api = proxy(Client.class, method("isGpu", true));
-		BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(api,
-			proxy(NpcSnapConfig.class), new BillboardDepthCalculator(api),
-			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(api));
+		WorldOcclusionCollector collector = new WorldOcclusionCollector(api,
+			proxy(NpcSnapConfig.class), new SceneProjection(api),
+			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(api));
 		byte[][][] flags = new byte[4][104][104];
 		int[][][] roofs = new int[4][104][104];
 		roofs[0][2][2] = 42;
 		Scene scene = proxy(Scene.class, method("getExtendedTileSettings", flags), method("getRoofs", roofs));
 		Tile upper = proxy(Tile.class, method("getPlane", 1), method("getSceneLocation", new Point(2, 2)));
 		Tile linked = proxy(Tile.class, method("getPlane", 3), method("getSceneLocation", new Point(2, 2)));
-		BillboardWorldOcclusionCollector.TileCandidate direct = BillboardWorldOcclusionCollector.TileCandidate.direct(upper, 1, false);
-		BillboardWorldOcclusionCollector.TileCandidate bridge = BillboardWorldOcclusionCollector.TileCandidate.bridge(linked, 0);
+		WorldOcclusionCollector.TileCandidate direct = WorldOcclusionCollector.TileCandidate.direct(upper, 1, false);
+		WorldOcclusionCollector.TileCandidate bridge = WorldOcclusionCollector.TileCandidate.bridge(linked, 0);
 		visibility.beginFrame();
 		client.callbacks.preSceneDraw(scene, (Projection) null, 0, 0, 0, 0, 0, 0, 0, 3, Set.of(42));
 		assertFalse(collector.upperPlaneVisibility(scene, direct, 0, false).accepted);
@@ -223,15 +223,15 @@ public class BillboardSceneVisibilityTest
 	@Test
 	public void selectiveRoofsAndNativeFloorRangeUseRendererDecisions()
 	{
-		BillboardSceneVisibility.Snapshot selective = new BillboardSceneVisibility.Snapshot(0, 0, 3, Set.of(42));
+		SceneVisibility.Snapshot selective = new SceneVisibility.Snapshot(0, 0, 3, Set.of(42));
 		assertFalse(selective.visible(1, 42));
 		assertTrue(selective.visible(1, 17));
 		assertTrue(selective.visible(2, 0));
 		assertTrue(selective.visible(0, 42));
-		BillboardSceneVisibility.Snapshot nativeRemoval = new BillboardSceneVisibility.Snapshot(0, 0, 0, Set.of());
+		SceneVisibility.Snapshot nativeRemoval = new SceneVisibility.Snapshot(0, 0, 0, Set.of());
 		assertFalse(nativeRemoval.visible(1, 0));
 		assertTrue(nativeRemoval.visible(0, 0)); // Includes linked geometry and VIS_BELOW.
-		assertFalse(new BillboardSceneVisibility.Snapshot(1, 1, 3, Set.of()).visible(0, 0));
+		assertFalse(new SceneVisibility.Snapshot(1, 1, 3, Set.of()).visible(0, 0));
 	}
 
 	@Test
@@ -239,17 +239,17 @@ public class BillboardSceneVisibilityTest
 	{
 		TestClient client = new TestClient();
 		client.callbacks = new Renderer();
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
+		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		Client api = proxy(Client.class, method("isGpu", true));
-		BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(api,
-			proxy(NpcSnapConfig.class), new BillboardDepthCalculator(api),
-			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(api));
+		WorldOcclusionCollector collector = new WorldOcclusionCollector(api,
+			proxy(NpcSnapConfig.class), new SceneProjection(api),
+			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(api));
 		byte[][][] flags = new byte[4][104][104];
 		flags[1][59][40] = Constants.TILE_FLAG_UNDER_ROOF;
 		Scene scene = proxy(Scene.class, method("getExtendedTileSettings", flags),
 			method("getRoofs", new int[4][104][104]));
 		Tile roof = proxy(Tile.class, method("getPlane", 2), method("getSceneLocation", new Point(59, 40)));
-		BillboardWorldOcclusionCollector.TileCandidate candidate = BillboardWorldOcclusionCollector.TileCandidate.direct(roof, 2, false);
+		WorldOcclusionCollector.TileCandidate candidate = WorldOcclusionCollector.TileCandidate.direct(roof, 2, false);
 		visibility.beginFrame(); // BeforeRender: target selection only; roof state is not ready.
 		assertNull(visibility.snapshot(scene));
 		client.callbacks.preSceneDraw(scene, (Projection) null, 0, 0, 0, 0, 0, 0, 1, 1, Set.of());
@@ -266,11 +266,11 @@ public class BillboardSceneVisibilityTest
 		TestClient client = new TestClient();
 		Renderer renderer = new Renderer();
 		client.callbacks = renderer;
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
+		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		Scene scene = proxy(Scene.class);
 		visibility.beginFrame();
 		DrawCallbacks wrapper = client.callbacks;
-		assertSame(renderer, BillboardSceneVisibility.renderer(wrapper));
+		assertSame(renderer, SceneVisibility.renderer(wrapper));
 		Set<Integer> roofs = new HashSet<>(Set.of(42));
 		wrapper.preSceneDraw(scene, (Projection) null, 1, 2, 3, 4, 5, 0, 0, 3, roofs);
 		assertEquals(1, renderer.sceneCalls);
@@ -296,7 +296,7 @@ public class BillboardSceneVisibilityTest
 	public void rendererSwitchAndShutdownPreserveCallbackOwnership()
 	{
 		TestClient client = new TestClient();
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
+		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		visibility.beginFrame();
 		assertNull(client.callbacks);
 		client.callbacks = new Renderer();
@@ -321,12 +321,12 @@ public class BillboardSceneVisibilityTest
 		client.callbacks = gpu;
 		AtomicReference<GameState> state = new AtomicReference<>(GameState.LOGGED_IN);
 		List<DrawCallbacks> writes = new ArrayList<>();
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(
+		SceneVisibility visibility = new SceneVisibility(
 			() -> client.callbacks, value -> { writes.add(value); client.callbacks = value; },
 			state::get, task -> task.getAsBoolean());
 
 		visibility.beginFrame();
-		assertSame(gpu, BillboardSceneVisibility.renderer(client.callbacks));
+		assertSame(gpu, SceneVisibility.renderer(client.callbacks));
 		assertEquals(1, writes.size());
 		client.callbacks = hd;
 		state.set(GameState.LOADING);
@@ -339,7 +339,7 @@ public class BillboardSceneVisibilityTest
 		visibility.beginFrame();
 		assertNotSame(hd, client.callbacks);
 		assertEquals(2, writes.size());
-		assertSame(hd, BillboardSceneVisibility.renderer(client.callbacks));
+		assertSame(hd, SceneVisibility.renderer(client.callbacks));
 		Scene scene = proxy(Scene.class);
 		client.callbacks.preSceneDraw(scene, (Projection) null, 0, 0, 0, 0, 0, 0, 0, 3, Set.of(42));
 		assertFalse(visibility.snapshot(scene).visible(1, 42));
@@ -355,7 +355,7 @@ public class BillboardSceneVisibilityTest
 		client.callbacks = renderer;
 		AtomicReference<GameState> state = new AtomicReference<>(GameState.LOGGED_IN);
 		List<BooleanSupplier> queued = new ArrayList<>();
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(
+		SceneVisibility visibility = new SceneVisibility(
 			() -> client.callbacks, value -> client.callbacks = value, state::get, queued::add);
 
 		visibility.beginFrame();
@@ -376,7 +376,7 @@ public class BillboardSceneVisibilityTest
 		Renderer renderer = new Renderer();
 		client.callbacks = renderer;
 		List<BooleanSupplier> queued = new ArrayList<>();
-		BillboardSceneVisibility visibility = new BillboardSceneVisibility(
+		SceneVisibility visibility = new SceneVisibility(
 			() -> client.callbacks,
 			value -> client.callbacks = value,
 			() -> GameState.LOGGED_IN,

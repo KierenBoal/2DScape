@@ -65,11 +65,11 @@ public class BillboardTargetModelsTest
 	public void tileObjectTargetUsesFirstAvailablePartLocation()
 	{
 		LocalPoint point = point(128, 256);
-		ObservedTileObject observed = new ObservedTileObject(
+		ObjectObservation observed = new ObjectObservation(
 			null,
-			List.of(new ObjectRenderablePart(null, null, 2, Integer.MIN_VALUE), new ObjectRenderablePart(null, point, 2, Integer.MIN_VALUE)),
-			ClassifiedObjectType.EFFECT);
-		BillboardTarget target = BillboardTarget.forTileObject(observed, 5d);
+			List.of(new RenderablePart(null, null, 2, Integer.MIN_VALUE), new RenderablePart(null, point, 2, Integer.MIN_VALUE)),
+			ObjectClassification.EFFECT);
+		SpriteTarget target = SpriteTarget.forTileObject(observed, 5d);
 
 		assertNotNull(target.priorityTileKey);
 		assertEquals(PriorityTileKey.of(point, 2, target.getRenderPriority()), target.priorityTileKey);

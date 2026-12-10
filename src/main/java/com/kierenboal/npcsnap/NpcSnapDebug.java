@@ -1,9 +1,9 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
-import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
-import com.kierenboal.npcsnap.state.BillboardPerformanceMetrics;
-import com.kierenboal.npcsnap.state.BillboardRedrawReason;
+import com.kierenboal.npcsnap.rendering.DrawGeometry;
+import com.kierenboal.npcsnap.rendering.RenderResult;
+import com.kierenboal.npcsnap.state.RenderMetrics;
+import com.kierenboal.npcsnap.state.RedrawReason;
 import com.kierenboal.npcsnap.state.CachedBillboard;
 
 import java.awt.BasicStroke;
@@ -45,7 +45,7 @@ public class NpcSnapDebug
 	private final Map<Actor, FrameDebugInfo> actorFrames = new IdentityHashMap<>();
 
 	// Rows are immutable and replaced together when a new timing snapshot is published.
-	private final Map<BillboardPerformanceMetrics.MetricRow, String[]> metricLabels = new WeakHashMap<>();
+	private final Map<RenderMetrics.MetricRow, String[]> metricLabels = new WeakHashMap<>();
 
 	@Inject
 	public NpcSnapDebug(NpcSnapConfig config)
@@ -58,7 +58,7 @@ public class NpcSnapDebug
 		actorFrames.clear();
 	}
 
-	void recordBillboardRedraw(CachedBillboard current, Collection<BillboardRedrawReason> reasons)
+	void recordBillboardRedraw(CachedBillboard current, Collection<RedrawReason> reasons)
 	{
 		current.markDebugFrameRedrawn(reasons);
 	}
@@ -89,7 +89,7 @@ public class NpcSnapDebug
 		return state;
 	}
 
-	void drawShadowBounds(Graphics2D graphics, BillboardRenderResult shadow)
+	void drawShadowBounds(Graphics2D graphics, RenderResult shadow)
 	{
 		if (!config.debugDrawBillboardOutline() || shadow == null) return;
 		Color color = graphics.getColor();
@@ -98,7 +98,7 @@ public class NpcSnapDebug
 		{
 			graphics.setColor(Color.CYAN);
 			graphics.setStroke(new BasicStroke(1));
-			for (BillboardRenderResult layer = shadow; layer != null; layer = layer.shadow)
+			for (RenderResult layer = shadow; layer != null; layer = layer.shadow)
 				if (layer.geometry != null) graphics.drawPolygon(layer.geometry.polygon());
 		}
 		finally
@@ -110,7 +110,7 @@ public class NpcSnapDebug
 
 	void drawBillboardDebugForeground(Graphics2D graphics, RenderDebug renderDebug)
 	{
-		Rectangle bounds = renderDebug.bounds;
+		Rectangle bounds = renderDebug.geometry != null ? renderDebug.geometry.bounds : null;
 		if (bounds == null)
 		{
 			return;
@@ -119,53 +119,53 @@ public class NpcSnapDebug
 		boolean drawBounds = config.debugDrawBillboardOutline();
 		if (drawBounds)
 		{
-			int size = 1;
-			Stroke stroke = graphics.getStroke();
-			graphics.setStroke(new BasicStroke(size));
-			graphics.setColor(BILLBOARD_RED);
-			if (renderDebug.geometry != null && (renderDebug.geometry.isSheared() || renderDebug.geometry.projectedQuad != null))
+			if (renderDebug.geometry.isSheared() || renderDebug.geometry.projectedQuad != null)
 			{
+				Stroke stroke = graphics.getStroke();
+				graphics.setStroke(new BasicStroke(1));
+				graphics.setColor(BILLBOARD_RED);
 				graphics.drawPolygon(renderDebug.geometry.polygon());
+				graphics.setStroke(stroke);
 			}
 			else
 			{
-				graphics.drawRect(bounds.x - (size / 2), bounds.y - (size / 2), bounds.width + size, bounds.height + size);
+				drawDebugRect(graphics, bounds, 1, 0, 1, BILLBOARD_RED);
 			}
-			graphics.setStroke(stroke);
-		}
-		
-		if (config.debugShowFrameRedraws() && renderDebug.readyToRedraw)
-		{
-			int size = 2;
-			Stroke stroke = graphics.getStroke();
-			graphics.setStroke(new BasicStroke(size));
-			graphics.setColor(renderDebug.readyToRedrawColor != null ? renderDebug.readyToRedrawColor : READY_TO_REDRAW_MAGENTA);
-			graphics.drawRect(bounds.x - size, bounds.y - size, bounds.width + (size * 2), bounds.height + (size * 2));
-			graphics.setStroke(stroke);
 		}
 
-		if (config.debugShowFrameRedraws() && renderDebug.redrawOutlineWidth > 0)
+		if (config.debugShowFrameRedraws())
 		{
-			int size = renderDebug.redrawOutlineWidth;
-			Stroke stroke = graphics.getStroke();
-			graphics.setStroke(new BasicStroke(size));
-			graphics.setColor(frameRedrawColor(renderDebug));
-			graphics.drawRect(bounds.x + (size / 2), bounds.y + (size / 2), bounds.width - size, bounds.height - size);
-			graphics.setStroke(stroke);
-			String reasons = BillboardRedrawReason.format(renderDebug.redrawReasons);
-			if (!reasons.isEmpty())
+			if (renderDebug.readyToRedraw)
 			{
-				drawRedrawReasons(graphics, reasons, bounds);
+				Color color = renderDebug.readyToRedrawColor != null ? renderDebug.readyToRedrawColor : READY_TO_REDRAW_MAGENTA;
+				drawDebugRect(graphics, bounds, 2, -2, 4, color);
+			}
+			int width = renderDebug.redrawOutlineWidth;
+			if (width > 0)
+			{
+				drawDebugRect(graphics, bounds, width, width / 2, -width, frameRedrawColor(renderDebug));
+				String reasons = RedrawReason.format(renderDebug.redrawReasons);
+				if (!reasons.isEmpty()) drawRedrawReasons(graphics, reasons, bounds);
 			}
 		}
 
 		if (drawBounds)
 		{
-			drawCenteredText(graphics, Integer.toString(renderDebug.paintOrder), bounds.x + (bounds.width / 2), bounds.y + (bounds.height / 2));
+			drawCenteredText(graphics, Integer.toString(renderDebug.paintOrder),
+				bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
 		}
 	}
 
-	void drawPerformanceMetrics(Graphics2D graphics, Rectangle viewport, List<BillboardPerformanceMetrics.MetricRow> rows)
+	private static void drawDebugRect(Graphics2D graphics, Rectangle bounds, int strokeWidth, int inset, int sizeChange, Color color)
+	{
+		Stroke stroke = graphics.getStroke();
+		graphics.setStroke(new BasicStroke(strokeWidth));
+		graphics.setColor(color);
+		graphics.drawRect(bounds.x + inset, bounds.y + inset, bounds.width + sizeChange, bounds.height + sizeChange);
+		graphics.setStroke(stroke);
+	}
+
+	void drawPerformanceMetrics(Graphics2D graphics, Rectangle viewport, List<RenderMetrics.MetricRow> rows)
 	{
 		if (graphics == null || viewport == null || rows == null)
 		{
@@ -194,7 +194,7 @@ public class NpcSnapDebug
 		}
 	}
 
-	private void drawPerformanceTable(Graphics2D graphics, Rectangle viewport, List<BillboardPerformanceMetrics.MetricRow> rows)
+	private void drawPerformanceTable(Graphics2D graphics, Rectangle viewport, List<RenderMetrics.MetricRow> rows)
 	{
 		FontMetrics metrics = graphics.getFontMetrics();
 		int padding = 5;
@@ -207,7 +207,7 @@ public class NpcSnapDebug
 		{
 			columnWidths[column] = metrics.stringWidth(METRIC_HEADERS[column]);
 		}
-		for (BillboardPerformanceMetrics.MetricRow row : rows)
+		for (RenderMetrics.MetricRow row : rows)
 		{
 			String[] values = metricLabels.computeIfAbsent(row, this::metricValues);
 			for (int column = 0; column < values.length; column++)
@@ -236,7 +236,7 @@ public class NpcSnapDebug
 		boolean[] hotspotRows = highestTotalTimeRows(rows);
 		for (int i = 0; i < rows.size(); i++)
 		{
-			BillboardPerformanceMetrics.MetricRow row = rows.get(i);
+			RenderMetrics.MetricRow row = rows.get(i);
 			if (row == null)
 			{
 				continue;
@@ -281,7 +281,7 @@ public class NpcSnapDebug
 		return font.deriveFont(Font.BOLD, 12.0f);
 	}
 
-	private String indentedMetricName(BillboardPerformanceMetrics.MetricRow row)
+	private String indentedMetricName(RenderMetrics.MetricRow row)
 	{
 		int spaces = Math.max(0, row.depth) * 2;
 		StringBuilder builder = new StringBuilder(spaces + row.name.length());
@@ -305,13 +305,13 @@ public class NpcSnapDebug
 		return columnX;
 	}
 
-	private boolean[] highestTotalTimeRows(List<BillboardPerformanceMetrics.MetricRow> rows)
+	private boolean[] highestTotalTimeRows(List<RenderMetrics.MetricRow> rows)
 	{
 		boolean[] hotspots = new boolean[rows.size()];
 		List<Integer> candidates = new ArrayList<>();
 		for (int index = 0; index < rows.size(); index++)
 		{
-			BillboardPerformanceMetrics.MetricRow row = rows.get(index);
+			RenderMetrics.MetricRow row = rows.get(index);
 			if (row != null && row.depth > 0)
 			{
 				candidates.add(index);
@@ -325,7 +325,7 @@ public class NpcSnapDebug
 		return hotspots;
 	}
 
-	private String[] metricValues(BillboardPerformanceMetrics.MetricRow row)
+	private String[] metricValues(RenderMetrics.MetricRow row)
 	{
 		return new String[]
 		{
@@ -347,43 +347,24 @@ public class NpcSnapDebug
 		int green = 0;
 		int blue = 0;
 		
-		if (pattern == 0)
+		switch (pattern)
 		{
-			red = brightColorChannel(seed, 0);
-		}
-		
-		if (pattern == 1)
-		{
-			green = brightColorChannel(seed, 8);
-		}
-		
-		if (pattern == 2)
-		{
-			blue = brightColorChannel(seed, 16);
-		}
-		
-		if (pattern == 3)
-		{
-			red = brightColorChannel(seed, 0);
-			green = brightColorChannel(seed, 8);
-		}
-		
-		if (pattern == 4)
-		{
-			red = brightColorChannel(seed, 0);
-			blue = brightColorChannel(seed, 8);
-		}
-		
-		if (pattern == 5)
-		{
-			green = brightColorChannel(seed, 0);
-			blue = brightColorChannel(seed, 8);
-		}
-		
-		if (pattern == 6)
-		{
-			red = brightColorChannel(seed, 0);
-			blue = brightColorChannel(seed, 8);
+			case 0: red = brightColorChannel(seed, 0); break;
+			case 1: green = brightColorChannel(seed, 8); break;
+			case 2: blue = brightColorChannel(seed, 16); break;
+			case 3:
+				red = brightColorChannel(seed, 0);
+				green = brightColorChannel(seed, 8);
+				break;
+			case 4:
+			case 6:
+				red = brightColorChannel(seed, 0);
+				blue = brightColorChannel(seed, 8);
+				break;
+			case 5:
+				green = brightColorChannel(seed, 0);
+				blue = brightColorChannel(seed, 8);
+				break;
 		}
 
 		return new Color(red, green, blue, 255);
@@ -539,48 +520,17 @@ public class NpcSnapDebug
 		graphics.setFont(oldFont);
 	}
 
+	@RequiredArgsConstructor(access = lombok.AccessLevel.PACKAGE)
 	static final class RenderDebug
 	{
-		private final Rectangle bounds;
-		private final BillboardDrawGeometry geometry;
+		private final DrawGeometry geometry;
 		private final int paintOrder;
 		private final int redrawOutlineWidth;
 		private final int redrawColorSeed;
 		private final boolean readyToRedraw;
 		private final Color readyToRedrawColor;
-		private final Collection<BillboardRedrawReason> redrawReasons;
+		private final Collection<RedrawReason> redrawReasons;
 
-		private RenderDebug(
-			BillboardDrawGeometry geometry,
-			int paintOrder,
-			int redrawOutlineWidth,
-			int redrawColorSeed,
-			boolean readyToRedraw,
-			Color readyToRedrawColor,
-			Collection<BillboardRedrawReason> redrawReasons
-		)
-		{
-			this.geometry = geometry;
-			this.bounds = geometry != null ? geometry.bounds : null;
-			this.paintOrder = paintOrder;
-			this.redrawOutlineWidth = redrawOutlineWidth;
-			this.redrawColorSeed = redrawColorSeed;
-			this.readyToRedraw = readyToRedraw;
-			this.readyToRedrawColor = readyToRedrawColor;
-			this.redrawReasons = redrawReasons;
-		}
-
-		static RenderDebug forGeometry(
-			BillboardDrawGeometry geometry,
-			int paintOrder,
-			int redrawOutlineWidth,
-			int redrawColorSeed,
-			boolean readyToRedraw,
-			Color readyToRedrawColor,
-			Collection<BillboardRedrawReason> redrawReasons)
-		{
-			return new RenderDebug(geometry, paintOrder, redrawOutlineWidth, redrawColorSeed, readyToRedraw, readyToRedrawColor, redrawReasons);
-		}
 	}
 
 	@RequiredArgsConstructor(access = lombok.AccessLevel.PRIVATE)

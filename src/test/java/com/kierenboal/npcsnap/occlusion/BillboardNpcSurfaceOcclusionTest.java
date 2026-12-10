@@ -1,7 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
-import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
-import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
+import com.kierenboal.npcsnap.rendering.SceneProjection;
+import com.kierenboal.npcsnap.rendering.RenderRequest;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
 import java.util.Arrays;
 import net.runelite.api.Client;
@@ -68,7 +68,7 @@ public class BillboardNpcSurfaceOcclusionTest
 		assertEquals(Integer.MAX_VALUE, cutoff(client, request(20, -10)));
 		assertEquals(Integer.MAX_VALUE, cutoff(client, null));
 		addSurface();
-		BillboardRenderRequest player = new BillboardRenderRequest(proxy(Player.class), proxy(Model.class), location,
+		RenderRequest player = new RenderRequest(proxy(Player.class), proxy(Model.class), location,
 			0, -10, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
 		assertEquals(Integer.MAX_VALUE, cutoff(client, player));
 		tiles[0][4][8] = proxy(Tile.class); // Empty scene tile is not an occluding surface.
@@ -81,21 +81,21 @@ public class BillboardNpcSurfaceOcclusionTest
 		addSurface();
 		WorldView nested = proxy(WorldView.class, method("getId", 1), method("contains", true), method("getScene", scene));
 		NPC npc = proxy(NPC.class, method("getWorldView", nested));
-		BillboardRenderRequest request = new BillboardRenderRequest(npc, proxy(Model.class, method("getBottomY", 20)), location,
+		RenderRequest request = new RenderRequest(npc, proxy(Model.class, method("getBottomY", 20)), location,
 			0, -10, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
 		assertEquals(Integer.MAX_VALUE, cutoff(client, request));
 	}
 
-	private int cutoff(Client client, BillboardRenderRequest request)
+	private int cutoff(Client client, RenderRequest request)
 	{
-		return BillboardNpcSurfaceOcclusion.firstOccludedRow(client, new BillboardDepthCalculator(client), request);
+		return NpcSurfaceClip.firstOccludedRow(client, new SceneProjection(client), request);
 	}
 
-	private BillboardRenderRequest request(int bottomY, int verticalOffset)
+	private RenderRequest request(int bottomY, int verticalOffset)
 	{
 		NPC npc = proxy(NPC.class, method("getWorldView", view));
 		Model model = proxy(Model.class, method("getBottomY", bottomY));
-		return new BillboardRenderRequest(npc, model, location,
+		return new RenderRequest(npc, model, location,
 			0, verticalOffset, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
 	}
 

@@ -15,9 +15,9 @@ public class BillboardAppearanceStateTest
 	@Test
 	public void textureBrightnessMultipliesConfiguredLightBoost()
 	{
-		assertEquals(125, BillboardBrightness.effectiveLightBoostPercent(clientAtBrightness(0.9d), 125));
-		assertEquals(188, BillboardBrightness.effectiveLightBoostPercent(clientAtBrightness(0.75d), 125));
-		assertEquals(250, BillboardBrightness.effectiveLightBoostPercent(clientAtBrightness(0.6d), 125));
+		assertEquals(125, SpriteBrightness.effectiveLightBoostPercent(clientAtBrightness(0.9d), 125));
+		assertEquals(188, SpriteBrightness.effectiveLightBoostPercent(clientAtBrightness(0.75d), 125));
+		assertEquals(250, SpriteBrightness.effectiveLightBoostPercent(clientAtBrightness(0.6d), 125));
 	}
 
 	@Test
@@ -29,10 +29,10 @@ public class BillboardAppearanceStateTest
 		Model ordinary = model((byte) 0);
 		Model retro = new OwnedModel(model((byte) 0));
 
-		assertEquals(180, BillboardBrightness.configuredLightBoostPercent(config, ordinary));
-		assertEquals(64, BillboardBrightness.configuredLightBoostPercent(config, retro));
-		assertEquals(360, BillboardBrightness.effectiveLightBoostPercent(clientAtBrightness(0.6d), config, ordinary));
-		assertEquals(128, BillboardBrightness.effectiveLightBoostPercent(clientAtBrightness(0.6d), config, retro));
+		assertEquals(180, SpriteBrightness.configuredLightBoostPercent(config, ordinary));
+		assertEquals(64, SpriteBrightness.configuredLightBoostPercent(config, retro));
+		assertEquals(360, SpriteBrightness.effectiveLightBoostPercent(clientAtBrightness(0.6d), config, ordinary));
+		assertEquals(128, SpriteBrightness.effectiveLightBoostPercent(clientAtBrightness(0.6d), config, retro));
 	}
 
 	@Test
@@ -50,9 +50,9 @@ public class BillboardAppearanceStateTest
 		int original = (1 << 10) | (2 << 7) | 3;
 		int expected = (44 << 10) | (6 << 7) | 99;
 
-		assertEquals(original, BillboardColorUtils.applyHslOverride(original, defaultModel));
-		assertEquals(expected, BillboardColorUtils.applyHslOverride(original, tintedModel));
-		assertNotEquals(BillboardModelStateHash.hash(defaultModel), BillboardModelStateHash.hash(tintedModel));
+		assertEquals(original, SpriteColors.applyHslOverride(original, defaultModel));
+		assertEquals(expected, SpriteColors.applyHslOverride(original, tintedModel));
+		assertNotEquals(ModelStateHash.hash(defaultModel), ModelStateHash.hash(tintedModel));
 	}
 
 	@Test
@@ -65,7 +65,7 @@ public class BillboardAppearanceStateTest
 			TestProxies.method("getOverrideLuminance", (byte) 100));
 		int original = (12 << 10) | (3 << 7) | 20;
 		int expected = (12 << 10) | (3 << 7) | 60;
-		assertEquals(expected, BillboardColorUtils.applyHslOverride(original, tint));
+		assertEquals(expected, SpriteColors.applyHslOverride(original, tint));
 	}
 
 	private static Client clientAtBrightness(double brightness)

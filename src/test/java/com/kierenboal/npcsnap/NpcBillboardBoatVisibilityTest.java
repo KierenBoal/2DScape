@@ -1,7 +1,7 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.occlusion.BillboardOcclusionQuality;
-import com.kierenboal.npcsnap.targeting.BillboardWorldViewVisibility;
+import com.kierenboal.npcsnap.occlusion.OcclusionQuality;
+import com.kierenboal.npcsnap.targeting.WorldViewVisibility;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
 import java.awt.image.BufferedImage;
@@ -123,10 +123,10 @@ public class NpcBillboardBoatVisibilityTest
 				@Override public boolean applyToGraphicsObjects() { return false; }
 				@Override public boolean applyToGroundItems() { return false; }
 				@Override public boolean useRetroOverheads() { return false; }
-				@Override public BillboardOcclusionQuality billboardOcclusionQuality() { return BillboardOcclusionQuality.OFF; }
+				@Override public OcclusionQuality billboardOcclusionQuality() { return OcclusionQuality.OFF; }
 			};
 			overlay = new NpcBillboardOverlay(client, null, config, new NpcSnapDebug(config),
-				null, new BillboardWorldViewVisibility(client, callbacks));
+				null, new WorldViewVisibility(client, callbacks));
 		}
 
 		private int drawnPixels()

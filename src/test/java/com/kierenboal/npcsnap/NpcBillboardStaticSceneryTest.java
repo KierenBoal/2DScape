@@ -1,6 +1,6 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.occlusion.BillboardOcclusionQuality;
+import com.kierenboal.npcsnap.occlusion.OcclusionQuality;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -228,7 +228,7 @@ public class NpcBillboardStaticSceneryTest
 				@Override public boolean applyToGraphicsObjects() { return false; }
 				@Override public boolean useRetroOverheads() { return false; }
 				@Override public boolean enableRotationSnapping() { return false; }
-				@Override public BillboardOcclusionQuality billboardOcclusionQuality() { return BillboardOcclusionQuality.OFF; }
+				@Override public OcclusionQuality billboardOcclusionQuality() { return OcclusionQuality.OFF; }
 			};
 			overlay = new NpcBillboardOverlay(client, null, config, new NpcSnapDebug(config), null, null);
 			overlay.setActive(true);

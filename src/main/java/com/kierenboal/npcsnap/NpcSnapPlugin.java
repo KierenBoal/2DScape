@@ -1,16 +1,16 @@
 package com.kierenboal.npcsnap;
 
 import com.kierenboal.npcsnap.features.LoginXpDropGuard;
-import com.kierenboal.npcsnap.occlusion.BillboardSceneVisibility;
+import com.kierenboal.npcsnap.occlusion.SceneVisibility;
 import com.kierenboal.npcsnap.features.SkillingActivityTracker;
-import com.kierenboal.npcsnap.export.BillboardExportBatch;
-import com.kierenboal.npcsnap.export.BillboardExportPaths;
-import com.kierenboal.npcsnap.export.BillboardPngExporter;
-import com.kierenboal.npcsnap.export.BillboardObjectExportTarget;
+import com.kierenboal.npcsnap.export.ExportBatch;
+import com.kierenboal.npcsnap.export.ExportPaths;
+import com.kierenboal.npcsnap.export.SpritePngExporter;
+import com.kierenboal.npcsnap.export.ObjectExportTarget;
 import com.kierenboal.npcsnap.compatibility.InteractHighlightCompatibility;
 import com.kierenboal.npcsnap.rendering.ScreenFade;
-import com.kierenboal.npcsnap.targeting.BillboardHoverInteractionResolver;
-import com.kierenboal.npcsnap.targeting.BillboardSceneDrawCallbacks;
+import com.kierenboal.npcsnap.targeting.HoverTargets;
+import com.kierenboal.npcsnap.targeting.SceneDrawCallbacks;
 
 import com.google.inject.Provides;
 import java.util.HashSet;
@@ -20,6 +20,7 @@ import javax.inject.Inject;
 import javax.inject.Named;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
+import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.KeyCode;
@@ -82,8 +83,8 @@ public class NpcSnapPlugin extends Plugin
 	private final NpcSnapChangelog changelog = new NpcSnapChangelog();
 	private boolean pendingSkillXpSeed;
 	private Scene groundItemScene;
-	private volatile BillboardSceneDrawCallbacks sceneDrawCallbacks;
-	private NpcSnapConfigChangeHandler configChangeHandler;
+	private volatile SceneDrawCallbacks sceneDrawCallbacks;
+	private ConfigChangeHandler configChangeHandler;
 	private final Set<String> exportMenuTargetsThisTick = new HashSet<>();
 	private volatile boolean active;
 	private volatile boolean started;
@@ -136,7 +137,7 @@ public class NpcSnapPlugin extends Plugin
 	private boolean developerMode;
 
 	@Inject
-	private BillboardSceneVisibility sceneVisibility;
+	private SceneVisibility sceneVisibility;
 
 	@Inject
 	private NpcSnapConfig config;
@@ -163,7 +164,7 @@ public class NpcSnapPlugin extends Plugin
 	private RenderCallbackManager renderCallbackManager;
 
 	@Inject
-	private BillboardPngExporter billboardPngExporter;
+	private SpritePngExporter billboardPngExporter;
 
 	@Override
 	protected void startUp()
@@ -295,7 +296,7 @@ public class NpcSnapPlugin extends Plugin
 	private void migrateOcclusionQuality()
 	{
 		String value = configManager.getConfiguration(CONFIG_GROUP, "billboardOcclusionQuality");
-		String replacement = com.kierenboal.npcsnap.occlusion.BillboardOcclusionQuality.replacementForSavedValue(value);
+		String replacement = com.kierenboal.npcsnap.occlusion.OcclusionQuality.replacementForSavedValue(value);
 		if (replacement != null)
 		{
 			configManager.setConfiguration(CONFIG_GROUP, "billboardOcclusionQuality", replacement);
@@ -446,7 +447,7 @@ public class NpcSnapPlugin extends Plugin
 		{
 			changelog.check(loggedIn, developerMode,
 				() -> configManager.getConfiguration(CONFIG_GROUP, NpcSnapChangelog.LAST_SEEN_VERSION_KEY),
-				message -> client.addChatMessage(net.runelite.api.ChatMessageType.GAMEMESSAGE,
+				message -> client.addChatMessage(ChatMessageType.GAMEMESSAGE,
 					ColorUtil.wrapWithColorTag("2DScape", Color.RED), ColorUtil.wrapWithColorTag(message, Color.RED), null),
 				version -> configManager.setConfiguration(CONFIG_GROUP, NpcSnapChangelog.LAST_SEEN_VERSION_KEY, version));
 		}
@@ -455,7 +456,7 @@ public class NpcSnapPlugin extends Plugin
 			client.getGameState() == GameState.LOGGED_IN,
 			client.getDrawCallbacks() != null))
 		{
-			client.addChatMessage(net.runelite.api.ChatMessageType.GAMEMESSAGE, "2DScape",
+			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "2DScape",
 				"ERROR: Enable RuneLite's GPU plugin or 117 HD. 2DScape needs a GPU renderer to hide the original 3D models.", null);
 		}
 		billboardOverlay.clearStaleInteraction();
@@ -563,14 +564,10 @@ public class NpcSnapPlugin extends Plugin
 		{
 			return;
 		}
-		BillboardObjectExportTarget objectTarget = source.getActor() == null
-			&& !BillboardHoverInteractionResolver.isGroundItemAction(source.getType())
-			? BillboardObjectExportTarget.snapshot(client, source) : null;
-		client.getMenu().createMenuEntry(-1)
-			.setOption("Export sprite")
-			.setTarget(source.getTarget())
-			.setType(MenuAction.RUNELITE)
-			.onClick(ignored -> exportBillboard(source, objectTarget));
+		ObjectExportTarget objectTarget = source.getActor() == null
+			&& !HoverTargets.isGroundItemAction(source.getType())
+			? ObjectExportTarget.snapshot(client, source) : null;
+		spriteExportMenuEntry(source.getTarget()).onClick(ignored -> exportBillboard(source, objectTarget));
 	}
 
 	private void addLocalPlayerExportMenuEntry()
@@ -581,26 +578,24 @@ public class NpcSnapPlugin extends Plugin
 			return;
 		}
 		String target = ColorUtil.wrapWithColorTag(
-			BillboardExportPaths.sanitizeName(player.getName(), "Player").replace('_', ' '),
+			ExportPaths.sanitizeName(player.getName(), "Player").replace('_', ' '),
 			Color.WHITE);
-		client.getMenu().createMenuEntry(-1)
+		spriteExportMenuEntry(target).onClick(ignored -> exportLocalPlayer());
+	}
+
+	private MenuEntry spriteExportMenuEntry(String target)
+	{
+		return client.getMenu().createMenuEntry(-1)
 			.setOption("Export sprite")
 			.setTarget(target)
-			.setType(MenuAction.RUNELITE)
-			.onClick(ignored -> exportLocalPlayer());
+			.setType(MenuAction.RUNELITE);
 	}
 
 	private void exportLocalPlayer()
 	{
 		if (!active) return;
-		BillboardExportBatch batch = billboardOverlay.captureExport(client.getLocalPlayer());
-		if (batch == null)
-		{
-			client.addChatMessage(net.runelite.api.ChatMessageType.GAMEMESSAGE, "2DScape",
-				"The local player is no longer available for export.", null);
-			return;
-		}
-		billboardPngExporter.export(batch, this::getPluginDirectory);
+		submitSpriteExport(billboardOverlay.captureExport(client.getLocalPlayer()),
+			"The local player is no longer available for export.");
 	}
 
 	private static boolean isEquipmentTab(MenuEntry entry)
@@ -622,18 +617,22 @@ public class NpcSnapPlugin extends Plugin
 			return "actor:" + System.identityHashCode(entry.getActor());
 		}
 		return entry.getWorldViewId() + ":" + entry.getIdentifier() + ":" + entry.getParam0() + ":" + entry.getParam1()
-			+ ":" + (BillboardHoverInteractionResolver.isGroundItemAction(entry.getType()) ? "item" : "object");
+			+ ":" + (HoverTargets.isGroundItemAction(entry.getType()) ? "item" : "object");
 	}
 
-	private void exportBillboard(MenuEntry source, BillboardObjectExportTarget objectTarget)
+	private void exportBillboard(MenuEntry source, ObjectExportTarget objectTarget)
 	{
 		if (!active) return;
-		BillboardExportBatch batch = objectTarget != null
+		ExportBatch batch = objectTarget != null
 			? billboardOverlay.captureExport(objectTarget) : billboardOverlay.captureExport(source);
+		submitSpriteExport(batch, "That render target is no longer available for export.");
+	}
+
+	private void submitSpriteExport(ExportBatch batch, String unavailableMessage)
+	{
 		if (batch == null)
 		{
-			client.addChatMessage(net.runelite.api.ChatMessageType.GAMEMESSAGE, "2DScape",
-				"That render target is no longer available for export.", null);
+			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "2DScape", unavailableMessage, null);
 			return;
 		}
 		billboardPngExporter.export(batch, this::getPluginDirectory);
@@ -645,11 +644,11 @@ public class NpcSnapPlugin extends Plugin
 		{
 			return false;
 		}
-		if (entry.getActor() != null || BillboardHoverInteractionResolver.isGroundItemAction(entry.getType()))
+		if (entry.getActor() != null || HoverTargets.isGroundItemAction(entry.getType()))
 		{
 			return true;
 		}
-		return BillboardHoverInteractionResolver.isObjectAction(entry.getType())
+		return HoverTargets.isObjectAction(entry.getType())
 			|| entry.getType() == MenuAction.EXAMINE_OBJECT;
 	}
 
@@ -667,7 +666,7 @@ public class NpcSnapPlugin extends Plugin
 		if (!active) return;
 		client.getMenu().setMenuEntries(java.util.Arrays.stream(menuOpened.getMenuEntries())
 			.filter(entry -> !"Copy to clipboard".equals(entry.getOption())
-				|| !"2DScape".equals(BillboardExportPaths.stripTags(entry.getTarget())))
+				|| !"2DScape".equals(ExportPaths.stripTags(entry.getTarget())))
 			.toArray(MenuEntry[]::new));
 	}
 
@@ -797,35 +796,30 @@ public class NpcSnapPlugin extends Plugin
 			runWhileStarted(() -> handleInteractHighlightSettings(configChanged));
 			return;
 		}
-		if (CONFIG_GROUP.equals(configChanged.getGroup())
-			&& (OVERRIDE_INTERACT_HIGHLIGHT_KEY.equals(configChanged.getKey())
-				|| "applyToNpcs".equals(configChanged.getKey())
-				|| "applyToPlayers".equals(configChanged.getKey())
-				|| "applyToGroundItems".equals(configChanged.getKey())
-				|| "applyToObjects".equals(configChanged.getKey())
-				|| "useInteractionHighlight".equals(configChanged.getKey())))
+		String group = configChanged.getGroup();
+		if (!CONFIG_GROUP.equals(group)) return;
+		String key = configChanged.getKey();
+		if (OVERRIDE_INTERACT_HIGHLIGHT_KEY.equals(key) || "applyToNpcs".equals(key) || "applyToPlayers".equals(key)
+			|| "applyToGroundItems".equals(key) || "applyToObjects".equals(key) || "useInteractionHighlight".equals(key))
 		{
 			syncInteractHighlightOverride();
 		}
-		if (CONFIG_GROUP.equals(configChanged.getGroup())
-			&& ("disableInWilderness".equals(configChanged.getKey())
-				|| "disableInPvpWorlds".equals(configChanged.getKey())))
+		if ("disableInWilderness".equals(key) || "disableInPvpWorlds".equals(key))
 		{
 			reconcileSafetyState();
 			return;
 		}
 		if (!active) return;
-
-		if (CONFIG_GROUP.equals(configChanged.getGroup()) && "enableSkillingBubbles".equals(configChanged.getKey()) && !config.enableSkillingBubbles())
+		if ("enableSkillingBubbles".equals(key) && !config.enableSkillingBubbles())
 		{
 			skillingActivityTracker.clear();
 			pendingSkillXpSeed = true;
 		}
-		if (CONFIG_GROUP.equals(configChanged.getGroup()) && "billboardOcclusionQuality".equals(configChanged.getKey()))
+		if ("billboardOcclusionQuality".equals(key))
 		{
 			migrateOcclusionQuality();
 		}
-		ensureConfigChangeHandler().handle(configChanged.getGroup(), configChanged.getKey());
+		ensureConfigChangeHandler().handle(group, key);
 	}
 
 	private void handleInteractHighlightSettings(ConfigChanged event)
@@ -875,11 +869,11 @@ public class NpcSnapPlugin extends Plugin
 		}
 	}
 
-	private NpcSnapConfigChangeHandler ensureConfigChangeHandler()
+	private ConfigChangeHandler ensureConfigChangeHandler()
 	{
 		if (configChangeHandler == null)
 		{
-			configChangeHandler = new NpcSnapConfigChangeHandler(
+			configChangeHandler = new ConfigChangeHandler(
 				billboardOverlay::clearBillboardCache);
 		}
 		return configChangeHandler;
@@ -924,11 +918,11 @@ public class NpcSnapPlugin extends Plugin
 		return draw;
 	}
 
-	private BillboardSceneDrawCallbacks ensureSceneDrawCallbacks()
+	private SceneDrawCallbacks ensureSceneDrawCallbacks()
 	{
 		if (sceneDrawCallbacks == null)
 		{
-			sceneDrawCallbacks = new BillboardSceneDrawCallbacks(config, billboardOverlay);
+			sceneDrawCallbacks = new SceneDrawCallbacks(config, billboardOverlay);
 		}
 		return sceneDrawCallbacks;
 	}
