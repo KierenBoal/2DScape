@@ -83,7 +83,7 @@ public class FullSilhouetteShadowTest
 			for(ShadowLighting light:ShadowLighting.values())
 			{
 				ShadowExportImage.render(new SpriteCapture(source,root),light,Color.MAGENTA,
-					ShadowLightVector.resolve(light,3210,3210,3200,3200,0),-Math.PI/4);
+					ShadowLightVector.resolve(light,3210,3210,3200,3200,0),-Math.PI/4, null);
 				assertSame(cast,root.directionalCaster()); assertSame(tint,cast.tinted(Color.BLACK));
 			}
 		}

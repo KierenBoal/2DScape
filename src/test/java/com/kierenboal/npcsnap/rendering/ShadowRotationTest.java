@@ -225,7 +225,7 @@ public class ShadowRotationTest
 					? ShadowLightVector.resolve(lighting, 0, 0, 0, 0, yaw)
 					: ShadowLightVector.resolve(lighting, 3210, 3230, 3200, 3200, 0).view(yaw);
 				ShadowExportImage out=ShadowExportImage.render(capture,lighting,
-					Color.MAGENTA,light,-Math.PI/8);
+					Color.MAGENTA,light,-Math.PI/8, null);
 				double dx=light.x,dy=-Math.sin(Math.PI/8)*light.y,length=Math.hypot(dx,dy);
 				double min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY;
 				int pixels=0;

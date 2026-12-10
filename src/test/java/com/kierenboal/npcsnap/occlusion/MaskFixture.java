@@ -4,6 +4,7 @@ import com.kierenboal.npcsnap.occlusion.BillboardOcclusionMask.Occluder;
 import java.awt.Rectangle;
 import java.util.Collection;
 import java.util.List;
+import net.runelite.api.TileObject;
 
 public final class MaskFixture
 {
@@ -41,5 +42,23 @@ public final class MaskFixture
 			}
 		}
 		mask.prepare(occluders, quality, clip, fallbackRegions, false);
+	}
+
+	static Occluder triangle(int x0, int y0, float depth0, int x1, int y1, float depth1, int x2, int y2, float depth2,
+		String source, int transmittance, int tintRgb, TileObject owner)
+	{
+		if (!Float.isFinite(depth0) || !Float.isFinite(depth1) || !Float.isFinite(depth2))
+		{
+			return null;
+		}
+
+		Occluder occluder = new Occluder();
+		occluder.setTriangle(x0, y0, depth0, x1, y1, depth1, x2, y2, depth2, source, transmittance, tintRgb, owner);
+		return occluder;
+	}
+
+	static void addInterest(BillboardWorldOcclusionCollector collector, Rectangle bounds, Rectangle viewport)
+	{
+		collector.interest().add(BillboardOcclusionRegions.expanded(bounds, collector.occlusionInterestMargin()), viewport);
 	}
 }

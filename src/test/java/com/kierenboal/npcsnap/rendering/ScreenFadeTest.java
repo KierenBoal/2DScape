@@ -40,12 +40,12 @@ public class ScreenFadeTest
 		BufferedImage sprite = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
 		sprite.setRGB(0, 0, 0xffc08040);
 		PreparedBillboardDraw draw = new PreparedBillboardDraw(null,
-			new BillboardRenderResult(spriteBounds, sprite, new Rectangle(1, 1)), 1);
+			new BillboardRenderResult(BillboardDrawGeometry.rectangular(spriteBounds), sprite, new Rectangle(1, 1)), 1, null);
 		for (boolean fadeBeforeSprites : new boolean[] {true, false})
 		{
 			fade.reset();
 			buffer.begin(4, 4);
-			buffer.blit(draw, 0, 0, 4, 4, false);
+			buffer.blit(draw, 0, 0, 4, 4, false, false);
 			BufferedImage canvas = new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB);
 			Graphics2D graphics = canvas.createGraphics();
 			try

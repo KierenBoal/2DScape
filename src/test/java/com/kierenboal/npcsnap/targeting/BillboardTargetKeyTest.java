@@ -17,7 +17,7 @@ public class BillboardTargetKeyTest
 	public void keysForSameRenderableAndLocationAreEqual()
 	{
 		TileItem item = proxy(TileItem.class, method("getId", 4151));
-		GroundItemBillboard groundItem = new GroundItemBillboard(0, new LocalPoint(128, 256));
+		GroundItemBillboard groundItem = new GroundItemBillboard(0, new LocalPoint(128, 256), 0);
 
 		BillboardTargetKey first = BillboardTargetKey.forGroundItem(item, groundItem);
 		BillboardTargetKey second = BillboardTargetKey.forGroundItem(item, groundItem);
@@ -31,7 +31,7 @@ public class BillboardTargetKeyTest
 	{
 		TileItem lowerIdItem = proxy(TileItem.class, method("getId", 100));
 		TileItem higherIdItem = proxy(TileItem.class, method("getId", 200));
-		GroundItemBillboard groundItem = new GroundItemBillboard(0, new LocalPoint(128, 128));
+		GroundItemBillboard groundItem = new GroundItemBillboard(0, new LocalPoint(128, 128), 0);
 
 		BillboardTargetKey lowerIdKey = BillboardTargetKey.forGroundItem(lowerIdItem, groundItem);
 		BillboardTargetKey higherIdKey = BillboardTargetKey.forGroundItem(higherIdItem, groundItem);

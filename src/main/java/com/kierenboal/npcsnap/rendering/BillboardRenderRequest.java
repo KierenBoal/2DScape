@@ -3,6 +3,7 @@ package com.kierenboal.npcsnap.rendering;
 import com.kierenboal.npcsnap.NpcSnapDebug;
 
 import com.kierenboal.npcsnap.targeting.WorldViewLocationResolver.ResolvedLocation;
+import lombok.With;
 import net.runelite.api.Model;
 import net.runelite.api.Renderable;
 import net.runelite.api.coords.LocalPoint;
@@ -11,6 +12,7 @@ import net.runelite.api.coords.LocalPoint;
 public final class BillboardRenderRequest
 {
 	public final Renderable renderable;
+	@With
 	public final Model model;
 	public final LocalPoint localPoint;
 	public final int plane;
@@ -27,18 +29,6 @@ public final class BillboardRenderRequest
 	public final NpcSnapDebug.FrameDebugInfo frameDebugInfo;
 	public final ResolvedLocation sceneLocation;
 	public final double resolvedWorldHeight;
-
-	public BillboardRenderRequest withoutModel()
-	{
-		return withModel(null);
-	}
-
-	public BillboardRenderRequest withModel(Model liveModel)
-	{
-		return model == liveModel ? this : new BillboardRenderRequest(renderable, liveModel, localPoint, plane,
-			verticalOffset, relativeYaw, relativePitch, lowProfile, animationId, animationFrame, poseAnimationId,
-			poseAnimationFrame, animatedTextureId, verticalAnchor, frameDebugInfo, sceneLocation, resolvedWorldHeight);
-	}
 
 	public BillboardRenderRequest atSceneLocation(net.runelite.api.Client client,
 		ResolvedLocation location)

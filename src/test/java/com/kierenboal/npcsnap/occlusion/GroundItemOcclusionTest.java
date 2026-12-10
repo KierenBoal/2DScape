@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
+import com.kierenboal.npcsnap.rendering.BillboardDepthSurfaceFixture;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
 import com.kierenboal.npcsnap.rendering.BillboardDepthSurface;
 import com.kierenboal.npcsnap.rendering.BillboardFrameBuffer;
@@ -32,14 +34,14 @@ public class GroundItemOcclusionTest
 		BillboardDepthCalculator calculator = calculator();
 		for (int height : new int[] {0, 1, 32, 100})
 		{
-			BillboardDepthSurface surface = BillboardDepthSurface.from(calculator,
+			BillboardDepthSurface surface = BillboardDepthSurfaceFixture.fromRequest(calculator,
 				request(height, true, flatModel(), new LocalPoint(0, 0)), BOUNDS, BOUNDS, 0);
 			assertTrue(surface.supportsWorldOcclusion());
 			for (int row = 0; row < BOUNDS.height; row++)
 			{
 				double expected = calculator.cameraForwardDepthOnVerticalPlane(0, 0, row);
 				assertEquals(expected, surface.depthAtRow(4, row), 0.001d);
-				assertEquals(expected, surface.depthAt(0, row, 4, 4, row), 0.001d);
+				assertEquals(expected, surface.debugPointAt(0, row, 4, 4, row).depth, 0.001d);
 			}
 		}
 	}
@@ -47,7 +49,7 @@ public class GroundItemOcclusionTest
 	@Test
 	public void missingLocationDoesNotSupportOcclusion()
 	{
-		assertFalse(BillboardDepthSurface.from(calculator(),
+		assertFalse(BillboardDepthSurfaceFixture.fromRequest(calculator(),
 			request(0, true, flatModel(), null), BOUNDS, BOUNDS, 0).supportsWorldOcclusion());
 	}
 
@@ -80,11 +82,11 @@ public class GroundItemOcclusionTest
 				image.setRGB(x, y, 0xFFFF0000);
 			}
 		}
-		PreparedBillboardDraw draw = new PreparedBillboardDraw(request, new BillboardRenderResult(BOUNDS, image, BOUNDS), 1);
+		PreparedBillboardDraw draw = new PreparedBillboardDraw(request, new BillboardRenderResult(BillboardDrawGeometry.rectangular(BOUNDS), image, BOUNDS), 1, null);
 		BillboardFrameBuffer buffer = new BillboardFrameBuffer(mask,
-			d -> BillboardDepthSurface.from(calculator(), d.request, d.sourceBounds, d.bounds, 0));
+			d -> BillboardDepthSurface.from(calculator(), d, 0));
 		buffer.begin(4, 4);
-		buffer.blit(draw, 0, 0, 4, 4, false);
+		buffer.blit(draw, 0, 0, 4, 4, false, false);
 		for (int y = 0; y < 4; y++)
 		{
 			assertEquals(quality.name(), expectedCoveredPixel, buffer.image().getRGB(0, y));

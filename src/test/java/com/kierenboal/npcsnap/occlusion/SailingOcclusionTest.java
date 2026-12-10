@@ -1,6 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
 import java.awt.Rectangle;
 import java.util.Collections;
@@ -87,7 +88,7 @@ public class SailingOcclusionTest
 		BillboardOcclusionMask actual = new BillboardOcclusionMask(), expected = new BillboardOcclusionMask();
 		Rectangle interest = new Rectangle(300, 100, 200, 220);
 		MaskFixture.prepare(actual, fixture.collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, interest);
-		MaskFixture.prepare(expected, Collections.singletonList(BillboardOcclusionMask.Occluder.triangle(
+		MaskFixture.prepare(expected, Collections.singletonList(MaskFixture.triangle(
 			points[0].getX(), points[0].getY(), depths[0], points[1].getX(), points[1].getY(), depths[1],
 			points[2].getX(), points[2].getY(), depths[2], null, 0, 0xFFFFFF, null)), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, interest);
 		for (int y = 100; y < 320; y += 2)
@@ -218,7 +219,7 @@ public class SailingOcclusionTest
 				@Override public void swapScene(Scene scene) { }
 			});
 			visibility = new BillboardSceneVisibility(callbacks::get, callbacks::set);
-			collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {}, new BillboardDepthCalculator(client), org.slf4j.LoggerFactory.getLogger(getClass()), visibility);
+			collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {}, new BillboardDepthCalculator(client), org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(client));
 		}
 		void collect()
 		{
@@ -229,7 +230,7 @@ public class SailingOcclusionTest
 			if (gpuFlags.get() != 0) callbacks.get().drawPass(rendererProjection, scene.get(), DrawCallbacks.PASS_OPAQUE);
 			if (drawnModel != null) callbacks.get().drawDynamic(0, rendererProjection, scene.get(), null,
 				facilityRenderable.get(), drawnModel, 0, 64, -40, 64);
-			collector.addInterest(new Rectangle(300, 100, 200, 220), new Rectangle(0, 0, 800, 600));
+			MaskFixture.addInterest(collector, new Rectangle(300, 100, 200, 220), new Rectangle(0, 0, 800, 600));
 			collector.collectNestedOccluders(top, null, BillboardOcclusionQuality.HIGH, Collections.emptySet(), Collections.emptySet());
 		}
 	}

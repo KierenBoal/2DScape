@@ -17,12 +17,6 @@ public final class ShadowExportImage
 	public final Rectangle bounds;
 
 	public static ShadowExportImage render(SpriteCapture capture, ShadowLighting lighting, Color color,
-		ShadowLightVector light, double pitch)
-	{
-		return render(capture,lighting,color,light,pitch,null);
-	}
-
-	public static ShadowExportImage render(SpriteCapture capture, ShadowLighting lighting, Color color,
 		ShadowLightVector light, double pitch, BillboardCanvasPoint groundOrigin)
 	{
 		BufferedImage sprite = capture.image;

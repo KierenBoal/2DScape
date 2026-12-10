@@ -497,11 +497,6 @@ public class NpcSnapDebug
 		return lines.toArray(new String[0]);
 	}
 
-	private void drawCenteredTextBlock(Graphics2D graphics, String[] lines, int centerX, int topY)
-	{
-		drawCenteredTextBlock(graphics, lines, centerX, topY, graphics.getFont().deriveFont(Font.BOLD, 12.0f));
-	}
-
 	private void drawCenteredTextBlock(Graphics2D graphics, String[] lines, int centerX, int topY, Font font)
 	{
 		if (lines == null || lines.length == 0)

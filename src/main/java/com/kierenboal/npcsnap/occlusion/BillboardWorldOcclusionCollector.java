@@ -207,7 +207,7 @@ public final class BillboardWorldOcclusionCollector
 				for (Tile tile : indexed.tiles)
 				{
 					nestedCandidate.reset(tile, tile.getPlane(), false, true);
-					collectSceneTileObjectOccluders(nestedCandidate, scene, view.getPlane(), quality, visitedObjects, rendered, billboarded);
+					collectSceneTileObjectOccluders(nestedCandidate, scene, view.getPlane(), quality, rendered, billboarded);
 				}
 			}
 		}
@@ -286,18 +286,6 @@ public final class BillboardWorldOcclusionCollector
 	private final List<String> debugAcceptedScenerySamples = new ArrayList<>();
 	private final List<String> debugRejectedScenerySamples = new ArrayList<>();
 
-	public BillboardWorldOcclusionCollector(Client client, NpcSnapConfig config,
-		BillboardDepthCalculator depthCalculator, Logger log)
-	{
-		this(client, config, depthCalculator, log, null);
-	}
-
-	public BillboardWorldOcclusionCollector(Client client, NpcSnapConfig config,
-		BillboardDepthCalculator depthCalculator, Logger log, BillboardSceneVisibility sceneVisibility)
-	{
-		this(client, config, depthCalculator, log, sceneVisibility, new BillboardTextureResolver(client));
-	}
-
 	public void resetFrame()
 	{
 		debugLoggingEnabled = config.debugLogBillboardOcclusion();
@@ -357,22 +345,6 @@ public final class BillboardWorldOcclusionCollector
 	public boolean addDrawInterest(com.kierenboal.npcsnap.rendering.PreparedBillboardDraw draw, Rectangle viewport)
 	{
 		return interest.addDraw(draw, viewport, occlusionInterestMargin());
-	}
-
-	public boolean addInterest(Rectangle previewBounds, Rectangle viewportBounds)
-	{
-		return previewBounds != null && viewportBounds != null
-			&& interest.add(BillboardOcclusionRegions.expanded(previewBounds, occlusionInterestMargin()), viewportBounds);
-	}
-
-	public void collectTerrainOccluders(WorldView worldView, List<TraceTarget> traceTargets, BillboardOcclusionQuality quality)
-	{
-		collectTerrainOccluders(worldView, traceTargets, quality, Collections.emptySet());
-	}
-
-	public void collectTerrainOccluders(WorldView worldView, List<TraceTarget> traceTargets, BillboardOcclusionQuality quality, Set<Renderable> renderedSceneRenderables)
-	{
-		collectTerrainOccluders(worldView, traceTargets, quality, renderedSceneRenderables, Collections.emptySet());
 	}
 
 	public void collectTerrainOccluders(WorldView worldView, List<TraceTarget> traceTargets, BillboardOcclusionQuality quality,
@@ -444,7 +416,6 @@ public final class BillboardWorldOcclusionCollector
 				scene,
 				currentPlane,
 				quality,
-				visitedObjects,
 				renderedSceneRenderables,
 				billboardedObjects);
 		}
@@ -671,7 +642,6 @@ public final class BillboardWorldOcclusionCollector
 		Scene scene,
 		int currentPlane,
 		BillboardOcclusionQuality quality,
-		Set<TileObject> visitedObjects,
 		Set<Renderable> renderedSceneRenderables,
 		Set<TileObject> billboardedObjects)
 	{
@@ -681,12 +651,12 @@ public final class BillboardWorldOcclusionCollector
 			return;
 		}
 
-		collectSceneTileObjectOccluder(tile.getWallObject(), candidate, scene, currentPlane, quality, visitedObjects, renderedSceneRenderables, billboardedObjects);
-		collectSceneTileObjectOccluder(tile.getDecorativeObject(), candidate, scene, currentPlane, quality, visitedObjects, renderedSceneRenderables, billboardedObjects);
+		collectSceneTileObjectOccluder(tile.getWallObject(), candidate, scene, currentPlane, quality, renderedSceneRenderables, billboardedObjects);
+		collectSceneTileObjectOccluder(tile.getDecorativeObject(), candidate, scene, currentPlane, quality, renderedSceneRenderables, billboardedObjects);
 		if (nested() || nativeGpu)
 		{
 			collectSceneTileObjectOccluder(tile.getGroundObject(), candidate, scene, currentPlane, quality,
-				visitedObjects, renderedSceneRenderables, billboardedObjects);
+				renderedSceneRenderables, billboardedObjects);
 		}
 		GameObject[] gameObjects = tile.getGameObjects();
 		if (gameObjects == null)
@@ -696,7 +666,7 @@ public final class BillboardWorldOcclusionCollector
 
 		for (GameObject gameObject : gameObjects)
 		{
-			collectSceneTileObjectOccluder(gameObject, candidate, scene, currentPlane, quality, visitedObjects, renderedSceneRenderables, billboardedObjects);
+			collectSceneTileObjectOccluder(gameObject, candidate, scene, currentPlane, quality, renderedSceneRenderables, billboardedObjects);
 		}
 	}
 
@@ -706,7 +676,6 @@ public final class BillboardWorldOcclusionCollector
 		Scene scene,
 		int currentPlane,
 		BillboardOcclusionQuality quality,
-		Set<TileObject> visitedObjects,
 		Set<Renderable> renderedSceneRenderables,
 		Set<TileObject> billboardedObjects)
 	{
@@ -899,11 +868,6 @@ public final class BillboardWorldOcclusionCollector
 	static boolean canUseRenderedRoofEvidence(boolean gpuRenderer, boolean hasRenderEvidence)
 	{
 		return !gpuRenderer && hasRenderEvidence;
-	}
-
-	static RoofClassification classifyRoof(Scene scene, Tile tile)
-	{
-		return classifyRoof(scene, tile, tile == null ? 0 : tile.getPlane());
 	}
 
 	static RoofClassification classifyRoof(Scene scene, Tile tile, int sourcePlane)
@@ -1206,10 +1170,7 @@ public final class BillboardWorldOcclusionCollector
 			return true;
 		}
 
-		int minScreenX = Integer.MAX_VALUE;
-		int minScreenY = Integer.MAX_VALUE;
-		int maxScreenX = Integer.MIN_VALUE;
-		int maxScreenY = Integer.MIN_VALUE;
+		resetProjectedBounds();
 		for (int xIndex = 0; xIndex < 2; xIndex++)
 		{
 			int localX = xIndex == 0 ? geometry.minX : geometry.maxX;
@@ -1221,21 +1182,11 @@ public final class BillboardWorldOcclusionCollector
 				{
 					int height = zIndex == 0 ? geometry.minHeight : geometry.maxHeight;
 					long point = projectBoundsCorner(localX, localY, height);
-					if (point == INVALID_CAMERA_POINT)
-					{
-						return true;
-					}
-					int x = screenX(point);
-					int y = screenY(point);
-					if (interest.contains(x, y)) return true;
-					minScreenX = Math.min(minScreenX, x);
-					minScreenY = Math.min(minScreenY, y);
-					maxScreenX = Math.max(maxScreenX, x);
-					maxScreenY = Math.max(maxScreenY, y);
+					if (addProjectedBoundsCorner(point)) return true;
 				}
 			}
 		}
-		return intersectsProjectedBounds(minScreenX, minScreenY, maxScreenX, maxScreenY);
+		return intersectsProjectedBounds(projectedMinX, projectedMinY, projectedMaxX, projectedMaxY);
 	}
 
 	private boolean projectedModelBoundsIntersectsInterest(ObjectRenderablePart part, SceneryPart resolved,
@@ -1243,10 +1194,7 @@ public final class BillboardWorldOcclusionCollector
 	{
 		int baseX = part.localPoint.getX();
 		int baseY = part.localPoint.getY();
-		int minScreenX = Integer.MAX_VALUE;
-		int minScreenY = Integer.MAX_VALUE;
-		int maxScreenX = Integer.MIN_VALUE;
-		int maxScreenY = Integer.MIN_VALUE;
+		resetProjectedBounds();
 
 		for (int xIndex = 0; xIndex < (minX == maxX ? 1 : 2); xIndex++)
 		{
@@ -1261,22 +1209,40 @@ public final class BillboardWorldOcclusionCollector
 					float vertexY = yIndex == 0 ? minY : maxY;
 					int height = resolved.rotation.height(resolved.baseHeight, vertexY);
 					long point = projectBoundsCorner(localX, localY, height);
-					if (point == INVALID_CAMERA_POINT)
-					{
-						return true;
-					}
-					int x = screenX(point);
-					int y = screenY(point);
-					if (interest.contains(x, y)) return true;
-					minScreenX = Math.min(minScreenX, x);
-					minScreenY = Math.min(minScreenY, y);
-					maxScreenX = Math.max(maxScreenX, x);
-					maxScreenY = Math.max(maxScreenY, y);
+					if (addProjectedBoundsCorner(point)) return true;
 				}
 			}
 		}
 
-		return intersectsProjectedBounds(minScreenX, minScreenY, maxScreenX, maxScreenY);
+		return intersectsProjectedBounds(projectedMinX, projectedMinY, projectedMaxX, projectedMaxY);
+	}
+
+	// Scratch bounds for the sequential terrain and scenery corner loops.
+	private int projectedMinX, projectedMinY, projectedMaxX, projectedMaxY;
+
+	private void resetProjectedBounds()
+	{
+		projectedMinX = projectedMinY = Integer.MAX_VALUE;
+		projectedMaxX = projectedMaxY = Integer.MIN_VALUE;
+	}
+
+	private boolean addProjectedBoundsCorner(long point)
+	{
+		if (point == INVALID_CAMERA_POINT)
+		{
+			return true;
+		}
+		int x = screenX(point);
+		int y = screenY(point);
+		if (interest.contains(x, y))
+		{
+			return true;
+		}
+		projectedMinX = Math.min(projectedMinX, x);
+		projectedMinY = Math.min(projectedMinY, y);
+		projectedMaxX = Math.max(projectedMaxX, x);
+		projectedMaxY = Math.max(projectedMaxY, y);
+		return false;
 	}
 
 	private boolean intersectsProjectedBounds(int minX, int minY, int maxX, int maxY)
@@ -1289,11 +1255,6 @@ public final class BillboardWorldOcclusionCollector
 		// A box crossing the near plane can project beyond its corner bounds.
 		worldCamera(localX, localY, height, boundsCamera);
 		return depthCalculator.projectCameraSpaceCoordinates(boundsCamera);
-	}
-
-	static Model occlusionModel(Renderable renderable)
-	{
-		return occlusionModel(renderable, false);
 	}
 
 	static Model occlusionModel(Renderable renderable, boolean zbufRenderer)
@@ -1392,7 +1353,7 @@ public final class BillboardWorldOcclusionCollector
 		{
 			if (!visibleModelFaces[face]) continue;
 			int transmittance = faceTransmittance(face, transparencies, modelTransparency);
-			if (transmittance == 255 || isInvisibleFace(face, colors3, transparencies))
+			if (transmittance == 255 || BillboardColorUtils.isInvisibleFace(face, colors3, transparencies))
 			{
 				continue;
 			}
@@ -1427,11 +1388,6 @@ public final class BillboardWorldOcclusionCollector
 			emitTriangles(visible, source, transmittance, tintRgb, owner, 0f, null, sample, uv);
 		}
 		return true;
-	}
-
-	static boolean isInvisibleFace(int face, int[] colors3, byte[] transparencies)
-	{
-		return BillboardColorUtils.isInvisibleFace(face, colors3, transparencies);
 	}
 
 	static int faceTransmittance(int face, byte[] transparencies)
@@ -1513,12 +1469,6 @@ public final class BillboardWorldOcclusionCollector
 		if (nested() && point == null) { Arrays.fill(out, Double.NaN); return; }
 		depthCalculator.cameraSpace(point == null ? x : Math.round(point[0]),
 			point == null ? y : Math.round(point[2]), point == null ? height : Math.round(point[1]), out);
-	}
-
-	void addMeshTriangle(double[] a, double[] b, double[] c, String source,
-		int transmittance, int tint, TileObject owner, float bias)
-	{
-		addMeshTriangle(a, b, c, source, transmittance, tint, owner, bias, null, null, null);
 	}
 
 	void addMeshTriangle(double[] a, double[] b, double[] c, String source, int transmittance, int tint,
@@ -1832,8 +1782,7 @@ public final class BillboardWorldOcclusionCollector
 		ModelGeometry geometry = sceneryGeometry(part.renderable);
 		if (geometry == null || geometry.vertexCount <= 0)
 		{
-			return worldDepth(part.localPoint.getX(), part.localPoint.getY(),
-				baseHeight - Math.max(0, part.renderable.getModelHeight() / 2.0d));
+			return approximatePartDepth(part, baseHeight);
 		}
 
 		float[] verticesX = geometry.verticesX;
@@ -1841,8 +1790,7 @@ public final class BillboardWorldOcclusionCollector
 		float[] verticesZ = geometry.verticesZ;
 		if (verticesX == null || verticesY == null || verticesZ == null)
 		{
-			return worldDepth(part.localPoint.getX(), part.localPoint.getY(),
-				baseHeight - Math.max(0, part.renderable.getModelHeight() / 2.0d));
+			return approximatePartDepth(part, baseHeight);
 		}
 
 		int vertexCount = geometry.vertexCount;
@@ -1873,8 +1821,13 @@ public final class BillboardWorldOcclusionCollector
 
 		return Double.isFinite(furthest)
 			? furthest
-			: worldDepth(part.localPoint.getX(), part.localPoint.getY(),
-				baseHeight - Math.max(0, part.renderable.getModelHeight() / 2.0d));
+			: approximatePartDepth(part, baseHeight);
+	}
+
+	private double approximatePartDepth(ObjectRenderablePart part, int baseHeight)
+	{
+		return worldDepth(part.localPoint.getX(), part.localPoint.getY(),
+			baseHeight - Math.max(0, part.renderable.getModelHeight() / 2.0d));
 	}
 
 	private boolean addFallbackWorldOccluder(Shape shape, ObjectRenderablePart part, int baseHeight, double flatDepth,
@@ -2043,7 +1996,7 @@ public final class BillboardWorldOcclusionCollector
 		return client.isGpu() ? client.getCameraFpZ() : client.getCameraZ();
 	}
 
-	private int occlusionInterestMargin()
+	int occlusionInterestMargin()
 	{
 		BillboardOcclusionQuality quality = BillboardOcclusionQuality.normalize(config.billboardOcclusionQuality());
 		return Math.max(0, quality.sampleStep());
@@ -2119,7 +2072,7 @@ public final class BillboardWorldOcclusionCollector
 		private final String reason;
 	}
 
-	private static final class ModelRotation
+	static final class ModelRotation
 	{
 		private boolean gpuStatic, noRotation;
 		private int sin, cos;

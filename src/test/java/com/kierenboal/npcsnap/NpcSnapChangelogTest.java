@@ -130,7 +130,7 @@ public class NpcSnapChangelogTest
 	{
 		NpcSnapChangelog changelog = changelog();
 		Memory memory = new Memory("1.0.0");
-		assertThrows(IllegalStateException.class, () -> changelog.check(true, () -> memory.version, message -> {
+		assertThrows(IllegalStateException.class, () -> changelog.check(true, false, () -> memory.version, message -> {
 			throw new IllegalStateException("chat unavailable");
 		}, version -> memory.version = version));
 		assertEquals("1.0.0", memory.version);
@@ -206,7 +206,7 @@ public class NpcSnapChangelogTest
 
 		private void check(NpcSnapChangelog changelog, boolean loggedIn)
 		{
-			changelog.check(loggedIn, () -> {
+			changelog.check(loggedIn, false, () -> {
 				events.add("read");
 				return version;
 			}, message -> {

@@ -67,7 +67,7 @@ public class BillboardTargetModelsTest
 		LocalPoint point = point(128, 256);
 		ObservedTileObject observed = new ObservedTileObject(
 			null,
-			List.of(new ObjectRenderablePart(null, null, 2), new ObjectRenderablePart(null, point, 2)),
+			List.of(new ObjectRenderablePart(null, null, 2, Integer.MIN_VALUE), new ObjectRenderablePart(null, point, 2, Integer.MIN_VALUE)),
 			ClassifiedObjectType.EFFECT);
 		BillboardTarget target = BillboardTarget.forTileObject(observed, 5d);
 

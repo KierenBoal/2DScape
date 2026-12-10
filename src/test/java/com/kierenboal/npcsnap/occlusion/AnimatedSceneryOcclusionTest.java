@@ -1,8 +1,10 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
 import java.awt.Rectangle;
+import java.util.Set;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -281,7 +283,7 @@ public class AnimatedSceneryOcclusionTest
 			});
 			visibility = new BillboardSceneVisibility(callbacks::get, callbacks::set);
 			collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {}, new BillboardDepthCalculator(client),
-				org.slf4j.LoggerFactory.getLogger(getClass()), visibility);
+				org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(client));
 		}
 
 		Model setModel(int center, int transparency)
@@ -313,9 +315,9 @@ public class AnimatedSceneryOcclusionTest
 		BillboardOcclusionMask collect()
 		{
 			Rectangle region = new Rectangle(300, 100, 400, 220);
-			collector.addInterest(region, new Rectangle(0, 0, 800, 600));
+			MaskFixture.addInterest(collector, region, new Rectangle(0, 0, 800, 600));
 			collector.collectTerrainOccluders(view, List.of(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)),
-				BillboardOcclusionQuality.HIGH);
+				BillboardOcclusionQuality.HIGH, Set.of(), Set.of());
 			BillboardOcclusionMask mask = new BillboardOcclusionMask();
 			MaskFixture.prepare(mask, collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600, region);
 			return mask;

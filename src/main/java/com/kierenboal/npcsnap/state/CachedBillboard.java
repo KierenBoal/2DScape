@@ -4,6 +4,7 @@ import com.kierenboal.npcsnap.rendering.BillboardModelBounds;
 import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.rendering.SpriteShadowMask;
 
+import java.awt.Color;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.util.Collection;
@@ -43,24 +44,7 @@ public final class CachedBillboard implements TimedCacheEntry
 	private int debugRedrawFramesRemaining;
 	private Set<BillboardRedrawReason> debugRedrawReasons = Collections.singleton(BillboardRedrawReason.INITIAL_DRAW);
 	private boolean debugFrameInvalidated;
-	private java.awt.Color debugFrameInvalidatedColor;
-
-	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, BufferedImage image, long lastUsedMillis)
-	{
-		this(key, bounds, bounds, image, lastUsedMillis);
-	}
-
-	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds,
-		BufferedImage image, long millis)
-	{
-		this(key, bounds, contentBounds, new SpriteCapture(image, null), millis, null);
-	}
-
-	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds,
-		SpriteCapture capture, long lastUsedMillis, BillboardModelBounds modelBounds)
-	{
-		this(key, bounds, contentBounds, capture, lastUsedMillis, modelBounds, Float.NaN);
-	}
+	private Color debugFrameInvalidatedColor;
 
 	public CachedBillboard(BillboardCacheKey key, Rectangle bounds, Rectangle contentBounds,
 		SpriteCapture capture, long lastUsedMillis, BillboardModelBounds modelBounds, float lowestY)
@@ -131,7 +115,7 @@ public final class CachedBillboard implements TimedCacheEntry
 		markDebugFrameInvalidated(null);
 	}
 
-	public void markDebugFrameInvalidated(java.awt.Color color)
+	public void markDebugFrameInvalidated(Color color)
 	{
 		debugFrameInvalidated = true;
 		debugFrameInvalidatedColor = color;
@@ -144,9 +128,9 @@ public final class CachedBillboard implements TimedCacheEntry
 		return wasInvalidated;
 	}
 
-	public java.awt.Color consumeDebugFrameInvalidatedColor()
+	public Color consumeDebugFrameInvalidatedColor()
 	{
-		java.awt.Color color = debugFrameInvalidatedColor;
+		Color color = debugFrameInvalidatedColor;
 		debugFrameInvalidatedColor = null;
 		return color;
 	}

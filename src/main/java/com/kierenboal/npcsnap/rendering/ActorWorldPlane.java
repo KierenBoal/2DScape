@@ -78,12 +78,6 @@ public final class ActorWorldPlane
 	}
 
 	public static BillboardDrawGeometry project(BillboardDepthCalculator calculator, LocalPoint location, double baseWorldZ,
-		double viewingBearing, Rectangle image, Rectangle content)
-	{
-		return project(calculator, location, baseWorldZ, viewingBearing, image, content, null, 0);
-	}
-
-	public static BillboardDrawGeometry project(BillboardDepthCalculator calculator, LocalPoint location, double baseWorldZ,
 		double viewingBearing, Rectangle image, Rectangle content, BillboardCanvasPoint ground, double lowestY)
 	{
 		if (location == null || image == null || image.isEmpty() || content == null || content.isEmpty()

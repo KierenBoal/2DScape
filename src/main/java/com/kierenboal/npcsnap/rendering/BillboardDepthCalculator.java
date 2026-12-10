@@ -177,12 +177,6 @@ public final class BillboardDepthCalculator
 		}
 	}
 
-	public Point projectCameraSpace(double[] point)
-	{
-		long projected = projectCameraSpaceCoordinates(point);
-		return projected == INVALID_CAMERA_POINT ? null : new Point(screenX(projected), screenY(projected));
-	}
-
 	/** Projects to signed screen coordinates packed into a long without allocating a point. */
 	public long projectCameraSpaceCoordinates(double[] point)
 	{

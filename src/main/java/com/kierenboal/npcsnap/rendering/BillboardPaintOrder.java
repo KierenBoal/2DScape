@@ -242,11 +242,6 @@ public final class BillboardPaintOrder
 		private final boolean depthFirst;
 		private final long stableOrder;
 
-		public Entry(T value, Rectangle bounds, int renderPriority, long priorityGroup, int screenBottomY, double depth, long stableOrder)
-		{
-			this(value, bounds, renderPriority, priorityGroup, screenBottomY, depth, false, stableOrder);
-		}
-
 	}
 
 	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)

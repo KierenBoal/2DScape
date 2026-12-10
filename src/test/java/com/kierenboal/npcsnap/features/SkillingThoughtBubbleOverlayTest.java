@@ -83,7 +83,7 @@ public class SkillingThoughtBubbleOverlayTest
 		BillboardRenderRequest request = new BillboardRenderRequest(player, null, null,
 			0, 0, 0, 0, -1, -1, -1, -1, -1, null, null, false);
 		PreparedBillboardDraw draw = new PreparedBillboardDraw(request,
-			new BillboardRenderResult(geometry, sprite, new Rectangle(1, 1)), 0);
+			new BillboardRenderResult(geometry, sprite, new Rectangle(1, 1)), 0, null);
 		SkillingActivityTracker tracker = new SkillingActivityTracker();
 		tracker.seedXp(Skill.MINING, 100);
 		tracker.recordXp(Skill.MINING, 101, System.currentTimeMillis() - 1_000L, 10_000L);
@@ -93,7 +93,7 @@ public class SkillingThoughtBubbleOverlayTest
 			Client client = proxy(Client.class, method("getLocalPlayer", player), method("getScale", scale),
 				method("getViewportWidth", 800), method("getViewportHeight", 600));
 			SkillingThoughtBubbleOverlay overlay = new SkillingThoughtBubbleOverlay(client, new NpcSnapConfig() {},
-				tracker, null, null)
+				tracker, null, null, null)
 			{
 				@Override BufferedImage getSkillImage(Skill skill) { return null; }
 			};
@@ -171,7 +171,7 @@ public class SkillingThoughtBubbleOverlayTest
 			tracker.recordXp(skill, 101, 9_000L, 10_000L);
 		}
 		SkillingThoughtBubbleOverlay overlay = new SkillingThoughtBubbleOverlay(client, new NpcSnapConfig() {},
-			tracker, null, null)
+			tracker, null, null, null)
 		{
 			@Override BufferedImage getSkillImage(Skill skill) { return icon; }
 		};

@@ -1,6 +1,8 @@
 package com.kierenboal.npcsnap.state;
 
+import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.BillboardBrightness;
 import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
 import com.kierenboal.npcsnap.rendering.OwnedModel;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
@@ -27,10 +29,10 @@ public class BillboardCacheModelsTest
    NpcSnapConfig config = new NpcSnapConfig() {
     @Override public com.kierenboal.npcsnap.SpriteShadowType shadowType() { return type; }
    };
-   BillboardCacheKey key = BillboardCacheKey.create(request(),config,1,config.billboardColorBands(),50,7,9);
+   BillboardCacheKey key = createKey(request(),config,1,config.billboardColorBands(),50,7,9);
    assertTrue(keys.add(key));
-   CachedBillboard cached = new CachedBillboard(key,new Rectangle(0,0,1,1),new BufferedImage(1,1,BufferedImage.TYPE_INT_ARGB),0);
-   assertTrue(cached.matchesPreviewKey(BillboardCacheKey.preview(request(),config,1,50,9)));
+   CachedBillboard cached = new CachedBillboard(key,new Rectangle(0,0,1,1),new Rectangle(0,0,1,1), new SpriteCapture(new BufferedImage(1,1,BufferedImage.TYPE_INT_ARGB), null),0, null, Float.NaN);
+   assertTrue(cached.matchesPreviewKey(previewKey(request(),config,1,50,9)));
   }
  }
 
@@ -39,10 +41,10 @@ public class BillboardCacheModelsTest
 	{
 		NpcSnapConfig config = config();
 		BillboardRenderRequest request = request();
-		BillboardCacheKey key = BillboardCacheKey.create(request, config, 2, 12, 75, 99, 101);
-		BillboardCacheKey preview = BillboardCacheKey.preview(request, config, 2, 75, 101);
+		BillboardCacheKey key = createKey(request, config, 2, 12, 75, 99, 101);
+		BillboardCacheKey preview = previewKey(request, config, 2, 75, 101);
 		CachedBillboard cached = new CachedBillboard(
-			key, new Rectangle(1, 2, 3, 4), new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 10L);
+			key, new Rectangle(1, 2, 3, 4), new Rectangle(1, 2, 3, 4), new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null), 10L, null, Float.NaN);
 
 		assertTrue(cached.matchesPreviewKey(preview));
 	}
@@ -51,13 +53,13 @@ public class BillboardCacheModelsTest
 	public void previewRejectsChangedRequestOrAnimatedTextureState()
 	{
 		NpcSnapConfig config = config();
-		BillboardCacheKey key = BillboardCacheKey.create(request(), config, 2, 12, 75, 99, 101);
+		BillboardCacheKey key = createKey(request(), config, 2, 12, 75, 99, 101);
 		CachedBillboard cached = new CachedBillboard(
-			key, new Rectangle(1, 2, 3, 4), new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 10L);
+			key, new Rectangle(1, 2, 3, 4), new Rectangle(1, 2, 3, 4), new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null), 10L, null, Float.NaN);
 
 		assertFalse(cached.matchesPreviewKey(null));
-		assertTrue(cached.matchesPreviewKey(BillboardCacheKey.preview(request(), config, 2, 75, 101)));
-		assertFalse(cached.matchesPreviewKey(BillboardCacheKey.preview(request(), config, 2, 75, 102)));
+		assertTrue(cached.matchesPreviewKey(previewKey(request(), config, 2, 75, 101)));
+		assertFalse(cached.matchesPreviewKey(previewKey(request(), config, 2, 75, 102)));
 	}
 
 	@Test
@@ -67,7 +69,8 @@ public class BillboardCacheModelsTest
 		BillboardRenderRequest request = request();
 		BillboardCacheKey key = BillboardCacheKey.create(request, config, 2, 12, 75, 99, 101, 180);
 		CachedBillboard cached = new CachedBillboard(key,
-			new Rectangle(1, 2, 3, 4), new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 10L);
+			new Rectangle(1, 2, 3, 4),
+			new Rectangle(1, 2, 3, 4), new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null), 10L, null, Float.NaN);
 
 		assertTrue(cached.matchesPreviewKey(BillboardCacheKey.preview(request, config, 2, 75, 101, 180)));
 		assertFalse(cached.matchesPreviewKey(BillboardCacheKey.preview(request, config, 2, 75, 101, 360)));
@@ -78,10 +81,10 @@ public class BillboardCacheModelsTest
 	{
 		NpcSnapConfig config = config();
 		BillboardRenderRequest request = request();
-		BillboardCacheKey base = BillboardCacheKey.create(request, config, 1, 8, 50, 7, 9);
-		BillboardCacheKey same = BillboardCacheKey.create(request, config, 1, 8, 50, 7, 9);
-		BillboardCacheKey otherBands = BillboardCacheKey.create(request, config, 1, 9, 50, 7, 9);
-		BillboardCacheKey otherTexture = BillboardCacheKey.create(request, config, 1, 8, 50, 8, 9);
+		BillboardCacheKey base = createKey(request, config, 1, 8, 50, 7, 9);
+		BillboardCacheKey same = createKey(request, config, 1, 8, 50, 7, 9);
+		BillboardCacheKey otherBands = createKey(request, config, 1, 9, 50, 7, 9);
+		BillboardCacheKey otherTexture = createKey(request, config, 1, 8, 50, 8, 9);
 
 		assertEquals(base, same);
 		assertEquals(base.hashCode(), same.hashCode());
@@ -113,20 +116,22 @@ public class BillboardCacheModelsTest
 		BillboardCacheKey ordinaryBase = key(ordinary, baseline);
 		BillboardCacheKey retroBase = key(retro, baseline);
 		CachedBillboard ordinaryCached = new CachedBillboard(ordinaryBase,
-			new Rectangle(0, 0, 1, 1), new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0L);
+			new Rectangle(0, 0, 1, 1),
+			new Rectangle(0, 0, 1, 1), new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null), 0L, null, Float.NaN);
 		CachedBillboard retroCached = new CachedBillboard(retroBase,
-			new Rectangle(0, 0, 1, 1), new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0L);
+			new Rectangle(0, 0, 1, 1),
+			new Rectangle(0, 0, 1, 1), new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null), 0L, null, Float.NaN);
 		assertNotEquals(ordinaryBase, key(ordinary, generalChanged));
 		assertEquals(ordinaryBase, key(ordinary, retroChanged));
 		assertEquals(retroBase, key(retro, generalChanged));
 		assertNotEquals(retroBase, key(retro, retroChanged));
-		assertFalse(ordinaryCached.matchesPreviewKey(BillboardCacheKey.preview(
+		assertFalse(ordinaryCached.matchesPreviewKey(previewKey(
 			ordinary, generalChanged, 1, 50, 0)));
-		assertTrue(ordinaryCached.matchesPreviewKey(BillboardCacheKey.preview(
+		assertTrue(ordinaryCached.matchesPreviewKey(previewKey(
 			ordinary, retroChanged, 1, 50, 0)));
-		assertTrue(retroCached.matchesPreviewKey(BillboardCacheKey.preview(
+		assertTrue(retroCached.matchesPreviewKey(previewKey(
 			retro, generalChanged, 1, 50, 0)));
-		assertFalse(retroCached.matchesPreviewKey(BillboardCacheKey.preview(
+		assertFalse(retroCached.matchesPreviewKey(previewKey(
 			retro, retroChanged, 1, 50, 0)));
 
 		assertEquals(180, ordinaryBase.lightBoost);
@@ -137,8 +142,8 @@ public class BillboardCacheModelsTest
 	public void previewKeysUseTheSameSourceSpecificBrightness()
 	{
 		NpcSnapConfig config = config(180, 64);
-		BillboardCacheKey ordinary = BillboardCacheKey.preview(request(), config, 1, 50, 0);
-		BillboardCacheKey retro = BillboardCacheKey.preview(
+		BillboardCacheKey ordinary = previewKey(request(), config, 1, 50, 0);
+		BillboardCacheKey retro = previewKey(
 			request(new OwnedModel(model())), config, 1, 50, 0);
 
 		assertEquals(180, ordinary.lightBoost);
@@ -151,11 +156,10 @@ public class BillboardCacheModelsTest
 		Rectangle sourceBounds = new Rectangle(1, 2, 3, 4);
 		Rectangle contentBounds = new Rectangle(2, 3, 1, 2);
 		CachedBillboard cached = new CachedBillboard(
-			BillboardCacheKey.create(request(), config(), 1, 8, 50, 0, 0),
+			createKey(request(), config(), 1, 8, 50, 0, 0),
 			sourceBounds,
-			contentBounds,
-			new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB),
-			10L);
+			contentBounds, new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null),
+			10L, null, Float.NaN);
 		sourceBounds.x = 100;
 		contentBounds.x = 100;
 
@@ -172,9 +176,23 @@ public class BillboardCacheModelsTest
 		return config(180, 64);
 	}
 
+	private static BillboardCacheKey createKey(BillboardRenderRequest request, NpcSnapConfig config,
+		int padding, int bands, int quality, int texture, int animatedTexture)
+	{
+		return BillboardCacheKey.create(request, config, padding, bands, quality, texture, animatedTexture,
+			BillboardBrightness.configuredLightBoostPercent(config, request.model));
+	}
+
+	private static BillboardCacheKey previewKey(BillboardRenderRequest request, NpcSnapConfig config,
+		int padding, int quality, int animatedTexture)
+	{
+		return BillboardCacheKey.preview(request, config, padding, quality, animatedTexture,
+			BillboardBrightness.configuredLightBoostPercent(config, request.model));
+	}
+
 	private static BillboardCacheKey key(BillboardRenderRequest request, NpcSnapConfig config)
 	{
-		return BillboardCacheKey.create(request, config, 1, config.billboardColorBands(), 50, 0, 0);
+		return createKey(request, config, 1, config.billboardColorBands(), 50, 0, 0);
 	}
 
 	private static NpcSnapConfig config(int lightBoost, int retroBrightness)

@@ -65,8 +65,8 @@ public class ShadowBlurBoundsTest
 			{
 				if(lighting==ShadowLighting.DIRECTIONAL_DOWN) continue;
 				ShadowLightVector light=ShadowLightVector.resolve(lighting,3210,3210,3200,3200,0);
-				ShadowExportImage actual=ShadowExportImage.render(new SpriteCapture(empty,root),lighting,Color.BLACK,light,-Math.PI/8);
-				ShadowExportImage castOnly=ShadowExportImage.render(new SpriteCapture(empty,root.directionalCaster()),lighting,Color.BLACK,light,-Math.PI/8);
+				ShadowExportImage actual=ShadowExportImage.render(new SpriteCapture(empty,root),lighting,Color.BLACK,light,-Math.PI/8, null);
+				ShadowExportImage castOnly=ShadowExportImage.render(new SpriteCapture(empty,root.directionalCaster()),lighting,Color.BLACK,light,-Math.PI/8, null);
 				assertEquals(castOnly.bounds,actual.bounds);
 				assertArrayEquals(castOnly.image.getRGB(0,0,actual.bounds.width,actual.bounds.height,null,0,actual.bounds.width),
 					actual.image.getRGB(0,0,actual.bounds.width,actual.bounds.height,null,0,actual.bounds.width));

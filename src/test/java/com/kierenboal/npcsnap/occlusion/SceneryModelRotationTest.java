@@ -22,11 +22,15 @@ public class SceneryModelRotationTest
 	@Test
 	public void gpuStaticVerticesTruncateBeforeFixedPointRotation()
 	{
-		assertEquals(100, SceneryModelRotation.gpuStaticX(0, 100.9f, -2.9f));
-		assertEquals(-2, SceneryModelRotation.gpuStaticZ(0, 100.9f, -2.9f));
-		assertEquals(-2, SceneryModelRotation.gpuStaticX(512, 100.9f, -2.9f));
-		assertEquals(-100, SceneryModelRotation.gpuStaticZ(512, 100.9f, -2.9f));
-		assertEquals(-1, SceneryModelRotation.gpuStaticX(256, -1.9f, 0));
+		BillboardWorldOcclusionCollector.ModelRotation rotation = new BillboardWorldOcclusionCollector.ModelRotation();
+		rotation.set(0, true);
+		assertEquals(100, rotation.x(100.9f, -2.9f));
+		assertEquals(-2, rotation.z(100.9f, -2.9f));
+		rotation.set(512, true);
+		assertEquals(-2, rotation.x(100.9f, -2.9f));
+		assertEquals(-100, rotation.z(100.9f, -2.9f));
+		rotation.set(256, true);
+		assertEquals(-1, rotation.x(-1.9f, 0));
 	}
 
 }

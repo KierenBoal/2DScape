@@ -107,13 +107,13 @@ public class BillboardProjectionRegressionTest
 			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
 		BillboardDrawGeometry geometry = worldPlane
 			? ActorWorldPlane.project(camera, actor.mainPoint, actor.height,
-				ActorWorldPlane.viewingBearing(client, actor.mainPoint), source, source)
+				ActorWorldPlane.viewingBearing(client, actor.mainPoint), source, source, null, 0)
 			: BillboardDrawGeometry.rectangular(BillboardGeometryUtils.projectedDrawBounds(source,
 				camera.projectCanvasPoint(actor.mainPoint.getX(), actor.mainPoint.getY(), actor.height), client.getScale()));
 		BufferedImage sprite = new BufferedImage(100, 200, BufferedImage.TYPE_INT_ARGB);
 		int[] pixels = ((java.awt.image.DataBufferInt) sprite.getRaster().getDataBuffer()).getData();
 		Arrays.fill(pixels, 0xFF804020);
-		PreparedBillboardDraw draw = new PreparedBillboardDraw(request, new BillboardRenderResult(geometry, sprite, source), 1);
+		PreparedBillboardDraw draw = new PreparedBillboardDraw(request, new BillboardRenderResult(geometry, sprite, source), 1, null);
 		BillboardOcclusionMask mask = new BillboardOcclusionMask();
 		BillboardFrameBuffer buffer = new BillboardFrameBuffer(mask,
 			prepared -> BillboardDepthSurface.from(camera, prepared, actor.height));
@@ -131,7 +131,7 @@ public class BillboardProjectionRegressionTest
 				MaskFixture.prepare(mask, List.of(triangle(corners[0], corners[1], corners[2]), triangle(corners[0], corners[2], corners[3])),
 					quality, 17, 29, 800, 600);
 				buffer.begin(800, 600);
-				buffer.blit(draw, 17, 29, 800, 600, false);
+				buffer.blit(draw, 17, 29, 800, 600, false, false);
 				for (double row : new double[] {.25d, .5d, .75d})
 				{
 					Point left = geometry.canvasPoint(.25d, row), right = geometry.canvasPoint(.75d, row);
@@ -153,7 +153,7 @@ public class BillboardProjectionRegressionTest
 
 	private static BillboardOcclusionMask.Occluder triangle(BillboardCanvasPoint a, BillboardCanvasPoint b, BillboardCanvasPoint c)
 	{
-		return BillboardOcclusionMask.Occluder.triangle((int) Math.round(a.x), (int) Math.round(a.y), (float) a.depth,
+		return MaskFixture.triangle((int) Math.round(a.x), (int) Math.round(a.y), (float) a.depth,
 			(int) Math.round(b.x), (int) Math.round(b.y), (float) b.depth, (int) Math.round(c.x), (int) Math.round(c.y), (float) c.depth, null, 0, 0xFFFFFF, null);
 	}
 }

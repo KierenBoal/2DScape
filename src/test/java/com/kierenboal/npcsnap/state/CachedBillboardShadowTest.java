@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.state;
 
+import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.SpriteShadowType;
 import com.kierenboal.npcsnap.ShadowLighting;
 import com.kierenboal.npcsnap.rendering.*;
@@ -19,7 +20,7 @@ public class CachedBillboardShadowTest
 		{
 			if(type==SpriteShadowType.OFF) continue;
 			SpriteShadowMask mask=SpriteShadowRenderer.capture(original,type,new SpriteShadowRenderer.Scratch());
-			CachedBillboard cached=new CachedBillboard(null,new Rectangle(0,0,30,40),new Rectangle(0,0,30,40),new SpriteCapture(original,mask),123,null);
+			CachedBillboard cached=new CachedBillboard(null,new Rectangle(0,0,30,40),new Rectangle(0,0,30,40),new SpriteCapture(original,mask),123,null, Float.NaN);
 			BufferedImage tint=mask.tinted(Color.BLACK);
 			for(ShadowLighting light:ShadowLighting.values())
 			{

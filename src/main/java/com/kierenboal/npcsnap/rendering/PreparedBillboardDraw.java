@@ -51,28 +51,13 @@ public final class PreparedBillboardDraw
 		return visual;
 	}
 
-	public PreparedBillboardDraw(BillboardRenderRequest request, BillboardRenderResult result, int paintOrder)
-	{
-		this(request, result, paintOrder, null);
-	}
-
 	public PreparedBillboardDraw(
 		BillboardRenderRequest request,
 		BillboardRenderResult result,
 		int paintOrder,
 		TileObject occlusionIgnoredTileObject)
 	{
-		this(request, result, paintOrder, occlusionIgnoredTileObject, Integer.MAX_VALUE);
-	}
-
-	public PreparedBillboardDraw(
-		BillboardRenderRequest request,
-		BillboardRenderResult result,
-		int paintOrder,
-		TileObject occlusionIgnoredTileObject,
-		int surfaceOcclusionRow)
-	{
-		this(request, result, paintOrder, occlusionIgnoredTileObject, surfaceOcclusionRow, null, 0);
+		this(request, result, paintOrder, occlusionIgnoredTileObject, Integer.MAX_VALUE, null, 0);
 	}
 
 	public PreparedBillboardDraw(BillboardRenderRequest request, BillboardRenderResult result, int paintOrder,

@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap;
 
+import com.kierenboal.npcsnap.rendering.BillboardBrightness;
 import com.kierenboal.npcsnap.rendering.BillboardAngleUtils;
 import com.kierenboal.npcsnap.rendering.BillboardCanvasPoint;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
@@ -54,7 +55,7 @@ public class NpcBillboardFlightTest
 			{
 				BillboardRenderRequest request = f.request(offset, 0);
 				Rectangle bounds = new Rectangle(-60, offset - 120, 120, 120);
-				BillboardDrawGeometry uncorrected = f.overlay.buildDrawGeometry(request, f.npc, bounds, bounds);
+				BillboardDrawGeometry uncorrected = f.overlay.buildDrawGeometry(request, f.npc, bounds, bounds, Float.NaN, request.relativePitch);
 				BillboardDrawGeometry draw = f.overlay.buildCachedDrawGeometry(request, f.cache(request, bounds, Math.max(0, offset)));
 				assertNotNull(uncorrected);
 				assertNotNull(draw);
@@ -94,7 +95,7 @@ public class NpcBillboardFlightTest
 				@Override public boolean enableActorWorldPlaneProjection() { return worldPlane; }
 			};
 			calculator = new BillboardDepthCalculator(client);
-			overlay = new NpcBillboardOverlay(client, null, config, new NpcSnapDebug(config), null);
+			overlay = new NpcBillboardOverlay(client, null, config, new NpcSnapDebug(config), null, null);
 		}
 
 		private double angle()
@@ -113,7 +114,7 @@ public class NpcBillboardFlightTest
 
 		private CachedBillboard cache(BillboardRenderRequest captured, Rectangle bounds, float lowestY)
 		{
-			BillboardCacheKey key = BillboardCacheKey.create(captured, config, 0, 0, 0, 0, 0);
+			BillboardCacheKey key = BillboardCacheKey.create(captured, config, 0, 0, 0, 0, 0, BillboardBrightness.configuredLightBoostPercent(config, captured.model));
 			SpriteCapture image = new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null);
 			return new CachedBillboard(key, bounds, bounds, image, 0, null, lowestY);
 		}
@@ -128,7 +129,7 @@ public class NpcBillboardFlightTest
 			{
 				pitch = sample;
 				BillboardRenderRequest request = request(animationOffset, worldPlane ? 0 : -sample);
-				BillboardDrawGeometry raw = overlay.buildDrawGeometry(request, npc, bounds, bounds);
+				BillboardDrawGeometry raw = overlay.buildDrawGeometry(request, npc, bounds, bounds, Float.NaN, request.relativePitch);
 				BillboardDrawGeometry corrected = overlay.buildCachedDrawGeometry(request, cache);
 				assertNotNull(raw);
 				assertNotNull(corrected);

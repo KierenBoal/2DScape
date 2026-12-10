@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.BillboardColorUtils;
 import com.kierenboal.npcsnap.BillboardConstants;
 import com.kierenboal.npcsnap.targeting.ClassifiedObjectType;
 import com.kierenboal.npcsnap.targeting.ObjectRenderablePart;
@@ -60,17 +61,17 @@ public class BillboardWorldOcclusionCollectorTest
 	{
 		Model staticModel = proxy(Model.class);
 		// This proxy's inherited getModel() returns null: a static Model must be used directly.
-		assertSame(staticModel, BillboardWorldOcclusionCollector.occlusionModel(staticModel));
+		assertSame(staticModel, BillboardWorldOcclusionCollector.occlusionModel(staticModel, false));
 		assertSame(staticModel, BillboardWorldOcclusionCollector.occlusionModel(
-			proxy(Renderable.class, method("getModel", staticModel))));
+			proxy(Renderable.class, method("getModel", staticModel)), false));
 		int[] colors = {-2, -1, 0, 1234, 1234};
 		byte[] transparencies = {0, 0, 0, (byte) 255, (byte) 128};
-		assertTrue(BillboardWorldOcclusionCollector.isInvisibleFace(0, colors, transparencies));
-		assertFalse(BillboardWorldOcclusionCollector.isInvisibleFace(1, colors, transparencies));
-		assertFalse(BillboardWorldOcclusionCollector.isInvisibleFace(2, colors, transparencies));
-		assertTrue(BillboardWorldOcclusionCollector.isInvisibleFace(3, colors, transparencies));
-		assertFalse(BillboardWorldOcclusionCollector.isInvisibleFace(4, colors, transparencies));
-		assertFalse(BillboardWorldOcclusionCollector.isInvisibleFace(0, null, null));
+		assertTrue(BillboardColorUtils.isInvisibleFace(0, colors, transparencies));
+		assertFalse(BillboardColorUtils.isInvisibleFace(1, colors, transparencies));
+		assertFalse(BillboardColorUtils.isInvisibleFace(2, colors, transparencies));
+		assertTrue(BillboardColorUtils.isInvisibleFace(3, colors, transparencies));
+		assertFalse(BillboardColorUtils.isInvisibleFace(4, colors, transparencies));
+		assertFalse(BillboardColorUtils.isInvisibleFace(0, null, null));
 		assertEquals(0, BillboardWorldOcclusionCollector.faceTransmittance(0, null));
 		assertEquals(128, BillboardWorldOcclusionCollector.faceTransmittance(4, transparencies));
 		assertEquals(255, BillboardWorldOcclusionCollector.faceTransmittance(3, transparencies));
@@ -90,7 +91,7 @@ public class BillboardWorldOcclusionCollectorTest
 	{
 		SceneFixture fixture = sceneFixture();
 		BillboardWorldOcclusionCollector.RoofClassification classification =
-			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0));
+			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
 
 		assertEquals(BillboardWorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
 		assertEquals(0, classification.roofId);
@@ -103,7 +104,7 @@ public class BillboardWorldOcclusionCollectorTest
 		fixture.settings[1][fixture.offset][fixture.offset] = 8;
 
 		BillboardWorldOcclusionCollector.RoofClassification classification =
-			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0));
+			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
 
 		assertEquals(BillboardWorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
 		assertTrue(classification.visibleBelow);
@@ -116,7 +117,7 @@ public class BillboardWorldOcclusionCollectorTest
 		fixture.settings[1][fixture.offset][fixture.offset] = (byte) Constants.TILE_FLAG_UNDER_ROOF;
 
 		BillboardWorldOcclusionCollector.RoofClassification classification =
-			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0));
+			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
 
 		assertEquals(BillboardWorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
 		assertEquals(0, classification.roofId);
@@ -130,7 +131,7 @@ public class BillboardWorldOcclusionCollectorTest
 		fixture.roofs[0][fixture.offset][fixture.offset] = 42;
 
 		BillboardWorldOcclusionCollector.RoofClassification classification =
-			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0));
+			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
 
 		assertEquals(BillboardWorldOcclusionCollector.RoofClassificationKind.ROOF, classification.kind);
 		assertEquals(42, classification.roofId);
@@ -144,7 +145,7 @@ public class BillboardWorldOcclusionCollectorTest
 	{
 		SceneFixture fixture = sceneFixture();
 		BillboardWorldOcclusionCollector.RoofClassification classification =
-			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 900, 900));
+			BillboardWorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 900, 900), fixture.tile(1, 900, 900) == null ? 0 : fixture.tile(1, 900, 900).getPlane());
 
 		assertEquals(BillboardWorldOcclusionCollector.RoofClassificationKind.UNKNOWN, classification.kind);
 	}
@@ -216,7 +217,7 @@ public class BillboardWorldOcclusionCollectorTest
 		Renderable renderedPart = proxy(Renderable.class);
 		ObservedTileObject observed = new ObservedTileObject(
 			null,
-			Collections.singletonList(new ObjectRenderablePart(renderedPart, null, 0)),
+			Collections.singletonList(new ObjectRenderablePart(renderedPart, null, 0, Integer.MIN_VALUE)),
 			ClassifiedObjectType.UNKNOWN
 		);
 		Set<Renderable> rendered = Collections.newSetFromMap(new IdentityHashMap<>());

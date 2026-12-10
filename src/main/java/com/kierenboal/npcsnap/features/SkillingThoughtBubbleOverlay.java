@@ -61,17 +61,6 @@ public class SkillingThoughtBubbleOverlay
 	private final BillboardWorldViewVisibility worldViewVisibility;
 	@Inject private ScreenFade screenFade;
 
-	SkillingThoughtBubbleOverlay(
-		Client client,
-		NpcSnapConfig config,
-		SkillingActivityTracker skillingActivityTracker,
-		SpriteManager spriteManager,
-		SkillIconManager skillIconManager
-	)
-	{
-		this(client, config, skillingActivityTracker, spriteManager, skillIconManager, null);
-	}
-
 	@Inject
 	SkillingThoughtBubbleOverlay(
 		Client client,

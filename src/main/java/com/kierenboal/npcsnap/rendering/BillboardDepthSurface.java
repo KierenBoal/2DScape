@@ -21,28 +21,7 @@ public final class BillboardDepthSurface
 	private final Rectangle drawBounds;
 	private final BillboardProjectedQuad projectedQuad;
 
-	public BillboardDepthSurface(
-		BillboardDepthCalculator depthCalculator,
-		int baseLocalX,
-		int baseLocalY,
-		double baseHeight,
-		int modelHeight,
-		Rectangle sourceBounds,
-		Rectangle drawBounds)
-	{
-		this(
-			depthCalculator,
-			baseLocalX,
-			baseLocalY,
-			baseHeight,
-			Math.max(0, modelHeight),
-			modelHeight > 0,
-			sourceBounds != null ? new Rectangle(sourceBounds) : null,
-			drawBounds != null ? new Rectangle(drawBounds) : null
-		);
-	}
-
-	private BillboardDepthSurface(
+	BillboardDepthSurface(
 		BillboardDepthCalculator depthCalculator,
 		int baseLocalX,
 		int baseLocalY,
@@ -91,12 +70,6 @@ public final class BillboardDepthSurface
 			baseHeight, draw.modelHeight, draw.supportsWorldOcclusion);
 		return draw.geometry != null && draw.geometry.projectedQuad != null && surface != INVALID
 			? new BillboardDepthSurface(surface, draw.geometry.projectedQuad) : surface;
-	}
-
-	public static BillboardDepthSurface from(BillboardDepthCalculator depthCalculator, BillboardRenderRequest request, Rectangle sourceBounds, Rectangle drawBounds, double baseHeight)
-	{
-		return from(depthCalculator, request, sourceBounds, drawBounds, baseHeight,
-			modelHeight(request), supportsWorldOcclusion(request));
 	}
 
 	static int modelHeight(BillboardRenderRequest request)
@@ -150,12 +123,6 @@ public final class BillboardDepthSurface
 		return BillboardModelProfile.supportsVerticalPlaneOcclusion(model);
 	}
 
-	public double depthAt(int sourceX, int sourceY, int sourceWidth, int sourceHeight, int canvasY)
-	{
-		DebugPoint point = debugPointAt(sourceX, sourceY, sourceWidth, sourceHeight, canvasY);
-		return point.depth;
-	}
-
 	public double depthAtRow(int sourceHeight, int canvasY)
 	{
 		if (depthCalculator == null || sourceBounds == null || drawBounds == null || sourceHeight <= 0 || modelHeight <= 0 || !Double.isFinite(baseHeight))
@@ -189,14 +156,6 @@ public final class BillboardDepthSurface
 		int localY = baseLocalY;
 		double depth = depthCalculator.cameraForwardDepthOnVerticalPlane(localX, localY, canvasY);
 		return new DebugPoint(localX, localY, baseHeight, horizontalOffset, 0.0d, depth);
-	}
-
-	public double depthAt(int sourceX, int sourceY, int sourceWidth, int sourceHeight)
-	{
-		int canvasY = drawBounds != null
-			? drawBounds.y + (int) Math.round(((sourceY + 0.5d) * drawBounds.height) / Math.max(1.0d, sourceHeight))
-			: 0;
-		return depthAt(sourceX, sourceY, sourceWidth, sourceHeight, canvasY);
 	}
 
 	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)

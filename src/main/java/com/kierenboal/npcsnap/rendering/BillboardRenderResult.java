@@ -12,11 +12,6 @@ public final class BillboardRenderResult
 	public final Rectangle sourceBounds;
 	public final BillboardDrawGeometry geometry;
 
-	public BillboardRenderResult(Rectangle bounds, BufferedImage image, Rectangle sourceBounds)
-	{
-		this(BillboardDrawGeometry.rectangular(bounds), image, sourceBounds);
-	}
-
 	public BillboardRenderResult(BillboardDrawGeometry geometry, BufferedImage image, Rectangle sourceBounds)
 	{
 		this(geometry,image,sourceBounds,null);

@@ -167,6 +167,6 @@ public class BillboardGeometryUtilsTest
 
 	private static FaceDraw face(int x0, int y0, int x1, int y1, int x2, int y2)
 	{
-		return new FaceDraw(x0, y0, x1, y1, x2, y2, Color.WHITE, 1d, null, null);
+		return new FaceDraw(x0, y0, x1, y1, x2, y2, Color.WHITE.getRGB(), 1d, null, null);
 	}
 }

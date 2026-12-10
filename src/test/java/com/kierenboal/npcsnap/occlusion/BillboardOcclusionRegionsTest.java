@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
 import com.kierenboal.npcsnap.rendering.BillboardRenderResult;
 import com.kierenboal.npcsnap.rendering.PreparedBillboardDraw;
 import java.awt.Rectangle;
@@ -14,9 +15,9 @@ public class BillboardOcclusionRegionsTest
 	{
 		Rectangle body = new Rectangle(10, 8, 8, 8);
 		Rectangle shadow = new Rectangle(60, 8, 16, 8);
-		PreparedBillboardDraw draw = new PreparedBillboardDraw(null, new BillboardRenderResult(body, null, body), 1);
+		PreparedBillboardDraw draw = new PreparedBillboardDraw(null, new BillboardRenderResult(BillboardDrawGeometry.rectangular(body), null, body), 1, null);
 		draw.highlightWidth = 2;
-		draw.shadow = new BillboardRenderResult(shadow, null, shadow);
+		draw.shadow = new BillboardRenderResult(BillboardDrawGeometry.rectangular(shadow), null, shadow);
 		BillboardOcclusionRegions regions = new BillboardOcclusionRegions();
 		for (int cameraX : new int[]{0, 20, 40, 60, 80})
 		{

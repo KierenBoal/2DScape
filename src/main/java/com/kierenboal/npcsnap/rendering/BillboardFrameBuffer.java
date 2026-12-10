@@ -100,11 +100,6 @@ public final class BillboardFrameBuffer
 		}
 	}
 
-	public void present(Graphics2D graphics, int x, int y)
-	{
-		present(graphics, x, y, null);
-	}
-
 	public void present(Graphics2D graphics, int x, int y, ScreenFade.Tint tint)
 	{
 		if (touched.isEmpty()) return;
@@ -177,17 +172,6 @@ public final class BillboardFrameBuffer
 			nearest = quad.nearestDepth();
 		}
 		return occlusionMask.fullyCovers(clipped, nearest, draw.occlusionIgnoredTileObject, draw.supportingGround);
-	}
-
-	public void blit(
-		PreparedBillboardDraw draw,
-		int viewportX,
-		int viewportY,
-		int viewportWidth,
-		int viewportHeight,
-		boolean drawOccludedPixels)
-	{
-		blit(draw, viewportX, viewportY, viewportWidth, viewportHeight, drawOccludedPixels, false);
 	}
 
 	/** Composites sprites supplied in ascending paint order, with all shadows behind them. */
@@ -414,11 +398,7 @@ public final class BillboardFrameBuffer
 				// in front of this source pixel and must be composited over it. Reversing the
 				// blend arguments preserves transparent foreground layers instead of allowing
 				// later, farther pixels to draw on top of or replace them.
-				pixels[destinationIndex] = blendPixel(sourcePixel, pixels[destinationIndex]);
-				if (sourceAlpha == 0xFF)
-				{
-					paintOrder[destinationIndex] = (char) drawPaintOrder;
-				}
+				compositePixel(destinationIndex, sourcePixel, sourceAlpha, drawPaintOrder);
 			}
 		}
 	}
@@ -484,8 +464,7 @@ public final class BillboardFrameBuffer
 					color = applyOcclusion(draw, index, x, y, depth, color, transmission, debug);
 					if (transmission == 0) continue;
 				}
-				pixels[index] = blendPixel(color, pixels[index]);
-				if (alpha == 255) paintOrder[index] = (char) order;
+				compositePixel(index, color, alpha, order);
 			}
 		}
 	}
@@ -500,8 +479,16 @@ public final class BillboardFrameBuffer
 			int color = source[sourceRow + sourceColumns[x - rowLeft]];
 			int alpha = color >>> 24;
 			if (alpha == 0) continue;
-			pixels[index] = blendPixel(color, pixels[index]);
-			if (alpha == 255) paintOrder[index] = (char) order;
+			compositePixel(index, color, alpha, order);
+		}
+	}
+
+	private void compositePixel(int index, int color, int sourceAlpha, int order)
+	{
+		pixels[index] = blendPixel(color, pixels[index]);
+		if (sourceAlpha == 255)
+		{
+			paintOrder[index] = (char) order;
 		}
 	}
 
@@ -589,8 +576,7 @@ public final class BillboardFrameBuffer
 					if (transmission == 0) continue;
 					if (transmission < 255) pixel = occlusionMask.tintTransmittedPixel(x, y, z, pixel, transmission, draw.occlusionIgnoredTileObject, draw.supportingGround);
 				}
-				pixels[index] = blendPixel(pixel, pixels[index]);
-				if (pixel >>> 24 == 255) paintOrder[index] = (char) draw.paintOrder;
+				compositePixel(index, pixel, pixel >>> 24, draw.paintOrder);
 			}
 		}
 	}

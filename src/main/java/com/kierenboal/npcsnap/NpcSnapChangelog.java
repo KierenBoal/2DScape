@@ -16,16 +16,17 @@ final class NpcSnapChangelog
 	private static final int MAX_RELEASES = 5;
 	private static final int MAX_ANNOUNCEMENT_LINES = 10;
 	private static final List<Release> RELEASES = List.of(
-		new Release("1.0.1", "World object exports fixed; boat hiding; XP bubble scaling; occlusion edge fixes"),
-		new Release("1.0.2", "Improved rotation calculation with camera location; Version system added; Projectile arc and height rendering fixed; Billboarded world objects no longer clip other sprites; World object occlusion and overlapping sprite ordering stabilized; Optional actor world-plane projection fits sprites to live bounds; Actor world-plane sprites now face the camera on yaw"),
-		new Release("1.0.3", "Improved click accuracy mode in Rendering config (less RSC, better accuracy though); Retro hitsplats now respect damage types and max hits."),
-		new Release("1.0.4", "Land/boat/animation occlusion fixes; Skilling XP bubble improvements; Unified frame rates across players/projectiles/objects/etc; Improved transparency blending"),
-		new Release("1.0.5", "Reduced changelog spam; Roof and hidden static scenery now occlude correctly; Camera clipping occlusion depth now match real rendering"),
-		new Release("1.1.0", "Backend RetroNPC Swapper support (pending compatibility)"),
-		new Release("1.1.1", "Retro NPC Swapper support"),
-		new Release("1.1.2", "Config cleanup; Outlines improved & plugin override; RSC chat colours fixes; Optional wildy/PvP toggle"),
-		new Release("1.2.0", "Added new shadow settings (legacy option available);Fixed ground clipping visuals;Improved click accuracy mode improvements"),
-		new Release("1.2.1", "Code reduction and deprecated unused features"),
+		// Releases before the announcement window.
+		// new Release("1.0.1", "World object exports fixed; boat hiding; XP bubble scaling; occlusion edge fixes"),
+		// new Release("1.0.2", "Improved rotation calculation with camera location; Version system added; Projectile arc and height rendering fixed; Billboarded world objects no longer clip other sprites; World object occlusion and overlapping sprite ordering stabilized; Optional actor world-plane projection fits sprites to live bounds; Actor world-plane sprites now face the camera on yaw"),
+		// new Release("1.0.3", "Improved click accuracy mode in Rendering config (less RSC, better accuracy though); Retro hitsplats now respect damage types and max hits."),
+		// new Release("1.0.4", "Land/boat/animation occlusion fixes; Skilling XP bubble improvements; Unified frame rates across players/projectiles/objects/etc; Improved transparency blending"),
+		// new Release("1.0.5", "Reduced changelog spam; Roof and hidden static scenery now occlude correctly; Camera clipping occlusion depth now match real rendering"),
+		// new Release("1.1.0", "Backend RetroNPC Swapper support (pending compatibility)"),
+		// new Release("1.1.1", "Retro NPC Swapper support"),
+		// new Release("1.1.2", "Config cleanup; Outlines improved & plugin override; RSC chat colours fixes; Optional wildy/PvP toggle"),
+		// new Release("1.2.0", "Added new shadow settings (legacy option available);Fixed ground clipping visuals;Improved click accuracy mode improvements"),
+		// new Release("1.2.1", "Code reduction and deprecated unused features"),
 		new Release("1.3.0", "Support for rendering more world objects like trees and rocks (Thanks AJD!)"),
 		new Release("1.3.1", "Better shadows"),
 		new Release("1.3.2", "Removed more unused features;Improved directional shadows; Ground items more efficient"),
@@ -65,12 +66,6 @@ final class NpcSnapChangelog
 		pending = true;
 	}
 
-	void check(boolean loggedIn, Supplier<String> readVersion, Consumer<String> sendMessage,
-		Consumer<String> saveVersion)
-	{
-		check(loggedIn, false, readVersion, sendMessage, saveVersion);
-	}
-
 	void check(boolean loggedIn, boolean developerMode, Supplier<String> readVersion, Consumer<String> sendMessage,
 		Consumer<String> saveVersion)
 	{
@@ -100,17 +95,14 @@ final class NpcSnapChangelog
 		// Never move the cache backwards when an older development build is run.
 		if (compareVersions(seenVersion, currentVersion) < 0)
 		{
-			List<Release> missedReleases = new ArrayList<>();
-			for (Release release : releases)
+			if (!releases.isEmpty())
 			{
-				if (compareVersions(release.version, seenVersion) > 0)
+				int firstMissed = releases.size() - 1;
+				while (firstMissed > 0 && compareVersions(releases.get(firstMissed - 1).version, seenVersion) > 0)
 				{
-					missedReleases.add(release);
+					firstMissed--;
 				}
-			}
-			if (!missedReleases.isEmpty())
-			{
-				announce(seenVersion, missedReleases, sendMessage);
+				announce(seenVersion, releases.subList(firstMissed, releases.size()), sendMessage);
 			}
 			// Advance only after the changelog has been sent to chat.
 			saveVersion.accept(currentVersion);

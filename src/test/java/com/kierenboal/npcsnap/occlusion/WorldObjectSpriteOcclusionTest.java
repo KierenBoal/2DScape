@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
 import com.kierenboal.npcsnap.rendering.BillboardDepthSurface;
 import com.kierenboal.npcsnap.rendering.BillboardFrameBuffer;
@@ -46,7 +47,7 @@ public class WorldObjectSpriteOcclusionTest
 				sprite.setRGB(x, y, 0xFFFF0000);
 			}
 		}
-		BillboardRenderResult cachedSprite = new BillboardRenderResult(bounds, sprite, bounds);
+		BillboardRenderResult cachedSprite = new BillboardRenderResult(BillboardDrawGeometry.rectangular(bounds), sprite, bounds);
 		GameObject object = proxy(GameObject.class);
 		BillboardDepthCalculator calculator = new BillboardDepthCalculator(proxy(Client.class,
 			method("getCameraY", -1000), method("getCameraPitch", 2048),
@@ -66,7 +67,7 @@ public class WorldObjectSpriteOcclusionTest
 			MaskFixture.prepare(mask, List.of(new BillboardOcclusionMask.Occluder(new Rectangle(0, 0, 2, 4), 500, "wall", 0, 0xFFFFFF, null)),
 				quality, 0, 0, 4, 4, bounds);
 			buffer.begin(4, 4);
-			buffer.blit(new PreparedBillboardDraw(request, cachedSprite, 1, object), 0, 0, 4, 4, false);
+			buffer.blit(new PreparedBillboardDraw(request, cachedSprite, 1, object), 0, 0, 4, 4, false, false);
 			for (int y = 0; y < 4; y++)
 			{
 				assertEquals("Live model height " + height, expectedCoveredPixel, buffer.image().getRGB(0, y));

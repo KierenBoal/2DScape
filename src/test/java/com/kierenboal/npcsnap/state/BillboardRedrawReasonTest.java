@@ -1,7 +1,9 @@
 package com.kierenboal.npcsnap.state;
 
+import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.BillboardConstants;
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.BillboardBrightness;
 import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
 import com.kierenboal.npcsnap.rendering.VerticalAnchor;
 import java.awt.Rectangle;
@@ -97,7 +99,7 @@ public class BillboardRedrawReasonTest
 
 	private CachedBillboard cached(BillboardCacheKey key)
 	{
-		return new CachedBillboard(key, bounds, new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 10);
+		return new CachedBillboard(key, bounds, bounds, new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null), 10, null, Float.NaN);
 	}
 
 	private BillboardCacheKey key(int action, int frame, int pose, int poseFrame, boolean hover, int quality,
@@ -105,6 +107,6 @@ public class BillboardRedrawReasonTest
 	{
 		BillboardRenderRequest request = new BillboardRenderRequest(null, proxy(Model.class, method("getVerticesCount", 4)),
 			null, 0, 0, 0, 0, action, frame, pose, poseFrame, -1, VerticalAnchor.BOTTOM, null, false);
-		return BillboardCacheKey.create(request, config, 1, 8, quality, textureState, animatedTextureState);
+		return BillboardCacheKey.create(request, config, 1, 8, quality, textureState, animatedTextureState, BillboardBrightness.configuredLightBoostPercent(config, request.model));
 	}
 }

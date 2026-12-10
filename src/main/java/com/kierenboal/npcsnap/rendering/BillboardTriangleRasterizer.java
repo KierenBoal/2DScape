@@ -8,21 +8,6 @@ public final class BillboardTriangleRasterizer
 	{
 	}
 
-	public static void rasterizeSolidTriangle(
-		int[] pixels,
-		int width,
-		int height,
-		float x0,
-		float y0,
-		float x1,
-		float y1,
-		float x2,
-		float y2,
-		int argb)
-	{
-		rasterizeTriangle(pixels, width, height, x0, y0, x1, y1, x2, y2, argb, null, null, 0);
-	}
-
 	static void rasterizeTriangle(int[] pixels, int width, int height,
 		float x0, float y0, float x1, float y1, float x2, float y2,
 		int argb, TextureSample texture, TextureUvs uv, int colorBands)

@@ -47,11 +47,6 @@ public final class ActorOverheadRenderer
 	private final Map<Actor, AnchorState> anchors = new IdentityHashMap<>();
 	private final Map<Long, BufferedImage> sprites = new java.util.HashMap<>();
 
-	ActorOverheadRenderer(Client client)
-	{
-		this(client, new NpcSnapConfig() { });
-	}
-
 	public boolean canReplace(Actor actor)
 	{
 		if (actor == null)

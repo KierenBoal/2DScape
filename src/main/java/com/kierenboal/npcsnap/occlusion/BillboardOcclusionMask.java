@@ -65,11 +65,6 @@ public final class BillboardOcclusionMask
 	long boundingBoxCells;
 	long stripCells;
 
-	public void prepare(List<Occluder> occluders, BillboardOcclusionQuality quality, BillboardOcclusionRegions interest)
-	{
-		prepare(occluders, quality, interest, false);
-	}
-
 	public void prepare(List<Occluder> occluders, BillboardOcclusionQuality quality,
 		BillboardOcclusionRegions interest, boolean debug)
 	{
@@ -221,8 +216,8 @@ public final class BillboardOcclusionMask
 				minIntercept = Math.min(i0, Math.min(i1, i2)) - 1;
 				maxIntercept = Math.max(i0, Math.max(i1, i2)) + 1;
 			}
-			float near = o.vertical ? 0 : o.minimumDepth(0, 1);
-			float far = o.vertical ? 0 : o.maximumDepth(0, 1);
+			float near = o.vertical ? 0 : o.depthBound(0, 1, true);
+			float far = o.vertical ? 0 : o.depthBound(0, 1, false);
 			// Depth varies most across long grazing triangles. Bound reciprocal depth
 			// over each cell so samples wholly behind or in front need no pixel-depth tests.
 			boolean boundDepth = narrowRows && o.depth0 > 0 && o.depth1 > 0 && o.depth2 > 0;
@@ -248,8 +243,8 @@ public final class BillboardOcclusionMask
 				int ch = Math.min(step, bounds.y + bounds.height - py);
 				if (o.vertical)
 				{
-					near = o.minimumDepth(py, ch);
-					far = o.maximumDepth(py, ch);
+					near = o.depthBound(py, ch, true);
+					far = o.depthBound(py, ch, false);
 				}
 				if (narrowRows)
 				{
@@ -499,8 +494,8 @@ public final class BillboardOcclusionMask
 					if (remaining == 0) return false;
 					remaining--;
 					int cell = cy * width + cx;
-					if (heads[cell] == -1 || lower[cell] + depthBias() >= nearestDepth) return false;
-					boolean solid = upper[cell] + depthBias() < nearestDepth
+					if (heads[cell] == -1 || lower[cell] + occlusionDepthBias() >= nearestDepth) return false;
+					boolean solid = upper[cell] + occlusionDepthBias() < nearestDepth
 						&& !occluders.get(candidates[nearestOpaqueFullReference[cell]]).excludedBy(ignored, ground);
 					if (fullRegion[cell] && solid) continue;
 					int baseX = bounds.x + cx * step;
@@ -524,7 +519,7 @@ public final class BillboardOcclusionMask
 						{
 							if (remaining == 0) return false;
 							remaining--;
-							if (candidateTransmittance[ref] == 0 && candidateFar[ref] + depthBias() < nearestDepth
+							if (candidateTransmittance[ref] == 0 && candidateFar[ref] + occlusionDepthBias() < nearestDepth
 								&& !occluders.get(candidates[ref]).excludedBy(ignored, ground))
 							{
 								missing &= ~coverageBits(ref, row);
@@ -558,7 +553,7 @@ public final class BillboardOcclusionMask
 	{
 		if (sampleX < 0 || sampleX >= width || y < bounds.y || y >= bounds.y + bounds.height) return false;
 		int cell = ((y - bounds.y) >>> cellShift) * width + sampleX;
-		return fullRegion[cell] && upper[cell] + depthBias() < nearest
+		return fullRegion[cell] && upper[cell] + occlusionDepthBias() < nearest
 			&& !occluders.get(candidates[nearestOpaqueFullReference[cell]]).excludedBy(ignored, ground);
 	}
 
@@ -571,11 +566,11 @@ public final class BillboardOcclusionMask
 		}
 		int cell = ((y - bounds.y) >>> cellShift) * width + sampleX;
 		CellResult result = CellResult.REFINE;
-		if (heads[cell] == -1 || lower[cell] + depthBias() >= depth)
+		if (heads[cell] == -1 || lower[cell] + occlusionDepthBias() >= depth)
 		{
 			result = CellResult.VISIBLE;
 		}
-		else if (fullRegion[cell] && upper[cell] + depthBias() < depth
+		else if (fullRegion[cell] && upper[cell] + occlusionDepthBias() < depth
 			&& !occluders.get(candidates[nearestOpaqueFullReference[cell]]).excludedBy(ignoredTileObject, supportingGround))
 		{
 			result = CellResult.OCCLUDED;
@@ -605,7 +600,7 @@ public final class BillboardOcclusionMask
 	public int transmittanceAt(int x, int y, double depth, TileObject ignoredTileObject, SupportingFootprint supportingGround)
 	{
 		int cell = index(x, y);
-		if (cell < 0 || !Double.isFinite(depth) || lower[cell] + depthBias() >= depth)
+		if (cell < 0 || !Double.isFinite(depth) || lower[cell] + occlusionDepthBias() >= depth)
 		{
 			return 255;
 		}
@@ -617,16 +612,16 @@ public final class BillboardOcclusionMask
 		for (int ref = heads[cell]; ref != -1; ref = next[ref])
 		{
 			candidateTests++;
-			if (candidateNear[ref] + depthBias() >= depth || (coverageBits(ref, localY) & bit) == 0)
+			if (candidateNear[ref] + occlusionDepthBias() >= depth || (coverageBits(ref, localY) & bit) == 0)
 			{
 				continue;
 			}
 			Occluder occluder = occluders.get(candidates[ref]);
 			if (occluder.excludedBy(ignoredTileObject, supportingGround)) continue;
-			if (candidateFar[ref] + depthBias() >= depth)
+			if (candidateFar[ref] + occlusionDepthBias() >= depth)
 			{
 				float value = occluder.coveredDepthAt(x, y);
-				if (!Float.isFinite(value) || value + depthBias() >= depth)
+				if (!Float.isFinite(value) || value + occlusionDepthBias() >= depth)
 				{
 					continue;
 				}
@@ -665,7 +660,7 @@ public final class BillboardOcclusionMask
 		int localY = ((y - bounds.y) & (step - 1));
 		int bit = 1 << localX;
 		int count = 0;
-		float bias = depthBias();
+		float bias = occlusionDepthBias();
 		for (int ref = tintHeads[cell]; ref != -1; ref = nextTint[ref])
 		{
 			if (candidateNear[ref] + bias >= depth || (coverageBits(ref, localY) & bit) == 0)
@@ -750,7 +745,7 @@ public final class BillboardOcclusionMask
 		int rowWidth = Math.min(step, bounds.x + bounds.width - x);
 		int unblocked = fullRegion[cell] ? (1 << rowWidth) - 1 : regions.rowBits(x, y, rowWidth);
 		boolean anyOcclusion = false;
-		float bias = depthBias();
+		float bias = occlusionDepthBias();
 		for (int ref = heads[cell]; ref != -1 && unblocked != 0; ref = next[ref])
 		{
 			candidateTests++;
@@ -870,7 +865,7 @@ public final class BillboardOcclusionMask
 		if (step == 0 || sampleX < 0 || end >= limit || !Double.isFinite(depth)) return end;
 		int cell = ((y - bounds.y) >>> cellShift) * width + sampleX + 1;
 		int remaining = width - sampleX - 1;
-		float bias = depthBias();
+		float bias = occlusionDepthBias();
 		while (remaining-- > 0 && end < limit && lower[cell++] + bias >= depth)
 			end += step;
 		return Math.min(end, Math.min(limit, bounds.x + bounds.width));
@@ -884,15 +879,10 @@ public final class BillboardOcclusionMask
 	{
 		return coveredCellCount;
 	}
-	private float depthBias()
+	public float occlusionDepthBias()
 	{
 		return Math.max(8f, step * 2f);
 	}
-	public float occlusionDepthBias()
-	{
-		return depthBias();
-	}
-
 	// Read by the collector's existing throttled debug logger, after preceding frames blit.
 	public String drainDebugStats()
 	{
@@ -979,19 +969,6 @@ public final class BillboardOcclusionMask
 			this.owner = owner;
 		}
 
-		static Occluder triangle(int x0, int y0, float depth0, int x1, int y1, float depth1, int x2, int y2, float depth2,
-			String source, int transmittance, int tintRgb, TileObject owner)
-		{
-			if (!Float.isFinite(depth0) || !Float.isFinite(depth1) || !Float.isFinite(depth2))
-			{
-				return null;
-			}
-
-			Occluder occluder = new Occluder();
-			occluder.setTriangle(x0, y0, depth0, x1, y1, depth1, x2, y2, depth2, source, transmittance, tintRgb, owner);
-			return occluder;
-		}
-
 		Occluder()
 		{
 			shape = null;
@@ -1063,11 +1040,6 @@ public final class BillboardOcclusionMask
 			return boundsWidth > 0 && boundsHeight > 0
 				&& (long) boundsX + boundsWidth > clip.x && (long) clip.x + clip.width > boundsX
 				&& (long) boundsY + boundsHeight > clip.y && (long) clip.y + clip.height > boundsY;
-		}
-
-		static Occluder vertical(Shape shape, int baseY, float baseDepth, int topY, float topDepth, String source)
-		{
-			return vertical(shape, baseY, baseDepth, topY, topDepth, source, null);
 		}
 
 		static Occluder vertical(Shape shape, int baseY, float baseDepth, int topY, float topDepth, String source, TileObject owner)
@@ -1248,38 +1220,28 @@ public final class BillboardOcclusionMask
 			return max < -1.0001e-6d ? 0 : min >= -0.9999e-6d ? 2 : 1;
 		}
 
-		private float minimumDepth(int y, int h)
+		private float depthBound(int y, int height, boolean minimum)
 		{
+			float unbounded = minimum ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
 			if (vertical)
 			{
-				float a = verticalDepth(y);
-				float b = verticalDepth(y + h - 1);
-				return Float.isFinite(a) && Float.isFinite(b) ? Math.min(a, b) : Float.NEGATIVE_INFINITY;
+				float first = verticalDepth(y);
+				float last = verticalDepth(y + height - 1);
+				if (!Float.isFinite(first) || !Float.isFinite(last))
+				{
+					return unbounded;
+				}
+				return minimum ? Math.min(first, last) : Math.max(first, last);
 			}
 			if (!triangle)
 			{
-				return Float.isFinite(depth) ? depth : Float.NEGATIVE_INFINITY;
+				return Float.isFinite(depth) ? depth : unbounded;
 			}
 			float min = Math.min(depth0, Math.min(depth1, depth2));
 			float max = Math.max(depth0, Math.max(depth1, depth2));
-			return Math.nextDown((float) (min + depthOffset - 3.0e-6d * ((double) max - min)));
-		}
-
-		private float maximumDepth(int y, int h)
-		{
-			if (vertical)
-			{
-				float a = verticalDepth(y);
-				float b = verticalDepth(y + h - 1);
-				return Float.isFinite(a) && Float.isFinite(b) ? Math.max(a, b) : Float.POSITIVE_INFINITY;
-			}
-			if (!triangle)
-			{
-				return Float.isFinite(depth) ? depth : Float.POSITIVE_INFINITY;
-			}
-			float min = Math.min(depth0, Math.min(depth1, depth2));
-			float max = Math.max(depth0, Math.max(depth1, depth2));
-			return Math.nextUp((float) (max + depthOffset + 3.0e-6d * ((double) max - min)));
+			double margin = 3.0e-6d * ((double) max - min);
+			return minimum ? Math.nextDown((float) (min + depthOffset - margin))
+				: Math.nextUp((float) (max + depthOffset + margin));
 		}
 
 		private float verticalDepth(int y)

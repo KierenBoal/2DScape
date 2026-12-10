@@ -24,9 +24,9 @@ public class BillboardUpdateModelsTest
 	public void objectCadenceRequiresAnActiveAnimationAndAnEnabledLimit()
 	{
 		ObjectRenderablePart animated = new ObjectRenderablePart(TestProxies.proxy(DynamicObject.class,
-			TestProxies.method("getAnimation", TestProxies.proxy(Animation.class))), null, 0);
-		ObjectRenderablePart idle = new ObjectRenderablePart(TestProxies.proxy(DynamicObject.class), null, 0);
-		ObjectRenderablePart stationary = new ObjectRenderablePart(renderable(), null, 0);
+			TestProxies.method("getAnimation", TestProxies.proxy(Animation.class))), null, 0, Integer.MIN_VALUE);
+		ObjectRenderablePart idle = new ObjectRenderablePart(TestProxies.proxy(DynamicObject.class), null, 0, Integer.MIN_VALUE);
+		ObjectRenderablePart stationary = new ObjectRenderablePart(renderable(), null, 0, Integer.MIN_VALUE);
 		assertTrue(BillboardUpdateScheduler.usesTileObjectAnimationCadence(Arrays.asList(stationary, animated), true));
 		assertFalse(BillboardUpdateScheduler.usesTileObjectAnimationCadence(Arrays.asList(stationary, animated), false));
 		assertFalse(BillboardUpdateScheduler.usesTileObjectAnimationCadence(Arrays.asList(stationary, idle), true));
@@ -187,12 +187,12 @@ public class BillboardUpdateModelsTest
 		Set<Renderable> cached = new HashSet<>(Arrays.asList(first, second));
 
 		assertTrue(BillboardUpdateScheduler.allTileObjectPartsCached(
-			Arrays.asList(new ObjectRenderablePart(first, null, 0), new ObjectRenderablePart(second, null, 0)),
+			Arrays.asList(new ObjectRenderablePart(first, null, 0, Integer.MIN_VALUE), new ObjectRenderablePart(second, null, 0, Integer.MIN_VALUE)),
 			cached::contains));
 
 		cached.remove(second);
 		assertFalse(BillboardUpdateScheduler.allTileObjectPartsCached(
-			Arrays.asList(new ObjectRenderablePart(first, null, 0), new ObjectRenderablePart(second, null, 0)),
+			Arrays.asList(new ObjectRenderablePart(first, null, 0, Integer.MIN_VALUE), new ObjectRenderablePart(second, null, 0, Integer.MIN_VALUE)),
 			cached::contains));
 	}
 

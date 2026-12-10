@@ -55,11 +55,6 @@ public final class BillboardSceneDrawCallbacks
 		{
 			return !overlay.shouldHideActor2d(renderable);
 		}
-		if (!isActiveSceneDraw(drawingUi))
-		{
-			return true;
-		}
-
 		overlay.noteSceneRenderable(renderable);
 		// addEntity() controls whether RuneLite adds the temporary entity at all.
 		// It must not be used for visual suppression: returning false removes the
@@ -75,17 +70,7 @@ public final class BillboardSceneDrawCallbacks
 		{
 			return !overlay.shouldHideActor2d(renderable);
 		}
-		if (!isActiveSceneDraw(drawingUi))
-		{
-			return true;
-		}
-
-		overlay.noteSceneRenderable(renderable);
-		if (renderable instanceof Actor)
-		{
-			overlay.noteSceneActorDraw((Actor) renderable);
-		}
-		return !overlay.shouldHideRenderable(renderable);
+		return shouldDraw(renderable);
 	}
 
 	public boolean drawObject(TileObject tileObject)
@@ -135,11 +120,6 @@ public final class BillboardSceneDrawCallbacks
 		}
 
 		return true;
-	}
-
-	private boolean isActiveSceneDraw(boolean drawingUi)
-	{
-		return !drawingUi;
 	}
 
 	private boolean shouldDrawObservedObject(TileObject tileObject, Renderable renderable)

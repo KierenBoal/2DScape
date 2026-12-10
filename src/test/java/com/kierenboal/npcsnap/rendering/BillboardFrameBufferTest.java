@@ -20,7 +20,7 @@ public class BillboardFrameBufferTest
 		PreparedBillboardDraw layer = draw(sprite, new Rectangle(-2, 2, 2, 2), 1);
 		layer.highlight = java.awt.Color.YELLOW;
 		layer.highlightWidth = 2;
-		layer.shadow = new BillboardRenderResult(new Rectangle(5, 5, 1, 1), sprite, new Rectangle(1, 1));
+		layer.shadow = new BillboardRenderResult(BillboardDrawGeometry.rectangular(new Rectangle(5, 5, 1, 1)), sprite, new Rectangle(1, 1));
 		BillboardFrameBuffer frame = buffer();
 		frame.begin(8, 8);
 		frame.blit(layer, 0, 0, 8, 8, false, true);
@@ -37,11 +37,11 @@ public class BillboardFrameBufferTest
 			PreparedBillboardDraw layer = draw(sprite, new Rectangle(-2, 1, width, 11), 1);
 			BillboardFrameBuffer frame = buffer();
 			frame.begin(16, 14);
-			frame.blit(layer, 0, 0, 16, 14, false);
+			frame.blit(layer, 0, 0, 16, 14, false, false);
 			int[] expected = framePixels(frame.image());
 			layer.result.rowSpans = com.kierenboal.npcsnap.state.CachedBillboard.opaqueRowSpans(sprite);
 			frame.begin(16, 14);
-			frame.blit(layer, 0, 0, 16, 14, false);
+			frame.blit(layer, 0, 0, 16, 14, false, false);
 			assertArrayEquals(expected, framePixels(frame.image()));
 		}
 	}
@@ -60,7 +60,7 @@ public class BillboardFrameBufferTest
 		PreparedBillboardDraw back = draw(solid, new Rectangle(20, 13, 128, 7), 1);
 		back.highlight = java.awt.Color.YELLOW;
 		back.highlightWidth = 2;
-		back.shadow = new BillboardRenderResult(new Rectangle(11, 27, 100, 4), cutout, new Rectangle(5, 1));
+		back.shadow = new BillboardRenderResult(BillboardDrawGeometry.rectangular(new Rectangle(11, 27, 100, 4)), cutout, new Rectangle(5, 1));
 		BillboardFrameBuffer reference = buffer(), optimized = buffer();
 		for (BillboardFrameBuffer frame : new BillboardFrameBuffer[] {reference, optimized})
 		{
@@ -87,14 +87,14 @@ public class BillboardFrameBufferTest
 				PreparedBillboardDraw layer = draw(sprite, new Rectangle(2 + i * 13, 10, 12, 10), 4);
 				layer.highlight = java.awt.Color.YELLOW;
 				layer.highlightWidth = 3;
-				layer.shadow = new BillboardRenderResult(new Rectangle(15, 22, 9, 7), sprite, new Rectangle(1, 1));
+				layer.shadow = new BillboardRenderResult(BillboardDrawGeometry.rectangular(new Rectangle(15, 22, 9, 7)), sprite, new Rectangle(1, 1));
 				frame.blit(layer, 5, 8, width, 36, false, true);
 			}
 			BufferedImage full = new BufferedImage(110, 50, BufferedImage.TYPE_INT_RGB);
 			BufferedImage partial = new BufferedImage(110, 50, BufferedImage.TYPE_INT_RGB);
 			java.awt.Graphics2D g = full.createGraphics(), h = partial.createGraphics();
 			g.drawImage(frame.image(), 5, 8, null);
-			frame.present(h, 5, 8);
+			frame.present(h, 5, 8, null);
 			g.dispose();
 			h.dispose();
 			assertArrayEquals(framePixels(full), framePixels(partial));
@@ -114,14 +114,14 @@ public class BillboardFrameBufferTest
 		target.highlight = new java.awt.Color(0x90ff0000, true);
 		target.highlightWidth = 2;
 		frame.begin(6, 6);
-		frame.blit(target, 0, 0, 6, 6, false);
+		frame.blit(target, 0, 0, 6, 6, false, false);
 		assertEquals(0x90ff0000, frame.image().getRGB(4, 2));
 		assertEquals(0, frame.image().getRGB(5, 2));
 		assertEquals(0xff00ff00, frame.image().getRGB(1, 2));
 		target.highlightFeather = 4;
 		frame.begin(6, 6);
-		frame.blit(draw(image(1, 1, new int[] {0xff0000ff}), new Rectangle(3, 2, 1, 1), 5), 0, 0, 6, 6, false);
-		frame.blit(target, 0, 0, 6, 6, false);
+		frame.blit(draw(image(1, 1, new int[] {0xff0000ff}), new Rectangle(3, 2, 1, 1), 5), 0, 0, 6, 6, false, false);
+		frame.blit(target, 0, 0, 6, 6, false, false);
 		assertEquals(0xff0000ff, frame.image().getRGB(3, 2));
 		assertEquals(0x30ff0000, frame.image().getRGB(4, 2));
 	}
@@ -131,7 +131,7 @@ public class BillboardFrameBufferTest
 	{
 		PreparedBillboardDraw rear = draw(image(2, 1, new int[] {0xFFFF0000, 0x80FF0000}), new Rectangle(0, 0, 2, 1), 1);
 		PreparedBillboardDraw front = draw(image(1, 1, new int[] {0xFF00FF00}), new Rectangle(3, 0, 1, 1), 2);
-		front.shadow = new BillboardRenderResult(new Rectangle(0, 0, 4, 1),
+		front.shadow = new BillboardRenderResult(BillboardDrawGeometry.rectangular(new Rectangle(0, 0, 4, 1)),
 			image(1, 1, new int[] {0x80000000}), new Rectangle(1, 1));
 		BillboardFrameBuffer frame = buffer();
 		frame.begin(4, 1);
@@ -146,7 +146,7 @@ public class BillboardFrameBufferTest
 	{
 		Rectangle bodyBounds = new Rectangle(0, 0, 1, 4);
 		BufferedImage body = image(1, 4, new int[] {0xFF00FF00, 0xFF00FF00, 0xFF00FF00, 0xFF00FF00});
-		BillboardRenderResult cast = new BillboardRenderResult(new Rectangle(1, 2, 1, 2),
+		BillboardRenderResult cast = new BillboardRenderResult(BillboardDrawGeometry.rectangular(new Rectangle(1, 2, 1, 2)),
 			image(1, 2, new int[] {0x80000000, 0x80000000}), new Rectangle(1, 2));
 		BillboardRenderResult contact = new BillboardRenderResult(
 			BillboardDrawGeometry.rectangular(new Rectangle(2, 2, 1, 2)),
@@ -155,7 +155,7 @@ public class BillboardFrameBufferTest
 			BillboardDrawGeometry.rectangular(bodyBounds), body, bodyBounds, contact);
 		for (int cutoff : new int[] {0, 2})
 		{
-			PreparedBillboardDraw draw = new PreparedBillboardDraw(null, result, 7, null, cutoff);
+			PreparedBillboardDraw draw = new PreparedBillboardDraw(null, result, 7, null, cutoff, null, 0);
 			assertEquals(cutoff, draw.surfaceOcclusionRow);
 			for (PreparedBillboardDraw shadow = draw.shadowDraw(); shadow != null; shadow = shadow.shadowDraw())
 			{
@@ -167,7 +167,7 @@ public class BillboardFrameBufferTest
 			{
 				BillboardFrameBuffer frame = buffer();
 				frame.begin(3, 4);
-				frame.blit(draw, 0, 0, 3, 4, debug);
+				frame.blit(draw, 0, 0, 3, 4, debug, false);
 				for (int y = 0; y < 4; y++)
 				{
 					assertEquals(y < cutoff ? 0xFF00FF00 : debug
@@ -186,8 +186,8 @@ public class BillboardFrameBufferTest
 		buffer.begin(1, 4);
 		BufferedImage source = image(1, 4, new int[] {0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF});
 		Rectangle bounds = new Rectangle(10, 20, 1, 4);
-		BillboardRenderResult result = new BillboardRenderResult(bounds, source, new Rectangle(0, 0, 1, 4));
-		buffer.blit(new PreparedBillboardDraw(null, result, 1, null, 22), 10, 20, 1, 4, false);
+		BillboardRenderResult result = new BillboardRenderResult(BillboardDrawGeometry.rectangular(bounds), source, new Rectangle(0, 0, 1, 4));
+		buffer.blit(new PreparedBillboardDraw(null, result, 1, null, 22, null, 0), 10, 20, 1, 4, false, false);
 		assertEquals(0xFFFF0000, buffer.image().getRGB(0, 0));
 		assertEquals(0xFF00FF00, buffer.image().getRGB(0, 1));
 		assertEquals(0, buffer.image().getRGB(0, 2));
@@ -196,7 +196,7 @@ public class BillboardFrameBufferTest
 		assertEquals(new Rectangle(10, 20, 1, 4), result.bounds);
 		// A shallower NPC/cutoff can retain three quarters of the same sprite.
 		buffer.begin(1, 4);
-		buffer.blit(new PreparedBillboardDraw(null, result, 1, null, 23), 10, 20, 1, 4, false);
+		buffer.blit(new PreparedBillboardDraw(null, result, 1, null, 23, null, 0), 10, 20, 1, 4, false, false);
 		assertEquals(0xFF0000FF, buffer.image().getRGB(0, 2));
 		assertEquals(0, buffer.image().getRGB(0, 3));
 	}
@@ -207,10 +207,10 @@ public class BillboardFrameBufferTest
 		BillboardFrameBuffer buffer = buffer();
 		buffer.begin(1, 1);
 		PreparedBillboardDraw submerged = new PreparedBillboardDraw(null,
-			new BillboardRenderResult(new Rectangle(0, 0, 1, 1), image(1, 1, new int[] {0xFFFF0000}), new Rectangle(1, 1)),
-			10, null, 0);
-		buffer.blit(submerged, 0, 0, 1, 1, false);
-		buffer.blit(draw(image(1, 1, new int[] {0xFF0000FF}), new Rectangle(0, 0, 1, 1), 5), 0, 0, 1, 1, false);
+			new BillboardRenderResult(BillboardDrawGeometry.rectangular(new Rectangle(0, 0, 1, 1)), image(1, 1, new int[] {0xFFFF0000}), new Rectangle(1, 1)),
+			10, null, 0, null, 0);
+		buffer.blit(submerged, 0, 0, 1, 1, false, false);
+		buffer.blit(draw(image(1, 1, new int[] {0xFF0000FF}), new Rectangle(0, 0, 1, 1), 5), 0, 0, 1, 1, false, false);
 		assertEquals(0xFF0000FF, buffer.image().getRGB(0, 0));
 	}
 
@@ -223,12 +223,12 @@ public class BillboardFrameBufferTest
 			new Rectangle(0, 0, 2, 2), 1.0d, 0.0d, 2.0d, 1.0d, 0.0d);
 		BufferedImage source = image(2, 2, new int[] {0xFFFF0000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000});
 		PreparedBillboardDraw submerged = new PreparedBillboardDraw(null,
-			new BillboardRenderResult(geometry, source, new Rectangle(2, 2)), 1, null, 1);
-		buffer.blit(submerged, 0, 0, 3, 2, false);
+			new BillboardRenderResult(geometry, source, new Rectangle(2, 2)), 1, null, 1, null, 0);
+		buffer.blit(submerged, 0, 0, 3, 2, false, false);
 		assertEquals(0xFFFF0000, buffer.image().getRGB(1, 0));
 		assertEquals(0, buffer.image().getRGB(0, 1));
 		buffer.begin(3, 2);
-		buffer.blit(submerged, 0, 0, 3, 2, true);
+		buffer.blit(submerged, 0, 0, 3, 2, true, false);
 		assertEquals(new java.awt.Color(255, 32, 32, 150).getRGB(), buffer.image().getRGB(0, 1));
 		assertEquals(0, buffer.image().getRGB(2, 1));
 	}
@@ -242,7 +242,7 @@ public class BillboardFrameBufferTest
 			0x8000FF00, 0xFF0000FF
 		});
 
-		buffer.blit(draw(source, new Rectangle(0, 0, 2, 2), 1), 0, 0, 2, 2, false);
+		buffer.blit(draw(source, new Rectangle(0, 0, 2, 2), 1), 0, 0, 2, 2, false, false);
 
 		assertEquals(0xFFFF0000, buffer.image().getRGB(0, 0));
 		assertEquals(0, buffer.image().getRGB(1, 0));
@@ -255,8 +255,8 @@ public class BillboardFrameBufferTest
 	{
 		BillboardFrameBuffer buffer = buffer();
 		buffer.begin(1, 1);
-		buffer.blit(draw(image(1, 1, new int[] {0xFFFF0000}), new Rectangle(0, 0, 1, 1), 10), 0, 0, 1, 1, false);
-		buffer.blit(draw(image(1, 1, new int[] {0xFF0000FF}), new Rectangle(0, 0, 1, 1), 5), 0, 0, 1, 1, false);
+		buffer.blit(draw(image(1, 1, new int[] {0xFFFF0000}), new Rectangle(0, 0, 1, 1), 10), 0, 0, 1, 1, false, false);
+		buffer.blit(draw(image(1, 1, new int[] {0xFF0000FF}), new Rectangle(0, 0, 1, 1), 5), 0, 0, 1, 1, false, false);
 
 		assertEquals(0xFFFF0000, buffer.image().getRGB(0, 0));
 	}
@@ -266,8 +266,8 @@ public class BillboardFrameBufferTest
 	{
 		BillboardFrameBuffer buffer = buffer();
 		buffer.begin(1, 1);
-		buffer.blit(draw(image(1, 1, new int[] {0x80FF0000}), new Rectangle(0, 0, 1, 1), 10), 0, 0, 1, 1, false);
-		buffer.blit(draw(image(1, 1, new int[] {0xFF0000FF}), new Rectangle(0, 0, 1, 1), 5), 0, 0, 1, 1, false);
+		buffer.blit(draw(image(1, 1, new int[] {0x80FF0000}), new Rectangle(0, 0, 1, 1), 10), 0, 0, 1, 1, false, false);
+		buffer.blit(draw(image(1, 1, new int[] {0xFF0000FF}), new Rectangle(0, 0, 1, 1), 5), 0, 0, 1, 1, false, false);
 
 		assertEquals(0xFF80007F, buffer.image().getRGB(0, 0));
 	}
@@ -277,8 +277,8 @@ public class BillboardFrameBufferTest
 	{
 		BillboardFrameBuffer buffer = buffer();
 		buffer.begin(1, 1);
-		buffer.blit(draw(image(1, 1, new int[] {0xFFFF0000}), new Rectangle(0, 0, 1, 1), 10), 0, 0, 1, 1, false);
-		buffer.blit(draw(image(1, 1, new int[] {0x8000FF00}), new Rectangle(0, 0, 1, 1), 5), 0, 0, 1, 1, false);
+		buffer.blit(draw(image(1, 1, new int[] {0xFFFF0000}), new Rectangle(0, 0, 1, 1), 10), 0, 0, 1, 1, false, false);
+		buffer.blit(draw(image(1, 1, new int[] {0x8000FF00}), new Rectangle(0, 0, 1, 1), 5), 0, 0, 1, 1, false, false);
 
 		assertEquals(0xFFFF0000, buffer.image().getRGB(0, 0));
 	}
@@ -288,9 +288,9 @@ public class BillboardFrameBufferTest
 	{
 		BillboardFrameBuffer buffer = buffer();
 		buffer.begin(1, 1);
-		buffer.blit(draw(image(1, 1, new int[] {0x80FF0000}), new Rectangle(0, 0, 1, 1), 10), 0, 0, 1, 1, false);
-		buffer.blit(draw(image(1, 1, new int[] {0x8000FF00}), new Rectangle(0, 0, 1, 1), 8), 0, 0, 1, 1, false);
-		buffer.blit(draw(image(1, 1, new int[] {0xFF0000FF}), new Rectangle(0, 0, 1, 1), 5), 0, 0, 1, 1, false);
+		buffer.blit(draw(image(1, 1, new int[] {0x80FF0000}), new Rectangle(0, 0, 1, 1), 10), 0, 0, 1, 1, false, false);
+		buffer.blit(draw(image(1, 1, new int[] {0x8000FF00}), new Rectangle(0, 0, 1, 1), 8), 0, 0, 1, 1, false, false);
+		buffer.blit(draw(image(1, 1, new int[] {0xFF0000FF}), new Rectangle(0, 0, 1, 1), 5), 0, 0, 1, 1, false, false);
 
 		assertEquals(0xFF7F3F40, buffer.image().getRGB(0, 0));
 	}
@@ -300,7 +300,7 @@ public class BillboardFrameBufferTest
 	{
 		BillboardFrameBuffer buffer = buffer();
 		buffer.begin(1, 1);
-		buffer.blit(draw(image(1, 1, new int[] {0xFFFFFFFF}), new Rectangle(0, 0, 1, 1), 1), 0, 0, 1, 1, false);
+		buffer.blit(draw(image(1, 1, new int[] {0xFFFFFFFF}), new Rectangle(0, 0, 1, 1), 1), 0, 0, 1, 1, false, false);
 		buffer.begin(1, 1);
 		assertEquals(0, buffer.image().getRGB(0, 0));
 
@@ -319,7 +319,7 @@ public class BillboardFrameBufferTest
 			0xFF0000FF, 0xFFFFFFFF
 		});
 
-		buffer.blit(draw(source, new Rectangle(9, 19, 2, 2), 1), 10, 20, 2, 2, false);
+		buffer.blit(draw(source, new Rectangle(9, 19, 2, 2), 1), 10, 20, 2, 2, false, false);
 
 		assertEquals(0xFFFFFFFF, buffer.image().getRGB(0, 0));
 		assertEquals(0, buffer.image().getRGB(1, 1));
@@ -330,9 +330,9 @@ public class BillboardFrameBufferTest
 	{
 		BillboardFrameBuffer buffer = buffer();
 		buffer.begin(1, 1);
-		buffer.blit(null, 0, 0, 1, 1, false);
-		buffer.blit(new PreparedBillboardDraw(null, null, 0), 0, 0, 1, 1, false);
-		buffer.blit(draw(image(1, 1, new int[] {0xFFFFFFFF}), new Rectangle(5, 5, 1, 1), 1), 0, 0, 1, 1, false);
+		buffer.blit(null, 0, 0, 1, 1, false, false);
+		buffer.blit(new PreparedBillboardDraw(null, null, 0, null), 0, 0, 1, 1, false, false);
+		buffer.blit(draw(image(1, 1, new int[] {0xFFFFFFFF}), new Rectangle(5, 5, 1, 1), 1), 0, 0, 1, 1, false, false);
 
 		assertEquals(0, buffer.image().getRGB(0, 0));
 	}
@@ -349,7 +349,7 @@ public class BillboardFrameBufferTest
 		BillboardDrawGeometry geometry = BillboardDrawGeometry.sheared(
 			new Rectangle(1, 0, 2, 2), 2.0d, 0.0d, 2.0d, -1.0d, 0.0d);
 
-		buffer.blit(draw(source, geometry, 1), 0, 0, 3, 2, false);
+		buffer.blit(draw(source, geometry, 1), 0, 0, 3, 2, false, false);
 
 		assertEquals(0xFFFF0000, buffer.image().getRGB(0, 0));
 		assertEquals(0xFF00FF00, buffer.image().getRGB(1, 0));
@@ -371,7 +371,7 @@ public class BillboardFrameBufferTest
 		BillboardDrawGeometry geometry = BillboardDrawGeometry.sheared(
 			new Rectangle(0, 0, 2, 2), 1.0d, 0.0d, 2.0d, 1.0d, 0.0d);
 
-		buffer.blit(draw(source, geometry, 1), 0, 0, 3, 2, false);
+		buffer.blit(draw(source, geometry, 1), 0, 0, 3, 2, false, false);
 
 		assertEquals(0, buffer.image().getRGB(0, 0));
 		assertEquals(0xFFFF0000, buffer.image().getRGB(1, 0));
@@ -399,13 +399,13 @@ public class BillboardFrameBufferTest
 		Rectangle bounds = new Rectangle(1, 0, 4, 4);
 		BillboardFrameBuffer reference = buffer();
 		reference.begin(6, 4);
-		reference.blit(draw(source, bounds, 1), 0, 0, 6, 4, false);
+		reference.blit(draw(source, bounds, 1), 0, 0, 6, 4, false, false);
 		for (double topOffset : new double[] {-0.51d, -0.49d, -0.001d, 0.0d, 0.001d, 0.49d, 0.51d})
 		{
 			BillboardFrameBuffer actual = buffer();
 			actual.begin(6, 4);
 			BillboardDrawGeometry geometry = BillboardDrawGeometry.sheared(bounds, 3.0d, 0.0d, 4.0d, topOffset, 0.0d);
-			actual.blit(draw(source, geometry, 1), 0, 0, 6, 4, false);
+			actual.blit(draw(source, geometry, 1), 0, 0, 6, 4, false, false);
 			for (int y = 0; y < 4; y++)
 			{
 				for (int x = 0; x < 6; x++)
@@ -423,7 +423,7 @@ public class BillboardFrameBufferTest
 		buffer.begin(2, 2);
 		BillboardDrawGeometry geometry = BillboardDrawGeometry.sheared(
 			new Rectangle(-2, 0, 2, 2), -1.0d, 0.0d, 2.0d, 1.0d, 0.0d);
-		buffer.blit(draw(image(1, 1, new int[] {0xFFFF0000}), geometry, 1), 0, 0, 2, 2, false);
+		buffer.blit(draw(image(1, 1, new int[] {0xFFFF0000}), geometry, 1), 0, 0, 2, 2, false, false);
 		assertEquals(0xFFFF0000, buffer.image().getRGB(0, 0));
 		assertEquals(0, buffer.image().getRGB(0, 1));
 	}
@@ -437,8 +437,8 @@ public class BillboardFrameBufferTest
 		BillboardFrameBuffer buffer = buffer();
 		buffer.begin(2, 2);
 		buffer.blit(draw(image(2, 2, new int[] {0x80FF0000, 0, 0xFF00FF00, 0xFF0000FF}), geometry, 10),
-			0, 0, 2, 2, false);
-		buffer.blit(draw(image(1, 1, new int[] {0xFFFFFFFF}), rect, 1), 0, 0, 2, 2, false);
+			0, 0, 2, 2, false, false);
+		buffer.blit(draw(image(1, 1, new int[] {0xFFFFFFFF}), rect, 1), 0, 0, 2, 2, false, false);
 		assertEquals(0xFFFF7F7F, buffer.image().getRGB(0, 0));
 		assertEquals(0xFFFFFFFF, buffer.image().getRGB(1, 0));
 		assertEquals(0xFF00FF00, buffer.image().getRGB(0, 1));
@@ -454,7 +454,7 @@ public class BillboardFrameBufferTest
 		BillboardFrameBuffer buffer = buffer();
 		buffer.begin(4, 4);
 		buffer.blit(draw(image(2, 2, new int[] {0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF}), geometry, 1),
-			0, 0, 4, 4, false);
+			0, 0, 4, 4, false, false);
 		assertEquals(0, buffer.image().getRGB(0, 0));
 		assertEquals(0, buffer.image().getRGB(3, 3));
 		assertEquals(0xFFFF0000, buffer.image().getRGB(1, 0));
@@ -472,7 +472,7 @@ public class BillboardFrameBufferTest
 			com.kierenboal.npcsnap.TestProxies.method("getViewportWidth", 100),
 			com.kierenboal.npcsnap.TestProxies.method("getViewportHeight", 100));
 		BillboardDrawGeometry geometry = ActorWorldPlane.project(new BillboardDepthCalculator(client),
-			new net.runelite.api.coords.LocalPoint(0, 1000), 0, 0, bounds, bounds);
+			new net.runelite.api.coords.LocalPoint(0, 1000), 0, 0, bounds, bounds, null, 0);
 		assertNotNull(geometry);
 		int[] expected = null;
 		for (int resolution : new int[] {1, 16, 64})
@@ -481,7 +481,7 @@ public class BillboardFrameBufferTest
 			java.util.Arrays.fill(pixels, 0xFFFFFFFF);
 			BillboardFrameBuffer buffer = buffer();
 			buffer.begin(100, 100);
-			buffer.blit(draw(image(resolution, resolution, pixels), geometry, 1), 0, 0, 100, 100, false);
+			buffer.blit(draw(image(resolution, resolution, pixels), geometry, 1), 0, 0, 100, 100, false, false);
 			int[] actual = buffer.image().getRGB(0, 0, 100, 100, null, 0, 100);
 			if (expected == null)
 			{
@@ -504,8 +504,8 @@ public class BillboardFrameBufferTest
 	{
 		return new PreparedBillboardDraw(
 			null,
-			new BillboardRenderResult(bounds, image, new Rectangle(0, 0, image.getWidth(), image.getHeight())),
-			paintOrder);
+			new BillboardRenderResult(BillboardDrawGeometry.rectangular(bounds), image, new Rectangle(0, 0, image.getWidth(), image.getHeight())),
+			paintOrder, null);
 	}
 
 	private static PreparedBillboardDraw draw(BufferedImage image, BillboardDrawGeometry geometry, int paintOrder)
@@ -513,7 +513,7 @@ public class BillboardFrameBufferTest
 		return new PreparedBillboardDraw(
 			null,
 			new BillboardRenderResult(geometry, image, new Rectangle(0, 0, image.getWidth(), image.getHeight())),
-			paintOrder);
+			paintOrder, null);
 	}
 
 	private static BufferedImage image(int width, int height, int[] pixels)

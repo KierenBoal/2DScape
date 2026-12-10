@@ -1,6 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
 import com.kierenboal.npcsnap.targeting.ObservedTileObject;
 import java.awt.Rectangle;
@@ -240,7 +241,7 @@ public class BillboardRoofOcclusionTest
 			camera = new BillboardDepthCalculator(client);
 			camera.beginRender();
 			collector = new BillboardWorldOcclusionCollector(client, config, camera,
-				org.slf4j.LoggerFactory.getLogger(getClass()), visibility);
+				org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(client));
 			roofs[0][44][48] = 42;
 			SceneTileModel model = modelled ? proxy(SceneTileModel.class,
 				method("getVertexX", new int[] {512, 640, 640, 512}),
@@ -280,9 +281,9 @@ public class BillboardRoofOcclusionTest
 		void gather()
 		{
 			collector.resetFrame();
-			collector.addInterest(new Rectangle(0, 0, 800, 600), new Rectangle(0, 0, 800, 600));
+			MaskFixture.addInterest(collector, new Rectangle(0, 0, 800, 600), new Rectangle(0, 0, 800, 600));
 			collector.collectTerrainOccluders(view, List.of(new BillboardWorldOcclusionCollector.TraceTarget(new LocalPoint(576, 1200), plane.get())),
-				BillboardOcclusionQuality.HIGH, Collections.emptySet());
+				BillboardOcclusionQuality.HIGH, Collections.emptySet(), Set.of());
 			MaskFixture.prepare(mask, collector.occluders(), BillboardOcclusionQuality.HIGH, 0, 0, 800, 600);
 		}
 

@@ -1,8 +1,6 @@
 package com.kierenboal.npcsnap.rendering;
 
 import com.kierenboal.npcsnap.SpriteShadowType;
-import java.awt.AlphaComposite;
-import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
@@ -17,17 +15,7 @@ public final class SpriteShadowRenderer
 
 	private SpriteShadowRenderer() { }
 
-	public static BufferedImage render(BufferedImage sprite, SpriteShadowType type)
-	{
-		return render(sprite, type, new Scratch());
-	}
-
-	public static BufferedImage render(BufferedImage sprite, SpriteShadowType type, Scratch scratch)
-	{
-		return render(new SourceAlpha(sprite), type, scratch);
-	}
-
-	private static BufferedImage render(SourceAlpha source, SpriteShadowType type, Scratch scratch)
+	static BufferedImage render(SourceAlpha source, SpriteShadowType type, Scratch scratch)
 	{
 		int w = source.width, h = source.height, pad = horizontalPadding(w,type);
 		int ow = w + 2*pad, oh = h + (type == SpriteShadowType.BLOB ? Math.max(10,(int)Math.ceil(w*0.125)+2) : 10);
@@ -291,18 +279,4 @@ public final class SpriteShadowRenderer
 		}
 	}
 
-	/** Composite into an already padded capture without changing its coordinate system. */
-	public static BufferedImage compositeInPlace(BufferedImage image, SpriteShadowType type)
-	{
-		BufferedImage shadow = render(image,type);
-		behind(image,shadow);
-		return image;
-	}
-
-	public static void behind(BufferedImage image, BufferedImage shadow)
-	{
-		Graphics2D g = image.createGraphics();
-		try { g.setComposite(AlphaComposite.DstOver); g.drawImage(shadow,-3,0,null); }
-		finally { g.dispose(); shadow.flush(); }
-	}
 }

@@ -1,6 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
 import com.kierenboal.npcsnap.rendering.TextureSample;
 import com.kierenboal.npcsnap.rendering.TextureUvs;
@@ -36,19 +37,19 @@ public class SceneMeshClippingTest
 		{
 			BillboardDepthCalculator depth = new BillboardDepthCalculator(client(gpu));
 			BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(client(gpu),
-				new NpcSnapConfig() {}, depth, org.slf4j.LoggerFactory.getLogger(getClass()));
+				new NpcSnapConfig() {}, depth, org.slf4j.LoggerFactory.getLogger(getClass()), null, new BillboardTextureResolver(client(gpu)));
 			for (double z : new double[] {-10, 49, 50, 79, 99, 100, 101, 200})
 			{
 				collector.resetFrame();
-			collector.addInterest(new Rectangle(0, 0, 400, 400), new Rectangle(0, 0, 400, 400));
+			MaskFixture.addInterest(collector, new Rectangle(0, 0, 400, 400), new Rectangle(0, 0, 400, 400));
 				collector.addMeshTriangle(new double[] {-100, 0, z}, new double[] {100, 0, z},
-					new double[] {0, -100, z}, "test", 128, 0xFFFFFF, null, 0);
+					new double[] {0, -100, z}, "test", 128, 0xFFFFFF, null, 0, null, null, null);
 				assertEquals(z >= depth.sceneNearDepth() ? 1 : 0, collector.occluders().size());
 			}
 			collector.resetFrame();
-			collector.addInterest(new Rectangle(0, 0, 400, 400), new Rectangle(0, 0, 400, 400));
+			MaskFixture.addInterest(collector, new Rectangle(0, 0, 400, 400), new Rectangle(0, 0, 400, 400));
 			collector.addMeshTriangle(new double[] {-100, 0, 200}, new double[] {100, 0, 200},
-				new double[] {0, -100, 20}, "test", 128, 0xFFFFFF, null, 0);
+				new double[] {0, -100, 20}, "test", 128, 0xFFFFFF, null, 0, null, null, null);
 			assertEquals(2, collector.occluders().size());
 			for (BillboardOcclusionQuality quality : BillboardOcclusionQuality.values())
 			{
@@ -62,17 +63,17 @@ public class SceneMeshClippingTest
 				}
 			}
 			collector.resetFrame();
-			collector.addInterest(new Rectangle(0, 0, 400, 400), new Rectangle(0, 0, 400, 400));
+			MaskFixture.addInterest(collector, new Rectangle(0, 0, 400, 400), new Rectangle(0, 0, 400, 400));
 			collector.addMeshTriangle(new double[] {-100, 0, 20}, new double[] {100, 0, 200},
-				new double[] {0, -100, 20}, "test", 0, 0xFFFFFF, null, 256);
+				new double[] {0, -100, 20}, "test", 0, 0xFFFFFF, null, 256, null, null, null);
 			assertEquals(1, collector.occluders().size());
 			collector.resetFrame();
-			collector.addInterest(new Rectangle(0, 0, 400, 400), new Rectangle(0, 0, 400, 400));
+			MaskFixture.addInterest(collector, new Rectangle(0, 0, 400, 400), new Rectangle(0, 0, 400, 400));
 			collector.addMeshTriangle(new double[] {-100, 0, 200}, new double[] {0, -100, 200},
-				new double[] {100, 0, 200}, "back", 0, 0xFFFFFF, null, 0);
+				new double[] {100, 0, 200}, "back", 0, 0xFFFFFF, null, 0, null, null, null);
 			assertTrue(collector.occluders().isEmpty());
 			collector.addMeshTriangle(new double[] {Double.NaN, 0, 200}, new double[] {0, 0, 200},
-				new double[] {0, -100, 200}, "invalid", 0, 0xFFFFFF, null, 0);
+				new double[] {0, -100, 200}, "invalid", 0, 0xFFFFFF, null, 0, null, null, null);
 			assertTrue(collector.occluders().isEmpty());
 		}
 	}
@@ -85,8 +86,8 @@ public class SceneMeshClippingTest
 		{
 			Client client = client(gpu);
 			BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {},
-				new BillboardDepthCalculator(client), org.slf4j.LoggerFactory.getLogger(getClass()));
-			collector.addInterest(viewport, viewport);
+				new BillboardDepthCalculator(client), org.slf4j.LoggerFactory.getLogger(getClass()), null, new BillboardTextureResolver(client));
+			MaskFixture.addInterest(collector, viewport, viewport);
 			collector.addMeshTriangle(new double[] {-100, 0, 200}, new double[] {100, 0, 200},
 				new double[] {0, -100, 20}, "spray", 0, 0xFFFFFF, null, 0, null, cutout,
 				new TextureUvs(.05f, .2f, .65f, .2f, .9f, .2f));
@@ -95,7 +96,7 @@ public class SceneMeshClippingTest
 			{
 				if (quality == BillboardOcclusionQuality.OFF) continue;
 				BillboardOcclusionMask mask = new BillboardOcclusionMask();
-				mask.prepare(collector.occluders(), quality, collector.interest());
+				mask.prepare(collector.occluders(), quality, collector.interest(), false);
 				assertEquals("A transparent texel does not block", 255, mask.transmittanceAt(174, 180, 1000, null, null));
 				assertNull(mask.debugAt(174, 180, null, null).source);
 				assertEquals("Perspective interpolation places this pixel on the opaque side", 0,
@@ -114,10 +115,10 @@ public class SceneMeshClippingTest
 		regions.add(new Rectangle(110, 100, 3, 3), viewport);
 		regions.add(new Rectangle(145, 100, 3, 3), viewport);
 		TextureSample cutout = new TextureSample(new TextureCacheEntry(new int[] {0, 1, 0, 1}, 2, 2, 0), 0, 0, 0);
-		BillboardOcclusionMask.Occluder spray = BillboardOcclusionMask.Occluder.triangle(
+		BillboardOcclusionMask.Occluder spray = MaskFixture.triangle(
 			96, 96, 200, 160, 96, 200, 96, 160, 200, "spray", 128, 0x00FF00, null);
 		spray.cutout(cutout, new double[] {.05, .2}, new double[] {.95, .2}, new double[] {.05, .2}, false);
-		BillboardOcclusionMask.Occluder opaque = BillboardOcclusionMask.Occluder.triangle(
+		BillboardOcclusionMask.Occluder opaque = MaskFixture.triangle(
 			96, 96, 250, 160, 96, 250, 96, 160, 250, "stone", 0, 0xFFFFFF, null);
 		for (BillboardOcclusionQuality quality : BillboardOcclusionQuality.values())
 		{
@@ -147,7 +148,7 @@ public class SceneMeshClippingTest
 	{
 		Rectangle viewport = new Rectangle(2, 3, 137, 67);
 		TextureSample cutout = new TextureSample(new TextureCacheEntry(new int[] {0, 1, 0, 1}, 2, 2, 0), 0, 0, 0);
-		BillboardOcclusionMask.Occluder face = BillboardOcclusionMask.Occluder.triangle(
+		BillboardOcclusionMask.Occluder face = MaskFixture.triangle(
 			2, 51, 200, 137, 51, 200, 77, 3, 200, "edge", 128, 0x00ff00, null);
 		BillboardOcclusionMask wide = new BillboardOcclusionMask(), cell = new BillboardOcclusionMask();
 		for (boolean textured : new boolean[] {false, true})
@@ -177,34 +178,34 @@ public class SceneMeshClippingTest
 	{
 		Client client = client(false);
 		BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {},
-			new BillboardDepthCalculator(client), org.slf4j.LoggerFactory.getLogger(getClass()));
+			new BillboardDepthCalculator(client), org.slf4j.LoggerFactory.getLogger(getClass()), null, new BillboardTextureResolver(client));
 		BillboardOcclusionMask mask = new BillboardOcclusionMask();
 		Rectangle viewport = new Rectangle(400, 400);
 		double[] a = {-100, 0, 200}, b = {100, 0, 200}, c = {0, -100, 200};
 		TileObject owner = proxy(TileObject.class);
 		TextureSample cutout = new TextureSample(new TextureCacheEntry(new int[] {0, 1, 0, 1}, 2, 2, 0), 0, 0, 0);
-		collector.addInterest(viewport, viewport);
+		MaskFixture.addInterest(collector, viewport, viewport);
 		collector.addMeshTriangle(a, b, c, "cutout", 0, 0xFFFFFF, owner, 0, null, cutout,
 			new TextureUvs(.05f, .2f, .05f, .2f, .05f, .2f));
 		BillboardOcclusionMask.Occluder first = collector.occluders().get(0);
-		mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, collector.interest());
+		mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, collector.interest(), false);
 		assertEquals(255, mask.transmittanceAt(200, 180, 1000, null, null));
 
 		mask.clearFrame();
 		collector.releaseOccluders();
 		assertEquals(0, mask.coveredCellCount());
 		assertNull(mask.debugAt(200, 180, null, null).source);
-		collector.addMeshTriangle(a, b, c, "opaque", 0, 0xFFFFFF, null, 0);
+		collector.addMeshTriangle(a, b, c, "opaque", 0, 0xFFFFFF, null, 0, null, null, null);
 		assertSame(first, collector.occluders().get(0));
-		mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, collector.interest());
+		mask.prepare(collector.occluders(), BillboardOcclusionQuality.HIGH, collector.interest(), false);
 		assertEquals(0, mask.transmittanceAt(200, 180, 1000, owner, null));
 		assertEquals("opaque", mask.debugAt(200, 180, owner, null).source);
 
 		mask.clearFrame();
 		collector.clear();
 		collector.resetFrame();
-		collector.addInterest(viewport, viewport);
-		collector.addMeshTriangle(a, b, c, "new scene", 0, 0xFFFFFF, null, 0);
+		MaskFixture.addInterest(collector, viewport, viewport);
+		collector.addMeshTriangle(a, b, c, "new scene", 0, 0xFFFFFF, null, 0, null, null, null);
 		assertNotSame(first, collector.occluders().get(0));
 	}
 
@@ -214,13 +215,13 @@ public class SceneMeshClippingTest
 		BillboardOcclusionRegions interest = new BillboardOcclusionRegions();
 		interest.add(new Rectangle(3, 4, 26, 28), viewport);
 		interest.add(new Rectangle(31, 4, 28, 28), viewport);
-		BillboardOcclusionMask.Occluder fence = BillboardOcclusionMask.Occluder.triangle(
+		BillboardOcclusionMask.Occluder fence = MaskFixture.triangle(
 			7, 7, 200, 43, 9, 200, 23, 21, 200, "fence", 0, 0xFFFFFF, null);
 		BillboardOcclusionMask mask = new BillboardOcclusionMask();
 		for (BillboardOcclusionQuality quality : List.of(BillboardOcclusionQuality.LOW,
 			BillboardOcclusionQuality.MEDIUM, BillboardOcclusionQuality.HIGH))
 		{
-			mask.prepare(List.of(fence), quality, interest);
+			mask.prepare(List.of(fence), quality, interest, false);
 			for (int y = viewport.y; y < viewport.y + viewport.height; y++)
 			{
 				for (int x = viewport.x; x < viewport.x + viewport.width; x++)
@@ -239,22 +240,22 @@ public class SceneMeshClippingTest
 	{
 		Client client = client(false);
 		BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {},
-			new BillboardDepthCalculator(client), org.slf4j.LoggerFactory.getLogger(getClass()));
+			new BillboardDepthCalculator(client), org.slf4j.LoggerFactory.getLogger(getClass()), null, new BillboardTextureResolver(client));
 		Rectangle viewport = new Rectangle(400, 400);
 		double[] a = {-100, 0, 200}, b = {100, 0, 200}, c = {0, -100, 200};
-		collector.addInterest(viewport, viewport);
-		for (int i = 0; i < 16_384; i++) collector.addMeshTriangle(a, b, c, "fence", 0, 0xFFFFFF, null, 0);
+		MaskFixture.addInterest(collector, viewport, viewport);
+		for (int i = 0; i < 16_384; i++) collector.addMeshTriangle(a, b, c, "fence", 0, 0xFFFFFF, null, 0, null, null, null);
 		BillboardOcclusionMask.Occluder retained = collector.occluders().get(16_383);
-		collector.addMeshTriangle(a, b, c, "overflow", 0, 0xFFFFFF, null, 0);
+		collector.addMeshTriangle(a, b, c, "overflow", 0, 0xFFFFFF, null, 0, null, null, null);
 		assertEquals(16_385, collector.occluders().size());
 		BillboardOcclusionMask.Occluder overflow = collector.occluders().get(16_384);
 		BillboardOcclusionMask mask = new BillboardOcclusionMask();
-		mask.prepare(List.of(overflow), BillboardOcclusionQuality.HIGH, collector.interest());
+		mask.prepare(List.of(overflow), BillboardOcclusionQuality.HIGH, collector.interest(), false);
 		assertEquals("overflow", mask.debugAt(200, 180, null, null).source);
 
 		mask.clearFrame();
 		collector.releaseOccluders();
-		for (int i = 0; i < 16_385; i++) collector.addMeshTriangle(a, b, c, "next", 0, 0xFFFFFF, null, 0);
+		for (int i = 0; i < 16_385; i++) collector.addMeshTriangle(a, b, c, "next", 0, 0xFFFFFF, null, 0, null, null, null);
 		assertSame(retained, collector.occluders().get(16_383));
 		assertNotSame(overflow, collector.occluders().get(16_384));
 	}

@@ -173,7 +173,7 @@ public final class ActorCrowdRenderBenchmark
 					metricRows = rows;
 				}
 			};
-			overlay = new NpcBillboardOverlay(client, null, config, debug, null)
+			overlay = new NpcBillboardOverlay(client, null, config, debug, null, null)
 			{
 				@Override long crowdNanoTime()
 				{

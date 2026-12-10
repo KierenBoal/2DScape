@@ -119,11 +119,6 @@ public final class BillboardTarget
 		return renderPriority;
 	}
 
-	public PriorityTileKey getPriorityTileKey()
-	{
-		return priorityTileKey;
-	}
-
 	public long priorityGroupSortKey()
 	{
 		return priorityTileKey != null ? priorityTileKey.sortKey() : BillboardPaintOrder.NO_PRIORITY_GROUP;

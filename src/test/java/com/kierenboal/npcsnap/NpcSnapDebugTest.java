@@ -32,7 +32,7 @@ public class NpcSnapDebugTest
 				new Rectangle(0,0,8,8),new Rectangle(0,0,8,8)));
 		BufferedImage texture=new BufferedImage(8,8,BufferedImage.TYPE_INT_ARGB);
 		com.kierenboal.npcsnap.rendering.BillboardRenderResult second=new com.kierenboal.npcsnap.rendering.BillboardRenderResult(
-			new Rectangle(70,60,10,10),texture,new Rectangle(8,8));
+			BillboardDrawGeometry.rectangular(new Rectangle(70,60,10,10)),texture,new Rectangle(8,8));
 		com.kierenboal.npcsnap.rendering.BillboardRenderResult shadow=new com.kierenboal.npcsnap.rendering.BillboardRenderResult(
 			geometry,texture,new Rectangle(8,8),second);
 		BufferedImage image=new BufferedImage(100,100,BufferedImage.TYPE_INT_ARGB);

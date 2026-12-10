@@ -58,13 +58,6 @@ public final class ShadowProjection
 
 	public static BillboardDrawGeometry ground(SpriteShadowMask mask, BillboardDrawGeometry sprite,
 		BillboardDepthCalculator calculator, double localX, double localY, double groundZ,
-		double unit, double bearing, ShadowLightVector light)
-	{
-		return ground(mask,sprite,calculator,localX,localY,groundZ,unit,bearing,light,null);
-	}
-
-	public static BillboardDrawGeometry ground(SpriteShadowMask mask, BillboardDrawGeometry sprite,
-		BillboardDepthCalculator calculator, double localX, double localY, double groundZ,
 		double unit, double bearing, ShadowLightVector light, BillboardCanvasPoint receiver)
 	{
 		double[] basis=groundBasis(mask,bearing,light);

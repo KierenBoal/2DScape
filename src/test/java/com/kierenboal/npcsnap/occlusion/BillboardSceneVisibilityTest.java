@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
@@ -168,7 +169,7 @@ public class BillboardSceneVisibilityTest
 		Client api = proxy(Client.class, method("isGpu", true));
 		BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(api,
 			proxy(NpcSnapConfig.class), new BillboardDepthCalculator(api),
-			org.slf4j.LoggerFactory.getLogger(getClass()), visibility);
+			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(api));
 		byte[][][] flags = new byte[4][16][16];
 		int[][][] roofs = new int[4][16][16];
 		Scene scene = proxy(Scene.class, method("getWorldViewId", 7), method("getExtendedTileSettings", flags), method("getRoofs", roofs));
@@ -195,7 +196,7 @@ public class BillboardSceneVisibilityTest
 		Client api = proxy(Client.class, method("isGpu", true));
 		BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(api,
 			proxy(NpcSnapConfig.class), new BillboardDepthCalculator(api),
-			org.slf4j.LoggerFactory.getLogger(getClass()), visibility);
+			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(api));
 		byte[][][] flags = new byte[4][104][104];
 		int[][][] roofs = new int[4][104][104];
 		roofs[0][2][2] = 42;
@@ -242,7 +243,7 @@ public class BillboardSceneVisibilityTest
 		Client api = proxy(Client.class, method("isGpu", true));
 		BillboardWorldOcclusionCollector collector = new BillboardWorldOcclusionCollector(api,
 			proxy(NpcSnapConfig.class), new BillboardDepthCalculator(api),
-			org.slf4j.LoggerFactory.getLogger(getClass()), visibility);
+			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new BillboardTextureResolver(api));
 		byte[][][] flags = new byte[4][104][104];
 		flags[1][59][40] = Constants.TILE_FLAG_UNDER_ROOF;
 		Scene scene = proxy(Scene.class, method("getExtendedTileSettings", flags),

@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
 import com.kierenboal.npcsnap.rendering.BillboardDepthSurface;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
 import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
@@ -35,7 +36,7 @@ public class BillboardOcclusionDebugSamplerTest
 			proxy(Renderable.class, method("getModelHeight", 100)), null, new LocalPoint(0, 0),
 			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
 		PreparedBillboardDraw image = draw(0xFFFFFFFF);
-		PreparedBillboardDraw bypass = new PreparedBillboardDraw(request, image.result, 1);
+		PreparedBillboardDraw bypass = new PreparedBillboardDraw(request, image.result, 1, null);
 		BillboardOcclusionDebugSampler sampler = new BillboardOcclusionDebugSampler(mask,
 			draw -> BillboardDepthSurface.from(depth, draw, 0));
 		sampler.collect(Collections.singletonList(bypass), true);
@@ -65,7 +66,7 @@ public class BillboardOcclusionDebugSamplerTest
 	{
 		BillboardOcclusionDebugSampler sampler = sampler();
 		PreparedBillboardDraw image = draw(0xFFFFFFFF);
-		sampler.collect(List.of(new PreparedBillboardDraw(null, image.result, 1, null, 22)), true);
+		sampler.collect(List.of(new PreparedBillboardDraw(null, image.result, 1, null, 22, null, 0)), true);
 		assertTrue(sampler.samples().stream().anyMatch(sample -> sample.contains("surfaceCutoff=22 surfaceOccluded=false")));
 		assertTrue(sampler.samples().stream().anyMatch(sample -> sample.contains("occluded=false surfaceCutoff=22 surfaceOccluded=true")));
 	}
@@ -116,7 +117,7 @@ public class BillboardOcclusionDebugSamplerTest
 		Rectangle bounds = new Rectangle(10, 20, 4, 4);
 		return new PreparedBillboardDraw(
 			null,
-			new BillboardRenderResult(bounds, image, new Rectangle(0, 0, 4, 4)),
-			1);
+			new BillboardRenderResult(BillboardDrawGeometry.rectangular(bounds), image, new Rectangle(0, 0, 4, 4)),
+			1, null);
 	}
 }

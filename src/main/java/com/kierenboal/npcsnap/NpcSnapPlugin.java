@@ -928,44 +928,7 @@ public class NpcSnapPlugin extends Plugin
 	{
 		if (sceneDrawCallbacks == null)
 		{
-			sceneDrawCallbacks = new BillboardSceneDrawCallbacks(config, new BillboardSceneDrawCallbacks.OverlayAccess()
-			{
-				@Override
-				public void noteSceneRenderable(Renderable renderable)
-				{
-					billboardOverlay.noteSceneRenderable(renderable);
-				}
-
-				@Override
-				public void noteSceneActorDraw(Actor actor)
-				{
-					billboardOverlay.noteSceneActorDraw(actor);
-				}
-
-				@Override
-				public void observeTileObject(TileObject tileObject)
-				{
-					billboardOverlay.observeTileObject(tileObject);
-				}
-
-				@Override
-				public boolean shouldHideRenderable(Renderable renderable)
-				{
-					return billboardOverlay.shouldHideRenderable(renderable);
-				}
-
-				@Override
-				public boolean shouldHideActor2d(Renderable renderable)
-				{
-					return billboardOverlay.shouldHideActor2d(renderable);
-				}
-
-				@Override
-				public boolean shouldHideTileObject(TileObject tileObject)
-				{
-					return billboardOverlay.shouldHideTileObject(tileObject);
-				}
-			});
+			sceneDrawCallbacks = new BillboardSceneDrawCallbacks(config, billboardOverlay);
 		}
 		return sceneDrawCallbacks;
 	}

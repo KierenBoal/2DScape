@@ -230,7 +230,7 @@ public class NpcBillboardStaticSceneryTest
 				@Override public boolean enableRotationSnapping() { return false; }
 				@Override public BillboardOcclusionQuality billboardOcclusionQuality() { return BillboardOcclusionQuality.OFF; }
 			};
-			overlay = new NpcBillboardOverlay(client, null, config, new NpcSnapDebug(config), null);
+			overlay = new NpcBillboardOverlay(client, null, config, new NpcSnapDebug(config), null, null);
 			overlay.setActive(true);
 		}
 

@@ -135,7 +135,7 @@ public class NpcBillboardObjectCadenceTest
 				@Override public BillboardOcclusionQuality billboardOcclusionQuality() { return BillboardOcclusionQuality.OFF; }
 			};
 			overlay = new NpcBillboardOverlay(client, null, config, new NpcSnapDebug(config),
-				null);
+				null, null);
 			overlay.setActive(true);
 		}
 

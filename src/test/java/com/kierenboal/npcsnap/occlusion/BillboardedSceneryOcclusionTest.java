@@ -1,6 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.rendering.BillboardTextureResolver;
 import com.kierenboal.npcsnap.rendering.BillboardDepthCalculator;
 import java.awt.Rectangle;
 import java.util.Collections;
@@ -88,7 +89,7 @@ public class BillboardedSceneryOcclusionTest
 				method("getGameObjects", new GameObject[] {first, second}));
 			collector = new BillboardWorldOcclusionCollector(client, new NpcSnapConfig() {},
 				new BillboardDepthCalculator(client),
-				org.slf4j.LoggerFactory.getLogger(getClass()));
+				org.slf4j.LoggerFactory.getLogger(getClass()), null, new BillboardTextureResolver(client));
 		}
 
 		private GameObject object(Renderable renderable)
@@ -102,7 +103,7 @@ public class BillboardedSceneryOcclusionTest
 		private int collect(Set<TileObject> billboardedObjects)
 		{
 			collector.resetFrame();
-			collector.addInterest(new Rectangle(0, 0, 800, 600), new Rectangle(0, 0, 800, 600));
+			MaskFixture.addInterest(collector, new Rectangle(0, 0, 800, 600), new Rectangle(0, 0, 800, 600));
 			collector.collectTerrainOccluders(view, List.of(new BillboardWorldOcclusionCollector.TraceTarget(location, 0)),
 				BillboardOcclusionQuality.HIGH, Collections.emptySet(), billboardedObjects);
 			return collector.occluders().size();

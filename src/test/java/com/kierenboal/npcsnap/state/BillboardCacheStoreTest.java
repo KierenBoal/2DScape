@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.state;
 
+import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.BillboardConstants;
 import com.kierenboal.npcsnap.TestProxies;
 
@@ -70,7 +71,7 @@ public class BillboardCacheStoreTest
 
 	private static CachedBillboard cached(BufferedImage image, long lastUsed)
 	{
-		return new CachedBillboard(null, new Rectangle(0, 0, 1, 1), image, lastUsed);
+		return new CachedBillboard(null, new Rectangle(0, 0, 1, 1), new Rectangle(0, 0, 1, 1), new SpriteCapture(image, null), lastUsed, null, Float.NaN);
 	}
 
 	private static final class TrackingImage extends BufferedImage

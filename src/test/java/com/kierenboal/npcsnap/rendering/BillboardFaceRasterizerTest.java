@@ -68,6 +68,6 @@ public class BillboardFaceRasterizerTest
 		int x0, int y0, int x1, int y1, int x2, int y2,
 		TextureSample sample, TextureUvs uvs)
 	{
-		return new FaceDraw(x0, y0, x1, y1, x2, y2, Color.WHITE, 1d, sample, uvs);
+		return new FaceDraw(x0, y0, x1, y1, x2, y2, Color.WHITE.getRGB(), 1d, sample, uvs);
 	}
 }

@@ -22,12 +22,6 @@ public final class FaceDraw
 		return new Color(argb, true);
 	}
 
-	public FaceDraw(int x0, int y0, int x1, int y1, int x2, int y2, Color color, double depth,
-		TextureSample textureSample, TextureUvs textureUvs)
-	{
-		this(x0, y0, x1, y1, x2, y2, color.getRGB(), depth, textureSample, textureUvs);
-	}
-
 	public int getArgb()
 	{
 		return argb;

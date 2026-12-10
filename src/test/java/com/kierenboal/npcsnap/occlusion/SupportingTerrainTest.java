@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.BillboardDrawGeometry;
 import com.kierenboal.npcsnap.rendering.*;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
@@ -123,8 +124,8 @@ public class SupportingTerrainTest
 		BillboardRenderRequest request=request(actor,new LocalPoint(6976,6592,view));
 		Rectangle bounds=new Rectangle(358,145,66,192);
 		BufferedImage sprite=new BufferedImage(1,1,BufferedImage.TYPE_INT_ARGB); sprite.setRGB(0,0,0xffabcdef);
-		PreparedBillboardDraw draw=new PreparedBillboardDraw(request,new BillboardRenderResult(bounds,sprite,
-			new Rectangle(-36,-206,73,218)),1);
+		PreparedBillboardDraw draw=new PreparedBillboardDraw(request,new BillboardRenderResult(BillboardDrawGeometry.rectangular(bounds),sprite,
+			new Rectangle(-36,-206,73,218)),1, null);
 		BillboardDepthCalculator depth=new BillboardDepthCalculator(client);
 		for(boolean supporting:new boolean[]{true,false})
 		{
@@ -137,7 +138,7 @@ public class SupportingTerrainTest
 				prepared->BillboardDepthSurface.from(depth,prepared,-248));
 			for(boolean debug:new boolean[]{false,true})
 			{
-				frame.begin(782,503);frame.blit(draw,0,0,782,503,debug);
+				frame.begin(782,503);frame.blit(draw,0,0,782,503,debug, false);
 				assertEquals(supporting ? 0xffabcdef : debug ? new java.awt.Color(255,32,32,150).getRGB() : 0,
 					frame.image().getRGB(375,289));
 			}

@@ -67,7 +67,7 @@ public class BillboardHoverInteractionResolverTest
 			BillboardHoverInteractionResolver.groundItem(
 				entry,
 				Collections.singletonList(new AbstractMap.SimpleEntry<>(
-					item, new GroundItemBillboard(0, point)))));
+					item, new GroundItemBillboard(0, point, 0)))));
 	}
 
 	@Test
@@ -169,7 +169,7 @@ public class BillboardHoverInteractionResolverTest
 		MenuEntry matchingView = proxy(MenuEntry.class, method("getIdentifier", 42), method("getParam0", 10),
 			method("getParam1", 20), method("getWorldViewId", 7));
 		java.util.List<java.util.Map.Entry<TileItem, GroundItemBillboard>> tracked = Collections.singletonList(
-			new AbstractMap.SimpleEntry<>(item, new GroundItemBillboard(0, point)));
+			new AbstractMap.SimpleEntry<>(item, new GroundItemBillboard(0, point, 0)));
 		Assert.assertNull(BillboardHoverInteractionResolver.groundItem(wrongView, tracked));
 		Assert.assertSame(item, BillboardHoverInteractionResolver.groundItem(matchingView, tracked));
 	}

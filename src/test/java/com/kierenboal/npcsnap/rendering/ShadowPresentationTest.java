@@ -119,7 +119,7 @@ public class ShadowPresentationTest
      com.kierenboal.npcsnap.TestProxies.method("getCameraPitch",(int)Math.round(pitch*net.runelite.api.Perspective.SINE14.length/(Math.PI*2))));
     BillboardDrawGeometry sprite=BillboardDrawGeometry.rectangular(new Rectangle(400,300,96,288));
     BillboardDrawGeometry shadow=ShadowProjection.ground(caster,sprite,new BillboardDepthCalculator(client),
-     4096,4096,0,4,yaw,ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL,3200,3200,0,0,yaw));
+     4096,4096,0,4,yaw,ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL,3200,3200,0,0,yaw), null);
     assertNotNull(shadow);
     net.runelite.api.Point expected=sprite.canvasPoint(caster.centerX/caster.sourceWidth,(caster.feet+1.0)/caster.sourceHeight);
     net.runelite.api.Point actual=shadow.canvasPoint((caster.centerX-caster.offsetX)/caster.image.getWidth(),
@@ -158,11 +158,11 @@ public class ShadowPresentationTest
 		BufferedImage sprite=new BufferedImage(1,1,BufferedImage.TYPE_INT_ARGB); sprite.setRGB(0,0,0xffff0000);
 		BufferedImage shadow=new BufferedImage(3,1,BufferedImage.TYPE_INT_ARGB);
 		for(int x=0;x<3;x++) shadow.setRGB(x,0,0x80000000);
-		BillboardRenderResult layer=new BillboardRenderResult(new Rectangle(0,0,3,1),shadow,new Rectangle(3,1));
+		BillboardRenderResult layer=new BillboardRenderResult(BillboardDrawGeometry.rectangular(new Rectangle(0,0,3,1)),shadow,new Rectangle(3,1));
 		BillboardRenderResult result=new BillboardRenderResult(BillboardDrawGeometry.rectangular(new Rectangle(1,0,1,1)),sprite,new Rectangle(1,1),layer);
-		PreparedBillboardDraw draw=new PreparedBillboardDraw(null,result,1);
+		PreparedBillboardDraw draw=new PreparedBillboardDraw(null,result,1, null);
 		assertEquals(new Rectangle(0,0,3,1),draw.visualBounds());
-		frame.begin(3,1); frame.blit(draw,0,0,3,1,false);
+		frame.begin(3,1); frame.blit(draw,0,0,3,1,false, false);
 		assertEquals(0x80000000,frame.image().getRGB(0,0)); assertEquals(0xffff0000,frame.image().getRGB(1,0));
 		assertEquals(0x80000000,frame.image().getRGB(2,0));
 	}
@@ -173,9 +173,9 @@ public class ShadowPresentationTest
 		{
 			SpriteCapture capture=new SpriteCapture(source,mask(source,type));
 			ShadowLightVector light=ShadowLightVector.resolve(lighting,3210,3210,3200,3200,0);
-			ShadowExportImage export=ShadowExportImage.render(capture,lighting,Color.MAGENTA,light,-Math.PI/4);
+			ShadowExportImage export=ShadowExportImage.render(capture,lighting,Color.MAGENTA,light,-Math.PI/4, null);
 			assertTrue(export.image.getWidth()>=source.getWidth()); assertTrue(export.image.getHeight()>=source.getHeight());
-			ShadowExportImage invisible=ShadowExportImage.render(capture,lighting,new Color(0,0,0,0),light,0);
+			ShadowExportImage invisible=ShadowExportImage.render(capture,lighting,new Color(0,0,0,0),light,0, null);
 			assertEquals(source.getWidth(),invisible.image.getWidth()); assertEquals(source.getHeight(),invisible.image.getHeight());
 		}
 	}

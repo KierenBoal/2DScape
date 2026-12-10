@@ -50,9 +50,9 @@ public class NpcBillboardWorldScaleTest
 				assertEquals(nearAnchor, fixture.overlay.sortBottomY(near, nearBounds));
 				assertEquals(List.of("far", "near"), BillboardPaintOrder.sort(List.of(
 					new BillboardPaintOrder.Entry<>("near", nearBounds, 0, BillboardPaintOrder.NO_PRIORITY_GROUP,
-						fixture.overlay.sortBottomY(near, nearBounds), 100, 1),
+						fixture.overlay.sortBottomY(near, nearBounds), 100, false, 1),
 					new BillboardPaintOrder.Entry<>("far", farBounds, 0, BillboardPaintOrder.NO_PRIORITY_GROUP,
-						fixture.overlay.sortBottomY(far, farBounds), 200, 2))));
+						fixture.overlay.sortBottomY(far, farBounds), 200, false, 2))));
 			}
 		}
 	}
@@ -77,7 +77,7 @@ public class NpcBillboardWorldScaleTest
 	private static BillboardTarget worldTarget(LocalPoint location, Renderable renderable)
 	{
 		return BillboardTarget.forTileObject(new ObservedTileObject(proxy(GameObject.class),
-			List.of(new ObjectRenderablePart(renderable, location, 0)), ClassifiedObjectType.OBJECT), 100);
+			List.of(new ObjectRenderablePart(renderable, location, 0, Integer.MIN_VALUE)), ClassifiedObjectType.OBJECT), 100);
 	}
 
 	@Test
@@ -149,14 +149,14 @@ public class NpcBillboardWorldScaleTest
 				method("getViewportYOffset", 20));
 			NpcSnapConfig config = new NpcSnapConfig() {};
 			overlay = new NpcBillboardOverlay(client, null, config, new NpcSnapDebug(config),
-				null);
+				null, null);
 		}
 
 		private BillboardDrawGeometry draw(Renderable renderable, Rectangle source, int verticalOffset)
 		{
 			BillboardRenderRequest request = new BillboardRenderRequest(renderable, null, location, 0,
 				verticalOffset, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
-			BillboardDrawGeometry geometry = overlay.buildDrawGeometry(request, renderable, source, source);
+			BillboardDrawGeometry geometry = overlay.buildDrawGeometry(request, renderable, source, source, Float.NaN, request.relativePitch);
 			assertNotNull(geometry);
 			return geometry;
 		}

@@ -2,7 +2,6 @@ package com.kierenboal.npcsnap.state;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.SpriteShadowType;
-import com.kierenboal.npcsnap.rendering.BillboardBrightness;
 import com.kierenboal.npcsnap.rendering.BillboardModelStateHash;
 import com.kierenboal.npcsnap.rendering.BillboardRenderRequest;
 import lombok.EqualsAndHashCode;
@@ -32,20 +31,6 @@ public final class BillboardCacheKey
 	public final int modelStateHash;
 	public final int textureStateHash;
 	public final int animatedTextureOffsetStateHash;
-
-	public static BillboardCacheKey create(
-		BillboardRenderRequest request,
-		NpcSnapConfig config,
-		int outlinePadding,
-		int colorBands,
-		int renderQuality,
-		int textureStateHash,
-		int animatedTextureOffsetStateHash)
-	{
-		return create(request, config, outlinePadding, colorBands, renderQuality,
-			textureStateHash, animatedTextureOffsetStateHash,
-			BillboardBrightness.configuredLightBoostPercent(config, request.model));
-	}
 
 	public static BillboardCacheKey create(
 		BillboardRenderRequest request,
@@ -87,15 +72,6 @@ public final class BillboardCacheKey
 	{
 		return create(request, config, outlinePadding, config.billboardColorBands(),
 			renderQuality, 0, animatedTextureOffsetStateHash, effectiveLightBoost);
-	}
-
-	public static BillboardCacheKey preview(
-		BillboardRenderRequest request, NpcSnapConfig config, int outlinePadding,
-		int renderQuality, int animatedTextureOffsetStateHash)
-	{
-		return preview(request, config, outlinePadding, renderQuality,
-			animatedTextureOffsetStateHash,
-			BillboardBrightness.configuredLightBoostPercent(config, request.model));
 	}
 
 	public boolean matchesPreview(BillboardCacheKey preview)

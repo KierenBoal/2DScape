@@ -186,9 +186,9 @@ public class NpcBillboardCadenceTest
 			Rectangle source = new Rectangle(-50, -100, 101, 101);
 			BillboardRenderRequest request = new BillboardRenderRequest(actor, actor.getModel(), actor.getLocalLocation(),
 				0, 0, 0, 0, 7, 0, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
-			BillboardDrawGeometry first = f.overlay.buildDrawGeometry(request, actor, source, source);
+			BillboardDrawGeometry first = f.overlay.buildDrawGeometry(request, actor, source, source, Float.NaN, request.relativePitch);
 			BillboardDrawGeometry expected = ActorWorldPlane.project(new BillboardDepthCalculator(f.client),
-				actor.getLocalLocation(), 0, ActorWorldPlane.viewingBearing(f.client, actor.getLocalLocation()), source, source);
+				actor.getLocalLocation(), 0, ActorWorldPlane.viewingBearing(f.client, actor.getLocalLocation()), source, source, null, 0);
 			assertEquals(expected.bounds, first.bounds);
 			for (double u : new double[] {0, 1})
 			{
@@ -201,7 +201,7 @@ public class NpcBillboardCadenceTest
 			f.size.set(3);
 			assertEquals("The sprite must remain cached between scheduled redraws", captures, f.frame(1));
 			assertEquals("Live dimensions must not deform the held capture", first.bounds,
-				f.overlay.buildDrawGeometry(request, actor, source, source).bounds);
+				f.overlay.buildDrawGeometry(request, actor, source, source, Float.NaN, request.relativePitch).bounds);
 		}
 	}
 
@@ -586,7 +586,7 @@ public class NpcBillboardCadenceTest
 				@Override public BillboardOcclusionQuality billboardOcclusionQuality() { return occlusionQuality; }
 			};
 			debug = new NpcSnapDebug(config);
-			overlay = new NpcBillboardOverlay(client, null, config, debug, null);
+			overlay = new NpcBillboardOverlay(client, null, config, debug, null, null);
 			overlay.setActive(true);
 			if (type == BillboardTargetType.GROUND_ITEM)
 			{

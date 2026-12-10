@@ -291,7 +291,7 @@ public class BillboardRenderRequestFactoryTest
 			{
 				throw new NullPointerException("transient model state");
 			}));
-		ObjectRenderablePart part = new ObjectRenderablePart(renderable, new LocalPoint(128, 128, worldView(0)), 0);
+		ObjectRenderablePart part = new ObjectRenderablePart(renderable, new LocalPoint(128, 128, worldView(0)), 0, Integer.MIN_VALUE);
 
 		assertNull(factory().buildStaticObjectPart(part));
 	}
@@ -309,7 +309,7 @@ public class BillboardRenderRequestFactoryTest
 			TestProxies.method("getModel", model),
 			TestProxies.method("getModelHeight", 32));
 		ObjectRenderablePart part = new ObjectRenderablePart(
-			renderable, new LocalPoint(128, 128, worldView(0)), 0);
+			renderable, new LocalPoint(128, 128, worldView(0)), 0, Integer.MIN_VALUE);
 		Client client = TestProxies.proxy(Client.class,
 			TestProxies.method("getCameraPitch", 2048));
 		NpcSnapConfig config = TestProxies.proxy(NpcSnapConfig.class,
