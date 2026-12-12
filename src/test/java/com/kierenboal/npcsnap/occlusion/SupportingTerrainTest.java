@@ -147,6 +147,6 @@ public class SupportingTerrainTest
 	private RenderRequest request(Renderable actor, LocalPoint point)
 	{
 		Model model=proxy(Model.class,method("getVerticesCount",2),method("getVerticesY",new float[]{0,-202}),method("getVerticesX",new float[]{-20,20}),method("getVerticesZ",new float[]{0,0}));
-		return new RenderRequest(actor,model,point,0,0,0,0,-1,-1,-1,-1,-1,VerticalAnchor.BOTTOM,null, false);
+		return new RenderRequest(actor,model,point,0,0,0,0,-1,-1,-1,-1,-1,VerticalAnchor.BOTTOM, false);
 	}
 }

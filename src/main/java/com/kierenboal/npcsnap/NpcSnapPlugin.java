@@ -130,9 +130,6 @@ public class NpcSnapPlugin extends Plugin
 	private SkillingActivityTracker skillingActivityTracker;
 
 	@Inject
-	private NpcSnapDebug debug;
-
-	@Inject
 	private RenderCallbackManager renderCallbackManager;
 
 	@Inject
@@ -252,7 +249,6 @@ public class NpcSnapPlugin extends Plugin
 		cleanupStep("texture cache", billboardOverlay::clearTextureCache);
 		cleanupStep("interaction state", billboardOverlay::clearInteractionState);
 		cleanupStep("skilling state", skillingActivityTracker::clear);
-		cleanupStep("debug frame state", debug::clearFrameStates);
 		sceneDrawCallbacks = null;
 		pendingSkillXpSeed = false;
 		loginXpDropGuard.onLoggedOut();
@@ -336,7 +332,6 @@ public class NpcSnapPlugin extends Plugin
 		}
 
 		sceneVisibility.beginFrame();
-		debug.clearFrameStates();
 		billboardOverlay.beginFrame();
 		ensureSceneDrawCallbacks().beginFrame();
 

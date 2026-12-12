@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.targeting;
 
+import com.kierenboal.npcsnap.BillboardConstants;
 import com.kierenboal.npcsnap.features.TrackedGroundItem;
 import com.kierenboal.npcsnap.rendering.PaintOrder;
 
@@ -17,7 +18,7 @@ public final class SpriteTarget
 	public final TrackedGroundItem groundItem;
 	public final double depth;
 	public final int renderPriority;
-	public final PriorityTileKey priorityTileKey;
+	public final long priorityGroup;
 	public final TargetKey targetKey;
 
 	private SpriteTarget(TargetType type, ObjectClassification classifiedType, Renderable renderable,
@@ -33,7 +34,7 @@ public final class SpriteTarget
 		this.groundItem = groundItem;
 		this.depth = depth;
 		this.renderPriority = ObjectClassifier.renderPriority(classifiedType);
-		this.priorityTileKey = PriorityTileKey.of(point, plane, renderPriority);
+		this.priorityGroup = priorityGroup(point, plane, renderPriority);
 		this.targetKey = targetKey;
 	}
 
@@ -76,9 +77,14 @@ public final class SpriteTarget
 		return renderPriority;
 	}
 
-	public long priorityGroupSortKey()
+	static long priorityGroup(LocalPoint point, int plane, int priority)
 	{
-		return priorityTileKey != null ? priorityTileKey.sortKey() : PaintOrder.NO_PRIORITY_GROUP;
+		if (priority == BillboardConstants.RENDER_PRIORITY_NONE || point == null || plane < 0)
+			return PaintOrder.NO_PRIORITY_GROUP;
+
+		int tileX = point.getX() / BillboardConstants.LOCAL_TILE_SIZE;
+		int tileY = point.getY() / BillboardConstants.LOCAL_TILE_SIZE;
+		return ((long) plane << 48) ^ ((long) (tileX & 0xFFFFFF) << 24) ^ (tileY & 0xFFFFFFL);
 	}
 
 	private static LocalPoint firstLocalPoint(ObjectObservation observedTileObject)

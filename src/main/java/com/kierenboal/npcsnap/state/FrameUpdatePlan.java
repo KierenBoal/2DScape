@@ -1,49 +1,24 @@
 package com.kierenboal.npcsnap.state;
 
+import com.kierenboal.npcsnap.IdentitySets;
 import java.util.EnumSet;
+import java.util.Set;
+import net.runelite.api.Renderable;
 
+@lombok.RequiredArgsConstructor
 public final class FrameUpdatePlan
 {
 	public final double qualityScale;
-	public final boolean forceActorResizeRedraw;
 	public final EnumSet<RedrawReason> redrawReasons = EnumSet.noneOf(RedrawReason.class);
 	public final UpdateState updateState;
 	public final UpdateSnapshot snapshot;
 	public final int gameCycle;
 	public final double fullQualityScale;
 	public final double minimumAnimatedRedrawInterval;
-	public boolean forceStateChangeRedraw;
+	public final boolean forced;
 	private boolean completed;
 	private int expectedParts = 1;
-	private final java.util.Set<net.runelite.api.Renderable> successfulParts =
-		java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-
-	public FrameUpdatePlan(
-		double qualityScale,
-		boolean forceActorResizeRedraw,
-		UpdateState updateState,
-		UpdateSnapshot snapshot,
-		int gameCycle,
-		double fullQualityScale,
-		double minimumAnimatedRedrawInterval)
-	{
-		this.qualityScale = qualityScale;
-		this.forceActorResizeRedraw = forceActorResizeRedraw;
-		if (forceActorResizeRedraw)
-		{
-			redrawReasons.add(RedrawReason.ACTOR_RESIZE);
-		}
-		this.updateState = updateState;
-		this.snapshot = snapshot;
-		this.gameCycle = gameCycle;
-		this.fullQualityScale = fullQualityScale;
-		this.minimumAnimatedRedrawInterval = minimumAnimatedRedrawInterval;
-	}
-
-	public boolean isForcedRedraw()
-	{
-		return forceActorResizeRedraw || forceStateChangeRedraw;
-	}
+	private Set<Renderable> successfulParts;
 
 	public boolean isCompleted()
 	{
@@ -53,12 +28,13 @@ public final class FrameUpdatePlan
 	public void expectParts(int count)
 	{
 		expectedParts = Math.max(1, count);
+		if (expectedParts > 1 && successfulParts == null) successfulParts = IdentitySets.create();
 	}
 
-	public void partSucceeded(net.runelite.api.Renderable part)
+	public void partSucceeded(Renderable part)
 	{
-		successfulParts.add(part);
-		if (successfulParts.size() >= expectedParts) markRedrawSucceeded();
+		if (expectedParts == 1 || (successfulParts.add(part) && successfulParts.size() >= expectedParts))
+			markRedrawSucceeded();
 	}
 
 	public void markRedrawSucceeded()
@@ -67,7 +43,7 @@ public final class FrameUpdatePlan
 		completed = true;
 		if (updateState != null)
 		{
-			if (isForcedRedraw()) updateState.resetCadence();
+			if (forced) updateState.resetCadence();
 			updateState.advance(gameCycle, fullQualityScale, snapshot, minimumAnimatedRedrawInterval);
 		}
 	}

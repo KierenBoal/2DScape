@@ -1,44 +1,19 @@
 package com.kierenboal.npcsnap.targeting;
 
-import com.kierenboal.npcsnap.BillboardConstants;
-
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class OccupiedTileKey
 {
+	private final WorldView worldView;
 	private final int plane;
 	private final int tileX;
 	private final int tileY;
-	private final net.runelite.api.WorldView worldView;
 
-	private OccupiedTileKey(int plane, int tileX, int tileY)
-	{
-		this(null, plane, tileX, tileY);
-	}
-
-	private OccupiedTileKey(net.runelite.api.WorldView worldView, int plane, int tileX, int tileY)
-	{
-		this.worldView = worldView;
-		this.plane = plane;
-		this.tileX = tileX;
-		this.tileY = tileY;
-	}
-
-	public static OccupiedTileKey of(LocalPoint localPoint, int plane)
-	{
-		if (localPoint == null)
-		{
-			return null;
-		}
-
-		return new OccupiedTileKey(
-			plane,
-			localPoint.getX() / BillboardConstants.LOCAL_TILE_SIZE,
-			localPoint.getY() / BillboardConstants.LOCAL_TILE_SIZE
-		);
-	}
-
-	public static OccupiedTileKey of(net.runelite.api.WorldView view, LocalPoint point, int plane)
+	public static OccupiedTileKey of(WorldView view, LocalPoint point, int plane)
 	{
 		return point == null ? null : new OccupiedTileKey(view, plane,
 			point.getSceneX(), point.getSceneY());

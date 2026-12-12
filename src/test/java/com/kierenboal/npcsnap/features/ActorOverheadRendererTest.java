@@ -277,7 +277,7 @@ public class ActorOverheadRendererTest
 			TestProxies.method("getWorldType", worlds), TestProxies.methodSupplier("getGameCycle", cycle::get)), config(true));
 		NPC actor = TestProxies.proxy(NPC.class);
 		RenderRequest request = new RenderRequest(actor, null, null, 0, 0, 0, 0,
-			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 		Rectangle bounds = new Rectangle(90, 20, 20, 90);
 		PreparedDraw draw = new PreparedDraw(request,
 			new RenderResult(DrawGeometry.rectangular(bounds), null, bounds), 0, null);
@@ -342,7 +342,7 @@ public class ActorOverheadRendererTest
 		type.set(HitsplatID.HEAL);
 		amount.set(99);
 		RenderRequest request = new RenderRequest(actor, null, null, 0, 0, 0, 0,
-			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 		Rectangle bounds = new Rectangle(90, 20, 20, 90);
 		PreparedDraw draw = new PreparedDraw(request,
 			new RenderResult(DrawGeometry.rectangular(bounds), null, bounds), 0, null);
@@ -386,7 +386,7 @@ public class ActorOverheadRendererTest
 			TestProxies.methodSupplier("getSprites", sprites::removeFirst));
 		ActorOverheadRenderer renderer = new ActorOverheadRenderer(client, config(true));
 		RenderRequest request = new RenderRequest(player, null, null, 0, 0, 0, 0,
-			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 		Rectangle bounds = new Rectangle(90, 20, 20, 90);
 		PreparedDraw draw = new PreparedDraw(request,
 			new RenderResult(DrawGeometry.rectangular(bounds), null, bounds), 0, null);

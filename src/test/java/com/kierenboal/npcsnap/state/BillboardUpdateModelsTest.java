@@ -7,6 +7,7 @@ import com.kierenboal.npcsnap.TestProxies;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
@@ -139,7 +140,7 @@ public class BillboardUpdateModelsTest
 	public void queuedPlanDoesNotAdvanceStateBeforeSuccessfulRender()
 	{
 		UpdateState state = new UpdateState(0.5d);
-		new FrameUpdatePlan(0.5d, false, state, snapshot(100L, 10, 20, 30, 40), 10, 1.0d, 1);
+		new FrameUpdatePlan(0.5d, state, snapshot(100L, 10, 20, 30, 40), 10, 1.0d, 1, false);
 
 		assertEquals(64, state.cyclesSinceRedraw(20));
 		assertTrue(state.isReady(10, true));
@@ -149,7 +150,7 @@ public class BillboardUpdateModelsTest
 	public void successfulRenderPlanAdvancesState()
 	{
 		UpdateState state = new UpdateState(0.5d);
-		FrameUpdatePlan plan = new FrameUpdatePlan(0.5d, false, state, snapshot(100L, 10, 20, 30, 40), 10, 1.0d, 1);
+		FrameUpdatePlan plan = new FrameUpdatePlan(0.5d, state, snapshot(100L, 10, 20, 30, 40), 10, 1.0d, 1, false);
 
 		plan.markRedrawSucceeded();
 
@@ -159,18 +160,24 @@ public class BillboardUpdateModelsTest
 	}
 
 	@Test
-	public void modelOnlySnapshotIsNotAnimated()
+	public void captureWithoutCadenceIsNotAnimated()
 	{
-		UpdateSnapshot snapshot = UpdateSnapshot.fromRequest(request(-1, -1, -1, -1, -1), 100.0d, 0);
+		UpdateSnapshot snapshot = UpdateSnapshot.forCapture(request(-1, -1, -1, -1, -1), 100.0d, 0, 0, false, false);
 
 		assertFalse(snapshot.animated);
+		assertFalse(UpdateSnapshot.forCapture(request(7, 3, -1, -1, 3), 100, 123, 0, false, false).animated);
 	}
 
 	@Test
-	public void animationAndTextureSnapshotsAreAnimated()
+	public void captureUsesSchedulerCadenceRegardlessOfAnimationSource()
 	{
-		assertTrue(UpdateSnapshot.fromRequest(request(7, -1, -1, -1, -1), 100.0d, 0).animated);
-		assertTrue(UpdateSnapshot.fromRequest(request(-1, -1, -1, -1, 3), 100.0d, 123).animated);
+		RenderRequest first = request(7, 1, -1, -1, -1);
+		UpdateSnapshot animated = UpdateSnapshot.forCapture(first, 100, 0, 0, true, false);
+		UpdateSnapshot next = UpdateSnapshot.forCapture(request(7, 2, -1, -1, -1), 100, 0, 0, true, false);
+		assertTrue(animated.animated);
+		assertEquals(animated.animationIdentityHash, next.animationIdentityHash);
+		assertNotEquals(animated.animationHash, next.animationHash);
+		assertTrue(UpdateSnapshot.forCapture(request(-1, -1, -1, -1, 3), 100.0d, 123, 0, true, false).animated);
 	}
 
 	@Test
@@ -231,8 +238,7 @@ public class BillboardUpdateModelsTest
 			poseAnimationId,
 			poseAnimationFrame,
 			animatedTextureId,
-			VerticalAnchor.BOTTOM,
-			null, false);
+			VerticalAnchor.BOTTOM, false);
 	}
 
 	private static Renderable renderable()

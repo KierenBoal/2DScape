@@ -2,7 +2,6 @@ package com.kierenboal.npcsnap.rendering;
 
 import com.kierenboal.npcsnap.features.TrackedGroundItem;
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.NpcSnapDebug;
 import com.kierenboal.npcsnap.targeting.RenderablePart;
 import com.kierenboal.npcsnap.targeting.SpriteTarget;
 import com.kierenboal.npcsnap.targeting.ObjectObservationBuilder;
@@ -74,7 +73,6 @@ public class BillboardRenderRequestFactoryTest
 			@Override public boolean enableRotationSnapping() { return false; }
 		};
 		RenderRequestFactory factory = new RenderRequestFactory(client, config,
-			new NpcSnapDebug(config),
 			new SpriteOrientation(client, config));
 		RenderRequest request = factory.buildActor(actor);
 		assertEquals(mainLocation, request.localPoint);
@@ -133,7 +131,7 @@ public class BillboardRenderRequestFactoryTest
 	}
 
 	@Test
-	public void graphicsObjectRequestUsesWorldHeightAndKeepsFrameDebugIdentity()
+	public void graphicsObjectRequestUsesWorldHeightAndKeepsCaptureIdentity()
 	{
 		Model model = TestProxies.proxy(Model.class);
 		LocalPoint point = new LocalPoint(300, 400, worldView(1));
@@ -205,7 +203,6 @@ public class BillboardRenderRequestFactoryTest
 		RenderRequestFactory factory = new RenderRequestFactory(
 			client,
 			config,
-			new NpcSnapDebug(config),
 			new SpriteOrientation(client, config));
 
 		RenderRequest request = factory.buildActor(actor);
@@ -353,7 +350,6 @@ public class BillboardRenderRequestFactoryTest
 		RenderRequestFactory factory = new RenderRequestFactory(
 			client,
 			config,
-			new NpcSnapDebug(config),
 			orientation);
 
 		RenderRequest request = factory.buildStaticObjectPart(part);
@@ -374,7 +370,6 @@ public class BillboardRenderRequestFactoryTest
 			@Override public boolean enableRotationSnapping() { return false; }
 		};
 		RenderRequestFactory factory = new RenderRequestFactory(client, config,
-			new NpcSnapDebug(config),
 			new SpriteOrientation(client, config));
 		Actor actor = TestProxies.proxy(Actor.class, TestProxies.method("getWorldView", worldView(0)),
 			TestProxies.method("getLocalLocation", new LocalPoint(128, 128)));
@@ -394,7 +389,6 @@ public class BillboardRenderRequestFactoryTest
 			@Override public boolean enableActorWorldPlaneProjection() { return true; }
 		};
 		RenderRequestFactory factory = new RenderRequestFactory(client, config,
-			new NpcSnapDebug(config),
 			new SpriteOrientation(client, config));
 		Actor actor = TestProxies.proxy(Actor.class, TestProxies.method("getWorldView", worldView(0)),
 			TestProxies.method("getLocalLocation", new LocalPoint(128, 128)),
@@ -424,7 +418,6 @@ public class BillboardRenderRequestFactoryTest
 		return new RenderRequestFactory(
 			client,
 			config,
-			new NpcSnapDebug(config),
 			new SpriteOrientation(client, config));
 	}
 

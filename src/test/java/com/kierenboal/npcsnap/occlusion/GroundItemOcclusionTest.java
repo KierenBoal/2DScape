@@ -98,7 +98,7 @@ public class GroundItemOcclusionTest
 	{
 		return new RenderRequest(proxy(TileItem.class, method("getModelHeight", height)), model,
 			point, 0, 0, 0, 0, -1, -1, -1, -1, -1,
-			VerticalAnchor.BOTTOM, null, lowProfile);
+			VerticalAnchor.BOTTOM, lowProfile);
 	}
 
 	private static Model flatModel()

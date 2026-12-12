@@ -36,8 +36,9 @@ public class BillboardRedrawReasonTest
 	@Test
 	public void combinesForcedAndCacheReasonsWithoutDuplicatesAndFormatsWithCommas()
 	{
-		FrameUpdatePlan plan = new FrameUpdatePlan(1, true, null, null, 10, 1, 1);
+		FrameUpdatePlan plan = new FrameUpdatePlan(1, null, null, 10, 1, 1, true);
 		CachedBillboard displayed = cached(key(1, 5, 2, 6, false, 100, 0, 0));
+		plan.redrawReasons.add(RedrawReason.ACTOR_RESIZE);
 		plan.redrawReasons.addAll(RedrawReason.cacheChanges(displayed,
 			key(3, 6, 2, 6, true, 100, 0, 0), bounds, 20));
 		assertEquals(3, plan.redrawReasons.size());
@@ -106,7 +107,7 @@ public class BillboardRedrawReasonTest
 		int textureState, int animatedTextureState)
 	{
 		RenderRequest request = new RenderRequest(null, proxy(Model.class, method("getVerticesCount", 4)),
-			null, 0, 0, 0, 0, action, frame, pose, poseFrame, -1, VerticalAnchor.BOTTOM, null, false);
+			null, 0, 0, 0, 0, action, frame, pose, poseFrame, -1, VerticalAnchor.BOTTOM, false);
 		return SpriteCacheKey.create(request, config, 1, 8, quality, textureState, animatedTextureState, SpriteBrightness.configuredLightBoostPercent(config, request.model));
 	}
 }

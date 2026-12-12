@@ -153,7 +153,7 @@ public class BillboardProjectionRegressionTest
 			method("getVerticesY", new float[] {-200, -200, 0, 0}), method("getVerticesZ", new float[4]));
 		RenderRequest request = new RenderRequest(
 			proxy(Renderable.class, method("getModelHeight", 200)), model, actor.mainPoint,
-			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 		DrawGeometry geometry = worldPlane
 			? ActorWorldPlane.project(camera, actor.mainPoint, actor.height,
 				ActorWorldPlane.viewingBearing(client, actor.mainPoint), source, source, null, 0)

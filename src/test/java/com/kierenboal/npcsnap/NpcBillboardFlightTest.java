@@ -109,7 +109,7 @@ public class NpcBillboardFlightTest
 		private RenderRequest request(int animationOffset, int requestedPitch)
 		{
 			return new RenderRequest(npc, null, location, 0, animationOffset, 0, requestedPitch,
-				-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+				-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 		}
 
 		private CachedBillboard cache(RenderRequest captured, Rectangle bounds, float lowestY)

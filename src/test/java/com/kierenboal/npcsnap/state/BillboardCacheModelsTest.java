@@ -221,7 +221,7 @@ public class BillboardCacheModelsTest
 	private static RenderRequest request(Model model)
 	{
 		return new RenderRequest(
-			null, model, null, 0, 0, 10, 20, 30, 40, 50, 60, -1, VerticalAnchor.BOTTOM, null, false);
+			null, model, null, 0, 0, 10, 20, 30, 40, 50, 60, -1, VerticalAnchor.BOTTOM, false);
 	}
 
 	private static Model model()

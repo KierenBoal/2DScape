@@ -121,7 +121,7 @@ public class NpcBillboardWorldPlaneTest
 		private DrawGeometry draw(Actor target, int requestedYaw)
 		{
 			RenderRequest request = new RenderRequest(target, model, location, 0, 0,
-				requestedYaw, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+				requestedYaw, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 			Rectangle image = new Rectangle(-50, -100, 100, 100);
 			DrawGeometry geometry = overlay.buildDrawGeometry(request, target, image, image, Float.NaN, request.relativePitch);
 			assertNotNull(geometry);

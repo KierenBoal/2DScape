@@ -276,7 +276,7 @@ public class BillboardOcclusionMaskTest
 		for (int y = 0; y < 4; y++) for (int x = 0; x < 32; x++) shadow.setRGB(x, y, 0x80000000);
 		RenderRequest request = new RenderRequest(
 			proxy(Renderable.class, method("getModelHeight", 100)), proxy(Model.class), new LocalPoint(0, 0),
-			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 		RenderResult layer = new RenderResult(geometry, shadow, bounds);
 		PreparedDraw draw = new PreparedDraw(request,
 			new RenderResult(geometry, body, bounds, layer), 1, null, 1, null, 0);
@@ -317,7 +317,7 @@ public class BillboardOcclusionMaskTest
 		sprite.setRGB(0, 0, 8, 8, pixels, 0, 8);
 		Renderable actor = proxy(Renderable.class, method("getModelHeight", 100));
 		RenderRequest request = new RenderRequest(actor, proxy(Model.class), new LocalPoint(0, 0),
-			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 		PreparedDraw draw = new PreparedDraw(request,
 			new RenderResult(geometry, sprite, imageBounds), 1, null);
 		SceneProjection camera = new SceneProjection(proxy(Client.class));
@@ -374,7 +374,7 @@ public class BillboardOcclusionMaskTest
 			{
 				vertexY[2] = vertexY[3] = -100;
 				RenderRequest request = new RenderRequest(actor, shared, new LocalPoint(0, 0),
-					0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+					0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 				PreparedDraw draw = new PreparedDraw(request,
 					new RenderResult(DrawGeometry.rectangular(new Rectangle(0, 0, 8, 8)), sprite, new Rectangle(-20, -100, 40, 100)), 1, null);
 				// A later animated entity/scenery lookup overwrites the shared backing arrays.

@@ -81,7 +81,7 @@ public class SkillingThoughtBubbleOverlayTest
 			new Rectangle(360, 250, 140, 160), 420, 280, 400, 40, 0);
 		BufferedImage sprite = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
 		RenderRequest request = new RenderRequest(player, null, null,
-			0, 0, 0, 0, -1, -1, -1, -1, -1, null, null, false);
+			0, 0, 0, 0, -1, -1, -1, -1, -1, null, false);
 		PreparedDraw draw = new PreparedDraw(request,
 			new RenderResult(geometry, sprite, new Rectangle(1, 1)), 0, null);
 		SkillingActivityTracker tracker = new SkillingActivityTracker();

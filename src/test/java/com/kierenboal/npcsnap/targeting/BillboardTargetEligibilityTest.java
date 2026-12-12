@@ -98,7 +98,7 @@ public class BillboardTargetEligibilityTest
 	{
 		Client client = TestProxies.proxy(Client.class);
 		NpcSnapConfig config = TestProxies.proxy(NpcSnapConfig.class, TestProxies.method("billboardRadiusTiles", 10));
-		RenderRequestFactory requests = new RenderRequestFactory(client, config, null,
+		RenderRequestFactory requests = new RenderRequestFactory(client, config,
 			new SpriteOrientation(client, config));
 		Projectile projectile = TestProxies.proxy(Projectile.class, TestProxies.method("getX", 128d),
 			TestProxies.method("getModel", TestProxies.proxy(Model.class)));

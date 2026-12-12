@@ -25,7 +25,7 @@ public class BillboardCaptureStateTest
 	{
 		UpdateState state = new UpdateState(1);
 		state.advance(0, 1, snapshot(1, 1, 100), 12.5);
-		FrameUpdatePlan forced = new FrameUpdatePlan(1, true, state, snapshot(1, 2, 160), 3, 1, 12.5);
+		FrameUpdatePlan forced = new FrameUpdatePlan(1, state, snapshot(1, 2, 160), 3, 1, 12.5, true);
 		forced.markRedrawSucceeded();
 		assertFalse(state.isReady(15, true));
 		assertTrue(state.isReady(16, true));
@@ -37,7 +37,7 @@ public class BillboardCaptureStateTest
 	public void multipartFailureAndRepeatedPartSuccessCannotCommitTheGroup()
 	{
 		UpdateState state = new UpdateState(1);
-		FrameUpdatePlan plan = new FrameUpdatePlan(1, false, state, snapshot(1, 1, 100), 0, 1, 25);
+		FrameUpdatePlan plan = new FrameUpdatePlan(1, state, snapshot(1, 1, 100), 0, 1, 25, false);
 		Renderable first = proxy(Renderable.class), second = proxy(Renderable.class);
 		plan.expectParts(2);
 		plan.partSucceeded(first);

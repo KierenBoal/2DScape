@@ -46,7 +46,7 @@ public final class ActorCrowdRenderBenchmark
 		private final List<Actor> actors = new ArrayList<>();
 		private final List<NPC> npcs = new ArrayList<>();
 		private final List<Player> players = new ArrayList<>();
-		private final NpcBillboardOverlay overlay;
+		private final CaptureTrackingOverlay overlay;
 		private final WorldView view;
 		private final boolean moving;
 		final NpcSnapDebug debug;
@@ -173,7 +173,7 @@ public final class ActorCrowdRenderBenchmark
 					metricRows = rows;
 				}
 			};
-			overlay = new NpcBillboardOverlay(client, null, config, debug, null, null)
+			overlay = new CaptureTrackingOverlay(client, config, debug)
 			{
 				@Override long crowdNanoTime()
 				{
@@ -186,7 +186,7 @@ public final class ActorCrowdRenderBenchmark
 		void frame(int number)
 		{
 			cycle = number;
-			debug.clearFrameStates();
+			overlay.frames.clear();
 			for (Actor player : actors) overlay.noteSceneRenderable(player);
 			overlay.beginFrame();
 			for (Actor player : actors) overlay.noteSceneRenderable(player);
@@ -259,8 +259,8 @@ public final class ActorCrowdRenderBenchmark
 			bytes.putInt(fixture.faceReads);
 			for (Player player : fixture.players)
 			{
-				NpcSnapDebug.FrameDebugInfo info = fixture.debug.actorFrameDebugInfo(player);
-				bytes.putInt(info == null ? Integer.MIN_VALUE : info.forcedAnimationFrame);
+				CaptureTrackingOverlay.Frames info = fixture.overlay.frames.get(player);
+				bytes.putInt(info == null ? player.getAnimationFrame() : info.forcedAnimationFrame);
 			}
 			digest.update(bytes.array(), 0, bytes.position());
 		}
@@ -270,6 +270,7 @@ public final class ActorCrowdRenderBenchmark
 
 	private static void measure(Fixture fixture, int count, boolean stages)
 	{
+		fixture.overlay.tracking = false;
 		for (int frame = 0; frame < WARMUP; frame++) fixture.frame(frame);
 		long[] samples = new long[SAMPLES];
 		OperatingSystemMXBean os = ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class);

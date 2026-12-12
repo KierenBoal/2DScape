@@ -37,8 +37,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		new SpriteShadowRenderer.Scratch();
 	private static final int OUTLINE_PADDING = 1;
 	private static final int FALLBACK_MAX_DRAW_SIZE = 8192;
-	private static final double INVENTORY_GROUND_ITEM_MIN_ZOOM_SCALE = 0.75d;
-	private static final double INVENTORY_GROUND_ITEM_MAX_ZOOM_SCALE = 1.5d;
 	private final Client client;
 	private final ItemManager itemManager;
 	private final NpcSnapConfig config;
@@ -65,7 +63,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	private volatile boolean gpuScenery;
 	private final UpdateQueue updateQueue = new UpdateQueue();
 	private final ClassificationDebug classificationDebug;
-	private final Map<TargetKey, UpdateState> billboardUpdateStates = new HashMap<>();
 	private final Map<TargetKey, FrameUpdatePlan> frameUpdatePlans = new HashMap<>();
 	private final Map<TargetKey, UpdateSnapshot> frameSnapshots = new HashMap<>();
 	private final Map<Actor, ActorFrameObservation> frameActorObservations = new IdentityHashMap<>();
@@ -122,7 +119,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		this.worldOcclusionCollector = new WorldOcclusionCollector(client, config, depthCalculator, log, sceneVisibility, textureResolver);
 		this.orientationCalculator = new SpriteOrientation(client, config);
 		this.requestFactory = new RenderRequestFactory(
-			client, config, debug, orientationCalculator);
+			client, config, orientationCalculator);
 		this.targetEligibility = new BillboardTargetEligibility(
 			client, config, requestFactory, this::projectedModelCanvasBounds,
 			this::isRenderedCenterInFront, this::isRenderedVertexInFront);
@@ -324,7 +321,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	{
 		updateQueue.clear();
 		classificationDebug.clear();
-		billboardUpdateStates.clear();
 		frameUpdatePlans.clear();
 		clearResizeObservations();
 	}
@@ -1085,9 +1081,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 					live.model.calculateBoundsCylinder();
 					entry.bottomY = live.model.getBottomY();
 				}
-				FrameUpdatePlan plan = new FrameUpdatePlan(entry.state.qualityScale, false, entry.state, snapshot,
-					cycle, settings.qualityScale, settings.minimumInterval);
-				plan.forceStateChangeRedraw = urgent || entry.state.hasCaptureException(snapshot, settings.resizePercent);
+				FrameUpdatePlan plan = new FrameUpdatePlan(entry.state.qualityScale, entry.state, snapshot, cycle,
+					settings.qualityScale, settings.minimumInterval, urgent || entry.state.hasCaptureException(snapshot, settings.resizePercent));
 				result = renderRenderableBillboard(live, plan, shadowTypeFor(target));
 				if (plan.isCompleted()) entry.signature = signature;
 			}
@@ -1201,22 +1196,22 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			return false;
 		}
 
-		UpdateState updateState = billboardUpdateStates.get(target.targetKey);
-		if (updateState == null)
+		UpdateQueue.Entry entry = updateQueue.get(target.targetKey);
+		if (entry == null)
 		{
 			return false;
 		}
 
 		int gameCycle = client.getGameCycle();
-		if (!updateState.isReady(gameCycle, targetHasCachedBillboard(target)))
+		if (!entry.state.isReady(gameCycle, targetHasCachedBillboard(target)))
 		{
 			return false;
 		}
 
-		boolean readyToRedraw = needsBillboardRedraw(target, updateState.qualityScale);
+		boolean readyToRedraw = needsBillboardRedraw(target, entry.state.qualityScale);
 		if (readyToRedraw)
 		{
-			markDebugFrameInvalidated(target, readyToRedrawColor(target));
+			markDebugFrameInvalidated(target, NpcSnapDebug.readyToRedrawColor(entry.score, updateQueue.minScore, updateQueue.maxScore));
 		}
 
 		return readyToRedraw;
@@ -1268,30 +1263,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		{
 			cached.markDebugFrameInvalidated(color);
 		}
-	}
-
-	private Color readyToRedrawColor(SpriteTarget target)
-	{
-		if (target == null)
-		{
-			return null;
-		}
-
-		Double score = updateQueue.debugScore(target.targetKey);
-		if (score == null || !updateQueue.hasDebugScores())
-		{
-			return null;
-		}
-
-		double minScore = Double.POSITIVE_INFINITY;
-		double maxScore = Double.NEGATIVE_INFINITY;
-		for (double candidateScore : updateQueue.debugScores())
-		{
-			minScore = Math.min(minScore, candidateScore);
-			maxScore = Math.max(maxScore, candidateScore);
-		}
-
-		return NpcSnapDebug.readyToRedrawColor(score, minScore, maxScore);
 	}
 
 	private void compositePreparedDraws(Graphics2D graphics, List<PreparedDraw> preparedDraws, ScreenFade.Tint tint)
@@ -1465,7 +1436,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				target,
 				previewBounds,
 				target.getRenderPriority(),
-				target.priorityGroupSortKey(),
+				target.priorityGroup,
 				sortBottomY(target, previewBounds),
 				sortDepth(target),
 				target.type == TargetType.PROJECTILE,
@@ -1837,7 +1808,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	{
 		if (orderedTargets.isEmpty())
 		{
-			pruneRenderQueue(Collections.emptySet());
+			updateQueue.prune(Collections.emptySet());
 			return;
 		}
 		FrameCaptureSettings settings = new FrameCaptureSettings();
@@ -1847,7 +1818,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			candidatesByKey.put(candidate.targetKey, candidate);
 		}
 
-		pruneRenderQueue(candidatesByKey.keySet());
+		updateQueue.prune(candidatesByKey.keySet());
 		appendNewQueueEntries(orderedTargets, settings);
 		reprioritizeRenderQueue(candidatesByKey, gameCycle, settings);
 
@@ -1855,14 +1826,15 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		int baseRefreshInterval = Math.max(1, (int) Math.ceil((double) Math.max(1, orderedTargets.size()) / maxDraws));
 		int queueBudget = updateQueue.size();
 		int scheduled = 0;
-		while (queueBudget-- > 0 && scheduled < maxDraws && !updateQueue.isEmpty())
+		while (queueBudget-- > 0 && scheduled < maxDraws)
 		{
 			// Each of the existing keys is considered at most once before the budget runs out.
-			TargetKey key = updateQueue.rotateFirst();
+			UpdateQueue.Entry entry = updateQueue.rotateFirst();
+			TargetKey key = entry.key;
 			SpriteTarget target = candidatesByKey.get(key);
 
 			UpdateSnapshot snapshot = frameSnapshots.get(key);
-			UpdateState updateState = billboardUpdateStates.get(key);
+			UpdateState updateState = entry.state;
 			boolean forceActorResizeRedraw = settings.limitFrames
 				&& (updateState.resized(snapshot, settings.resizePercent) || compositeResizes.contains(key)
 					|| (target.renderable instanceof Actor && shouldForceActorResizeRedraw((Actor) target.renderable)));
@@ -1885,16 +1857,10 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				continue;
 			}
 
-			frameUpdatePlans.put(key, new FrameUpdatePlan(
-				qualityScale,
-				forceActorResizeRedraw,
-				updateState,
-				snapshot,
-				gameCycle,
-				settings.qualityScale,
-				settings.minimumInterval));
-			FrameUpdatePlan plan = frameUpdatePlans.get(key);
-			plan.forceStateChangeRedraw = stateChange;
+			FrameUpdatePlan plan = new FrameUpdatePlan(qualityScale, updateState, snapshot, gameCycle,
+				settings.qualityScale, settings.minimumInterval, forceActorResizeRedraw || stateChange);
+			frameUpdatePlans.put(key, plan);
+			if (forceActorResizeRedraw) plan.redrawReasons.add(RedrawReason.ACTOR_RESIZE);
 			if (stateChange) plan.redrawReasons.add(RedrawReason.CAPTURE_STATE_CHANGE);
 			scheduled++;
 		}
@@ -1903,35 +1869,20 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	private void reprioritizeRenderQueue(Map<TargetKey, SpriteTarget> candidatesByKey, int gameCycle,
 		FrameCaptureSettings settings)
 	{
-		if (updateQueue.isEmpty())
-		{
-			return;
-		}
-
-		List<QueuedTarget> prioritizedTargets = new ArrayList<>(updateQueue.size());
 		Actor localPlayer = client.getLocalPlayer();
 		Renderable priorityActor = interactionState.priorityTarget();
-		boolean debugRedraws = config.debugShowFrameRedraws();
-		int queueIndex = 0;
-		for (TargetKey key : updateQueue)
+		updateQueue.prioritize((entry, queueIndex) ->
 		{
+			TargetKey key = entry.key;
 			SpriteTarget target = candidatesByKey.get(key);
 
-			UpdateState state = billboardUpdateStates.computeIfAbsent(key, ignored -> new UpdateState(settings.qualityScale));
+			UpdateState state = entry.state;
 			boolean hasCached = targetHasCachedBillboard(target);
 			UpdateSnapshot snapshot = buildUpdateHeuristicSnapshot(target, settings, hasCached);
-			double score = computeUpdatePriorityScore(target, state, snapshot, gameCycle, queueIndex,
+			entry.score = computeUpdatePriorityScore(target, state, snapshot, gameCycle, queueIndex,
 				hasCached, settings.resizePercent, localPlayer, priorityActor);
-			if (debugRedraws) updateQueue.putDebugScore(key, score);
-			prioritizedTargets.add(new QueuedTarget(key, score, queueIndex));
 			state.observe(snapshot);
-			queueIndex++;
-		}
-
-		prioritizedTargets.sort(Comparator
-			.comparingDouble(QueuedTarget::getPriorityScore).reversed()
-			.thenComparingInt(QueuedTarget::getQueueIndex));
-		updateQueue.reorder(prioritizedTargets);
+		}, config.debugShowFrameRedraws());
 	}
 
 	private double computeUpdatePriorityScore(
@@ -1959,21 +1910,12 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			queueIndex);
 	}
 
-	private void pruneRenderQueue(Set<TargetKey> validKeys)
-	{
-		for (TargetKey key : updateQueue.prune(validKeys))
-		{
-			billboardUpdateStates.remove(key);
-			frameUpdatePlans.remove(key);
-		}
-	}
-
 	private void appendNewQueueEntries(List<SpriteTarget> orderedTargets, FrameCaptureSettings settings)
 	{
 		List<SpriteTarget> newTargets = new ArrayList<>();
 		for (SpriteTarget target : orderedTargets)
 		{
-			if (!updateQueue.contains(target.targetKey) && !billboardUpdateStates.containsKey(target.targetKey))
+			if (updateQueue.get(target.targetKey) == null)
 			{
 				newTargets.add(target);
 			}
@@ -1990,8 +1932,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				settings.qualityScale,
 				nearPriorityIndex,
 				maxDraws);
-			billboardUpdateStates.put(target.targetKey, new UpdateState(initialQualityScale));
-			updateQueue.addFirst(target.targetKey);
+			updateQueue.addFirst(target.targetKey, initialQualityScale);
 		}
 	}
 
@@ -2978,7 +2919,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		if (preview == null) return drawCachedBillboard(request, cached, now, null);
 
 		SpriteCacheKey key = buildCacheKey(request, padding, plan.qualityScale, built.textureStateHash, now);
-		if (plan.isForcedRedraw() || needsCapture(cached, key, imageBounds, now))
+		if (plan.forced || needsCapture(cached, key, imageBounds, now))
 		{
 			plan.redrawReasons.addAll(RedrawReason.cacheChanges(cached, key, imageBounds, now));
 			SpriteCapture capture = renderBillboardImage(built.faces, imageBounds, plan.qualityScale, shadowType);
@@ -3003,7 +2944,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		return drawCachedBillboard(request, cached, -1L, preview);
 	}
 
-	private RenderResult drawCachedBillboard(RenderRequest request, CachedBillboard cached, long touchMillis,
+	RenderResult drawCachedBillboard(RenderRequest request, CachedBillboard cached, long touchMillis,
 		DrawGeometry reusableGeometry)
 	{
 		if (cached == null) return null;
@@ -3012,9 +2953,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			cached.touch(touchMillis);
 		}
 
-		if (request.renderable instanceof Actor)
-			debug.recordActorFrames((Actor) request.renderable, request.animationId, request.animationFrame,
-				cached.key.animationFrame);
 		DrawGeometry geometry = reusableGeometry != null ? reusableGeometry
 			: buildCachedDrawGeometry(request, cached);
 		if (geometry == null) return null;

@@ -104,11 +104,11 @@ public class BillboardDepthSurfaceTest
 		RenderRequest forwardRequest = new RenderRequest(
 			renderable, model, new LocalPoint(0, 0), 0, 0, 0, 0,
 			-1, -1, -1, -1, -1,
-			VerticalAnchor.BOTTOM, null, false);
+			VerticalAnchor.BOTTOM, false);
 		RenderRequest turnedRequest = new RenderRequest(
 			renderable, model, new LocalPoint(0, 0), 0, 0, 4096, 4096,
 			-1, -1, -1, -1, -1,
-			VerticalAnchor.BOTTOM, null, false);
+			VerticalAnchor.BOTTOM, false);
 		DepthSurface forwardSprite = BillboardDepthSurfaceFixture.fromRequest(
 			calculator, forwardRequest, new Rectangle(-10, -100, 20, 100), new Rectangle(0, 0, 20, 100), 0.0d);
 		DepthSurface turnedSprite = BillboardDepthSurfaceFixture.fromRequest(
@@ -151,7 +151,7 @@ public class BillboardDepthSurfaceTest
 		RenderRequest request = new RenderRequest(
 			renderable, model, new LocalPoint(0, 0), 0, 40, 0, 0,
 			-1, -1, -1, -1, -1,
-			VerticalAnchor.BOTTOM, null, false);
+			VerticalAnchor.BOTTOM, false);
 
 		DepthSurface surface = BillboardDepthSurfaceFixture.fromRequest(
 			new SceneProjection(client(0, 2048)), request,
@@ -189,7 +189,7 @@ public class BillboardDepthSurfaceTest
 		Renderable renderable = proxy(Renderable.class,
 			com.kierenboal.npcsnap.TestProxies.methodSupplier("getModelHeight", height::get));
 		RenderRequest request = new RenderRequest(renderable, model, new LocalPoint(0, 0),
-			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 		Rectangle bounds = new Rectangle(0, 0, 10, 10);
 		PreparedDraw draw = new PreparedDraw(request,
 			new RenderResult(DrawGeometry.rectangular(bounds), null, bounds), 1, null);
@@ -221,11 +221,11 @@ public class BillboardDepthSurfaceTest
 		RenderRequest lowProfileRequest = new RenderRequest(
 			renderable, flat, new LocalPoint(0, 0), 0, 0, 0, 0,
 			-1, -1, -1, -1, -1,
-			VerticalAnchor.BOTTOM, null, true);
+			VerticalAnchor.BOTTOM, true);
 		RenderRequest uprightRequest = new RenderRequest(
 			renderable, upright, new LocalPoint(0, 0), 0, 0, 0, 0,
 			-1, -1, -1, -1, -1,
-			VerticalAnchor.BOTTOM, null, false);
+			VerticalAnchor.BOTTOM, false);
 
 		assertFalse(BillboardDepthSurfaceFixture.fromRequest(
 			new SceneProjection(client(0, 2048)), lowProfileRequest,
@@ -240,7 +240,7 @@ public class BillboardDepthSurfaceTest
 	{
 		Renderable renderable = proxy(Renderable.class, method("getModelHeight", 0));
 		RenderRequest request = new RenderRequest(renderable, null, new LocalPoint(0, 0),
-			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, true);
+			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, true);
 		Rectangle bounds = new Rectangle(0, 0, 10, 10);
 		ProjectedQuad quad = ProjectedQuad.create(
 			new CanvasPoint(0, 0, 125, 0, 0), new CanvasPoint(10, 0, 125, 0, 0),

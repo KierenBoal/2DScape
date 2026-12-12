@@ -4,120 +4,88 @@ import com.kierenboal.npcsnap.targeting.TargetKey;
 import com.kierenboal.npcsnap.targeting.TargetType;
 import com.kierenboal.npcsnap.TestProxies;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import net.runelite.api.Renderable;
 import org.junit.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 public class BillboardUpdateQueueTest
 {
+	private final UpdateQueue queue = new UpdateQueue();
+	private final TargetKey first = key();
+	private final TargetKey second = key();
+
 	@Test
-	public void frontBackInsertionIsOrderedAndDeduplicated()
+	public void duplicateCandidatesKeepFirstPositionAndLastQuality()
 	{
-		UpdateQueue queue = new UpdateQueue();
-		TargetKey first = key();
-		TargetKey second = key();
-
-		queue.addLast(first);
-		queue.addLast(first);
-		queue.addFirst(second);
-
+		queue.addFirst(first, 1);
+		queue.addFirst(second, 1);
+		queue.addFirst(first, 0.5);
 		assertEquals(2, queue.size());
-		assertEquals(List.of(second, first), entries(queue));
-		assertTrue(queue.contains(first));
+		assertSame(second, queue.rotateFirst().key);
+		assertEquals(0.5, queue.rotateFirst().state.qualityScale, 0);
 	}
 
 	@Test
-	public void pollRemovesMembershipSoTargetCanBeRequeued()
+	public void rotationPreservesStateAndBreaksTies()
 	{
-		UpdateQueue queue = new UpdateQueue();
-		TargetKey key = key();
-		queue.addLast(key);
-
-		assertEquals(key, queue.pollFirst());
-		assertFalse(queue.contains(key));
-		assertNull(queue.pollFirst());
-		queue.addLast(key);
-		assertEquals(1, queue.size());
+		queue.addFirst(first, 1);
+		queue.addFirst(second, 1);
+		UpdateQueue.Entry entry = queue.rotateFirst();
+		queue.prioritize((target, index) -> target.score = 1, false);
+		assertSame(first, queue.rotateFirst().key);
+		assertSame(entry, queue.rotateFirst());
+		assertSame(entry, queue.get(second));
 	}
 
 	@Test
-	public void pruneReturnsRemovedKeysAndPreservesValidOrder()
+	public void pruneDropsStateAndKeepsSurvivingOrder()
 	{
-		UpdateQueue queue = new UpdateQueue();
-		TargetKey first = key();
 		TargetKey removed = key();
-		TargetKey last = key();
-		queue.addLast(first);
-		queue.addLast(removed);
-		queue.addLast(last);
-
-		assertEquals(List.of(removed), queue.prune(new HashSet<>(List.of(first, last))));
-		assertEquals(List.of(first, last), entries(queue));
+		queue.addFirst(second, 1);
+		queue.addFirst(removed, 1);
+		queue.addFirst(first, 1);
+		UpdateState old = queue.get(removed).state;
+		queue.prune(Set.of(first, second));
+		assertNull(queue.get(removed));
+		assertSame(first, queue.rotateFirst().key);
+		assertSame(second, queue.rotateFirst().key);
+		queue.addFirst(removed, 1);
+		assertNotSame(old, queue.rotateFirst().state);
 	}
 
 	@Test
-	public void replacementReordersEntriesAndScoresRemainAvailable()
+	public void currentIndexDeterminesScoreBeforeDescendingSort()
 	{
-		UpdateQueue queue = new UpdateQueue();
-		TargetKey first = key();
-		TargetKey second = key();
-		queue.replaceWith(List.of(
-			new QueuedTarget(second, 20d, 1),
-			new QueuedTarget(first, 10d, 0)));
-		queue.putDebugScore(first, 10d);
-		queue.putDebugScore(second, 20d);
-
-		assertEquals(List.of(second, first), entries(queue));
-		assertEquals(20d, queue.debugScore(second), 0d);
-		assertTrue(queue.hasDebugScores());
-		assertEquals(Set.of(10d, 20d), new HashSet<>(queue.debugScores()));
+		queue.addFirst(first, 1);
+		queue.addFirst(second, 1);
+		queue.prioritize((entry, index) -> entry.score = index, false);
+		assertSame(first, queue.rotateFirst().key);
+		assertEquals(1, queue.get(first).score, 0);
 	}
 
 	@Test
-	public void prioritizingAndRotatingKeepsQueueMembership()
+	public void debugRangeTracksOnlyCurrentScores()
 	{
-		UpdateQueue queue = new UpdateQueue();
-		TargetKey first = key();
-		TargetKey second = key();
-		queue.addLast(first);
-		queue.addLast(second);
-		queue.reorder(List.of(new QueuedTarget(second, 2d, 1), new QueuedTarget(first, 1d, 0)));
-
-		assertEquals(second, queue.rotateFirst());
-		queue.addLast(second);
-		assertTrue(queue.contains(first));
-		assertTrue(queue.contains(second));
-		assertEquals(List.of(first, second), entries(queue));
+		queue.addFirst(first, 1);
+		queue.addFirst(second, 1);
+		queue.prioritize((entry, index) -> entry.score = index * 30 - 10, true);
+		assertEquals(-10, queue.minScore, 0);
+		assertEquals(20, queue.maxScore, 0);
+		queue.prune(Set.of(first));
+		queue.prioritize((entry, index) -> entry.score = 5, true);
+		assertEquals(5, queue.minScore, 0);
+		assertEquals(5, queue.maxScore, 0);
 	}
 
 	@Test
-	public void clearResetsQueueAndDebugState()
+	public void clearResetsOrderAndMembership()
 	{
-		UpdateQueue queue = new UpdateQueue();
-		TargetKey key = key();
-		queue.addLast(key);
-		queue.putDebugScore(key, 1d);
-
+		queue.addFirst(first, 1);
 		queue.clear();
-
-		assertTrue(queue.isEmpty());
-		assertFalse(queue.contains(key));
-		assertFalse(queue.hasDebugScores());
-	}
-
-	private static List<TargetKey> entries(UpdateQueue queue)
-	{
-		List<TargetKey> entries = new ArrayList<>();
-		queue.forEach(entries::add);
-		return entries;
+		assertEquals(0, queue.size());
+		assertNull(queue.get(first));
 	}
 
 	private static TargetKey key()

@@ -56,20 +56,6 @@ public final class UpdateSnapshot
 			false);
 	}
 
-	public static UpdateSnapshot fromRequest(RenderRequest request, double depth, int animatedTextureOffsetStateHash)
-	{
-		boolean animated = request.animationId >= 0
-			|| request.poseAnimationId >= 0
-			|| request.animationFrame >= 0
-			|| request.poseAnimationFrame >= 0
-			|| request.animatedTextureId >= 0;
-		int animationHash = animationHash(request);
-		int modelStateHash = ModelStateHash.hash(request.model);
-		return new UpdateSnapshot(depth, positionKey(request.localPoint, request.plane),
-			animationHash, modelStateHash, textureHash(request, animatedTextureOffsetStateHash),
-			31 * (31 + request.relativeYaw) + request.relativePitch, animated);
-	}
-
 	private static int animationHash(RenderRequest request)
 	{
 		int hash = 31 + request.animationId;

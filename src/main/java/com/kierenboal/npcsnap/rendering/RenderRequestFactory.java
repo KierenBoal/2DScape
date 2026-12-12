@@ -3,7 +3,6 @@ package com.kierenboal.npcsnap.rendering;
 import lombok.RequiredArgsConstructor;
 import com.kierenboal.npcsnap.features.TrackedGroundItem;
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.NpcSnapDebug;
 import com.kierenboal.npcsnap.targeting.SpriteTarget;
 import com.kierenboal.npcsnap.targeting.TargetType;
 import com.kierenboal.npcsnap.targeting.RenderablePart;
@@ -18,7 +17,6 @@ public final class RenderRequestFactory
 	public com.kierenboal.npcsnap.compatibility.RetroModelCompatibility compatibility;
 	private final Client client;
 	private final NpcSnapConfig config;
-	private final NpcSnapDebug debug;
 	private final SpriteOrientation orientationCalculator;
 
 
@@ -75,9 +73,6 @@ public final class RenderRequestFactory
 				originalFrame = ModelStateHash.hash(model);
 			}
 		}
-		NpcSnapDebug.FrameDebugInfo frameDebugInfo = originalFrame >= 0
-			? NpcSnapDebug.FrameDebugInfo.of(animationId, originalFrame, originalFrame)
-			: null;
 		boolean lowProfile = isLowProfile(part.renderable, model);
 		return objectRequest(new RenderRequest(
 			part.renderable, model, part.localPoint, part.plane, sceneryVerticalOffset(part),
@@ -86,7 +81,7 @@ public final class RenderRequestFactory
 			// not activate the ground-item minimum pitch here.
 			sceneryYaw(part), orientationCalculator.relativePitch(),
 			animationId, originalFrame, -1, -1, captureFrame ? TextureResolver.SCENE_TEXTURES : -1,
-			VerticalAnchor.BOTTOM, frameDebugInfo, lowProfile), part);
+			VerticalAnchor.BOTTOM, lowProfile), part);
 	}
 
 	public RenderRequest buildActor(Actor actor)
@@ -116,7 +111,7 @@ public final class RenderRequestFactory
 			config.enableActorWorldPlaneProjection() ? 0 : orientationCalculator.relativePitch(actor),
 			actor.getAnimation(), actor.getAnimationFrame(), actor.getPoseAnimation(), actor.getPoseAnimationFrame(),
 			AnimatedTextures.findAnimatedTextureId(actor),
-			VerticalAnchor.BOTTOM, debug.actorFrameDebugInfo(actor), false);
+			VerticalAnchor.BOTTOM, false);
 		return topLevel ? request : request.atSceneLocation(client, resolved);
 	}
 
@@ -139,7 +134,7 @@ public final class RenderRequestFactory
 		int frame = spot.getFrame();
 		RenderRequest request = buildEffect(spot, model, topLevel ? point : location.mainPoint,
 			topLevel ? view.getPlane() : 0, EffectGeometry.actorSpotVerticalOffset(spot),
-			orientationCalculator.relativeYaw(actor), spot.getId(), frame, frame,
+			orientationCalculator.relativeYaw(actor), spot.getId(), frame,
 			EffectGeometry.actorSpotVerticalAnchor(spot));
 		return topLevel ? request : request.atSceneLocation(client, location);
 	}
@@ -149,7 +144,7 @@ public final class RenderRequestFactory
 		int frame = projectile.getAnimationFrame();
 		return buildEffect(projectile, projectile.getModel(), ProjectileGeometry.localPoint(projectile),
 			projectile.getFloor(), ProjectileGeometry.verticalOffset(client, projectile),
-			orientationCalculator.relativeYaw(projectile), projectile.getId(), frame, projectile.getAnimationFrame(), VerticalAnchor.BOTTOM);
+			orientationCalculator.relativeYaw(projectile), projectile.getId(), frame, VerticalAnchor.BOTTOM);
 	}
 
 	public RenderRequest buildGraphicsObject(GraphicsObject object)
@@ -157,16 +152,15 @@ public final class RenderRequestFactory
 		int frame = object.getAnimationFrame();
 		return buildEffect(object, object.getModel(), object.getLocation(), object.getLevel(),
 			EffectGeometry.graphicsVerticalOffset(client, object), orientationCalculator.relativeYaw(),
-			object.getId(), frame, object.getAnimationFrame(), VerticalAnchor.BOTTOM);
+			object.getId(), frame, VerticalAnchor.BOTTOM);
 	}
 
 	private RenderRequest buildEffect(Renderable effect, Model model, LocalPoint location,
-		int plane, int offset, int yaw, int id, int capturedFrame, int liveFrame, VerticalAnchor anchor)
+		int plane, int offset, int yaw, int id, int capturedFrame, VerticalAnchor anchor)
 	{
 		boolean lowProfile = isLowProfile(effect, model);
 		return new RenderRequest(effect, model, location, plane, offset, yaw,
-			orientationCalculator.relativePitch(lowProfile), id, capturedFrame, -1, -1, -1, anchor,
-			NpcSnapDebug.FrameDebugInfo.of(id, liveFrame, capturedFrame), lowProfile);
+			orientationCalculator.relativePitch(lowProfile), id, capturedFrame, -1, -1, -1, anchor, lowProfile);
 	}
 
 	public RenderRequest buildGroundItem(TileItem item, TrackedGroundItem groundItem)
@@ -181,7 +175,7 @@ public final class RenderRequestFactory
 			item, model, groundItem.localPoint, groundItem.plane, groundItem.verticalOffset,
 			orientationCalculator.relativeGroundItemYaw(), orientationCalculator.relativeGroundItemPitch(),
 			item.getId(), item.getQuantity(), -1, -1, item.getId(),
-			VerticalAnchor.BOTTOM, null, lowProfile);
+			VerticalAnchor.BOTTOM, lowProfile);
 	}
 
 	private int sceneryYaw(RenderablePart part)

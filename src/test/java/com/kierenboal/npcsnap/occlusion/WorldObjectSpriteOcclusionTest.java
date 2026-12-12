@@ -63,7 +63,7 @@ public class WorldObjectSpriteOcclusionTest
 			RenderRequest request = new RenderRequest(
 				proxy(Renderable.class, method("getModelHeight", height)), liveModel, new LocalPoint(0, 0),
 				0, 0, 0, 0, -1, -1, -1, -1, -1,
-				VerticalAnchor.BOTTOM, null, height <= 32);
+				VerticalAnchor.BOTTOM, height <= 32);
 			MaskFixture.prepare(mask, List.of(new OcclusionMask.Occluder(new Rectangle(0, 0, 2, 4), 500, "wall", 0, 0xFFFFFF, null)),
 				quality, 0, 0, 4, 4, bounds);
 			buffer.begin(4, 4);

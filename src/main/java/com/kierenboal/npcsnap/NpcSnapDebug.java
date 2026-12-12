@@ -18,7 +18,6 @@ import java.util.*;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.RequiredArgsConstructor;
-import net.runelite.api.Actor;
 import net.runelite.client.ui.FontManager;
 
 @Singleton
@@ -35,7 +34,6 @@ public class NpcSnapDebug
 	private static final int HOTSPOT_METRIC_COUNT = 3;
 
 	private final NpcSnapConfig config;
-	private final Map<Actor, FrameDebugInfo> actorFrames = new IdentityHashMap<>();
 
 	// Rows are immutable and replaced together when a new timing snapshot is published.
 	private final Map<RenderMetrics.MetricRow, String[]> metricLabels = new WeakHashMap<>();
@@ -46,40 +44,9 @@ public class NpcSnapDebug
 		this.config = config;
 	}
 
-	void clearFrameStates()
-	{
-		actorFrames.clear();
-	}
-
 	void recordBillboardRedraw(CachedBillboard current, Collection<RedrawReason> reasons)
 	{
 		current.markDebugFrameRedrawn(reasons);
-	}
-
-	void recordActorFrames(Actor actor, int animationId, int animationFrame, int forcedAnimationFrame)
-	{
-		if (actor == null)
-		{
-			return;
-		}
-
-		actorFrames.put(actor, new FrameDebugInfo(animationId, animationFrame, forcedAnimationFrame));
-	}
-
-	public FrameDebugInfo actorFrameDebugInfo(Actor actor)
-	{
-		if (actor == null)
-		{
-			return null;
-		}
-
-		FrameDebugInfo state = actorFrames.get(actor);
-		if (state == null)
-		{
-			return new FrameDebugInfo(actor.getAnimation(), actor.getAnimationFrame(), actor.getAnimationFrame());
-		}
-
-		return state;
 	}
 
 	void drawShadowBounds(Graphics2D graphics, RenderResult shadow)
@@ -480,18 +447,5 @@ public class NpcSnapDebug
 		private final Color readyToRedrawColor;
 		private final Collection<RedrawReason> redrawReasons;
 
-	}
-
-	@RequiredArgsConstructor(access = lombok.AccessLevel.PRIVATE)
-	public static final class FrameDebugInfo
-	{
-		final int animationId;
-		final int animationFrame;
-		final int forcedAnimationFrame;
-
-		public static FrameDebugInfo of(int animationId, int animationFrame, int forcedAnimationFrame)
-		{
-			return new FrameDebugInfo(animationId, animationFrame, forcedAnimationFrame);
-		}
 	}
 }

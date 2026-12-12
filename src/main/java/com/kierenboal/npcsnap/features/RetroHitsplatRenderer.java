@@ -18,7 +18,8 @@ import java.awt.geom.Rectangle2D;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
-import net.runelite.api.HitsplatID;
+
+import static net.runelite.api.HitsplatID.*;
 
 /** Flat vector demakes of native hitsplats. No game sprites or textures are required. */
 public final class RetroHitsplatRenderer
@@ -49,30 +50,35 @@ public final class RetroHitsplatRenderer
 
 	enum Style
 	{
-		DAMAGE(0xFF0000, 0xFF0000, null), BLOCK(0x8484FF, 0x8484FF, null),
+		DAMAGE(0xFF0000, null), BLOCK(0x8484FF, null),
 		SHIELD(0x0DAB93, 0x08737D, polygon(1,1, 19,1, 19,12, 16,16, 10,20, 4,16, 1,12)),
 		ARMOUR(0xBD4B00, 0xA72400, polygon(0,4, 6,0, 10,3, 14,0, 20,4, 18,10, 16,8, 16,18, 10,20, 4,18, 4,8, 2,10)),
 		CHARGE(0xBCBD00, 0x666600, arrow(true)), UNCHARGE(0x9A9A9A, 0x343826, arrow(false)),
-		ALT_CHARGE(0x086758, 0x086758, arrow(true)), ALT_UNCHARGE(0x05454B, 0x05454B, arrow(false)),
+		ALT_CHARGE(0x086758, arrow(true)), ALT_UNCHARGE(0x05454B, arrow(false)),
 		POISE(0xBCBD00, 0x6E6C00, polygon(0,0, 5,5, 14,3, 18,7, 20,20, 15,15, 6,17, 2,13)),
-		POISON(0x00C000, 0x00C000, burst(8)), VENOM(0x40957E, 0x40957E, burst(8)),
-		DISEASE(0xFCB712, 0xFCB712, burst(6)),
-		HEAL(0x9813AA, 0x9813AA, polygon(5,0, 15,0, 15,5, 20,5, 20,15, 15,15, 15,20, 5,20, 5,15, 0,15, 0,5, 5,5)),
+		POISON(0x00C000, burst(8)), VENOM(0x40957E, burst(8)),
+		DISEASE(0xFCB712, burst(6)),
+		HEAL(0x9813AA, polygon(5,0, 15,0, 15,5, 20,5, 20,15, 15,15, 15,20, 5,20, 5,15, 0,15, 0,5, 5,5)),
 		PRAYER(0x6D4AB2, 0x453369, arrow(false)),
-		CORRUPTION(0x9030FF, 0x9030FF, polygon(0,0, 10,5, 20,0, 15,10, 20,20, 10,15, 0,20, 5,10)),
-		BLEED(0xDB001C, 0xDB001C, polygon(10,0, 18,10, 18,15, 13,20, 7,20, 2,15, 2,10)),
-		BURN(0xF88100, 0xF88100, polygon(0,5, 6,8, 10,0, 14,8, 20,5, 17,16, 10,20, 3,16)),
-		SANITY(0x89626D, 0x89626D, brain()), SANITY_RESTORE(0x9813AA, 0x9813AA, brain()),
-		DOOM(0x343826, 0x343826, polygon(0,0, 5,5, 7,2, 13,2, 15,5, 20,0, 18,12, 15,15, 15,20, 5,20, 5,15, 2,12)),
+		CORRUPTION(0x9030FF, polygon(0,0, 10,5, 20,0, 15,10, 20,20, 10,15, 0,20, 5,10)),
+		BLEED(0xDB001C, polygon(10,0, 18,10, 18,15, 13,20, 7,20, 2,15, 2,10)),
+		BURN(0xF88100, polygon(0,5, 6,8, 10,0, 14,8, 20,5, 17,16, 10,20, 3,16)),
+		SANITY(0x89626D, brain()), SANITY_RESTORE(0x9813AA, brain()),
+		DOOM(0x343826, polygon(0,0, 5,5, 7,2, 13,2, 15,5, 20,0, 18,12, 15,15, 15,20, 5,20, 5,15, 2,12)),
 		DODGE(0x356E2F, 0x1B3327, polygon(0,20, 6,14, 4,7, 8,3, 20,0, 14,6, 16,13, 12,17)),
 		WARMTH(0x3A92F5, 0x0307AD, burst(10)),
-		CORROSION(0xB4BA00, 0xB4BA00, polygon(0,0, 6,4, 14,4, 20,0, 18,15, 10,20, 2,15)),
+		CORROSION(0xB4BA00, polygon(0,0, 6,4, 14,4, 20,0, 18,15, 10,20, 2,15)),
 		SHIP(0xBE5B19, 0x744227, burst(8)),
-		UNKNOWN(0xFFFFFF, 0xFFFFFF, null);
+		UNKNOWN(0xFFFFFF, null);
 
 		final Color fill;
 		final Color tintedFill;
 		final Shape shape;
+
+		Style(int fill, Shape shape)
+		{
+			this(fill, fill, shape);
+		}
 
 		Style(int fill, int tintedFill, Shape shape)
 		{
@@ -90,30 +96,30 @@ public final class RetroHitsplatRenderer
 	{
 		switch (type)
 		{
-			case HitsplatID.BLOCK_ME: case HitsplatID.BLOCK_OTHER: return Style.BLOCK;
-			case HitsplatID.DAMAGE_ME: case HitsplatID.DAMAGE_OTHER: case HitsplatID.DAMAGE_MAX_ME: return Style.DAMAGE;
-			case HitsplatID.DAMAGE_ME_CYAN: case HitsplatID.DAMAGE_OTHER_CYAN: case HitsplatID.DAMAGE_MAX_ME_CYAN: return Style.SHIELD;
-			case HitsplatID.DAMAGE_ME_ORANGE: case HitsplatID.DAMAGE_OTHER_ORANGE: case HitsplatID.DAMAGE_MAX_ME_ORANGE: return Style.ARMOUR;
-			case HitsplatID.DAMAGE_ME_YELLOW: case HitsplatID.DAMAGE_OTHER_YELLOW: case HitsplatID.DAMAGE_MAX_ME_YELLOW: return Style.CHARGE;
-			case HitsplatID.DAMAGE_ME_WHITE: case HitsplatID.DAMAGE_OTHER_WHITE: case HitsplatID.DAMAGE_MAX_ME_WHITE: return Style.UNCHARGE;
-			case HitsplatID.CYAN_UP: return Style.ALT_CHARGE;
-			case HitsplatID.CYAN_DOWN: return Style.ALT_UNCHARGE;
-			case HitsplatID.DAMAGE_ME_POISE: case HitsplatID.DAMAGE_OTHER_POISE: case HitsplatID.DAMAGE_MAX_ME_POISE: return Style.POISE;
-			case HitsplatID.POISON: return Style.POISON;
-			case HitsplatID.VENOM: return Style.VENOM;
-			case HitsplatID.DISEASE: case HitsplatID.DISEASE_BLOCKED: return Style.DISEASE;
-			case HitsplatID.HEAL: return Style.HEAL;
-			case PRAYER: case HitsplatID.PRAYER_DRAIN: case PRAYER_MAX: return Style.PRAYER;
+			case BLOCK_ME: case BLOCK_OTHER: return Style.BLOCK;
+			case DAMAGE_ME: case DAMAGE_OTHER: case DAMAGE_MAX_ME: return Style.DAMAGE;
+			case DAMAGE_ME_CYAN: case DAMAGE_OTHER_CYAN: case DAMAGE_MAX_ME_CYAN: return Style.SHIELD;
+			case DAMAGE_ME_ORANGE: case DAMAGE_OTHER_ORANGE: case DAMAGE_MAX_ME_ORANGE: return Style.ARMOUR;
+			case DAMAGE_ME_YELLOW: case DAMAGE_OTHER_YELLOW: case DAMAGE_MAX_ME_YELLOW: return Style.CHARGE;
+			case DAMAGE_ME_WHITE: case DAMAGE_OTHER_WHITE: case DAMAGE_MAX_ME_WHITE: return Style.UNCHARGE;
+			case CYAN_UP: return Style.ALT_CHARGE;
+			case CYAN_DOWN: return Style.ALT_UNCHARGE;
+			case DAMAGE_ME_POISE: case DAMAGE_OTHER_POISE: case DAMAGE_MAX_ME_POISE: return Style.POISE;
+			case POISON: return Style.POISON;
+			case VENOM: return Style.VENOM;
+			case DISEASE: case DISEASE_BLOCKED: return Style.DISEASE;
+			case HEAL: return Style.HEAL;
+			case PRAYER: case PRAYER_DRAIN: case PRAYER_MAX: return Style.PRAYER;
 			case DODGE: case DODGE_OTHER: return Style.DODGE;
 			case WARMTH: case WARMTH_OTHER: return Style.WARMTH;
 			case CORROSION: return Style.CORROSION;
 			case SHIP: case SHIP_OTHER: case SHIP_MAX: return Style.SHIP;
-			case HitsplatID.CORRUPTION: return Style.CORRUPTION;
-			case HitsplatID.BLEED: return Style.BLEED;
-			case HitsplatID.BURN: return Style.BURN;
-			case HitsplatID.SANITY_DRAIN: return Style.SANITY;
-			case HitsplatID.SANITY_RESTORE: return Style.SANITY_RESTORE;
-			case HitsplatID.DOOM: return Style.DOOM;
+			case CORRUPTION: return Style.CORRUPTION;
+			case BLEED: return Style.BLEED;
+			case BURN: return Style.BURN;
+			case SANITY_DRAIN: return Style.SANITY;
+			case SANITY_RESTORE: return Style.SANITY_RESTORE;
+			case DOOM: return Style.DOOM;
 			default: return Style.UNKNOWN;
 		}
 	}
@@ -122,11 +128,11 @@ public final class RetroHitsplatRenderer
 	{
 		switch (type)
 		{
-			case HitsplatID.BLOCK_OTHER: case HitsplatID.DAMAGE_OTHER:
-			case HitsplatID.DAMAGE_OTHER_CYAN: case HitsplatID.DAMAGE_OTHER_ORANGE:
-			case HitsplatID.DAMAGE_OTHER_YELLOW: case HitsplatID.DAMAGE_OTHER_WHITE:
+			case BLOCK_OTHER: case DAMAGE_OTHER:
+			case DAMAGE_OTHER_CYAN: case DAMAGE_OTHER_ORANGE:
+			case DAMAGE_OTHER_YELLOW: case DAMAGE_OTHER_WHITE:
 			case DODGE_OTHER: case WARMTH_OTHER: case SHIP_OTHER:
-			case HitsplatID.PRAYER_DRAIN: case HitsplatID.DAMAGE_OTHER_POISE: return true;
+			case PRAYER_DRAIN: case DAMAGE_OTHER_POISE: return true;
 			default: return false;
 		}
 	}
@@ -136,9 +142,9 @@ public final class RetroHitsplatRenderer
 		switch (type)
 		{
 			case PRAYER_MAX: case SHIP_MAX:
-			case HitsplatID.DAMAGE_MAX_ME: case HitsplatID.DAMAGE_MAX_ME_CYAN:
-			case HitsplatID.DAMAGE_MAX_ME_ORANGE: case HitsplatID.DAMAGE_MAX_ME_YELLOW:
-			case HitsplatID.DAMAGE_MAX_ME_WHITE: case HitsplatID.DAMAGE_MAX_ME_POISE: return true;
+			case DAMAGE_MAX_ME: case DAMAGE_MAX_ME_CYAN:
+			case DAMAGE_MAX_ME_ORANGE: case DAMAGE_MAX_ME_YELLOW:
+			case DAMAGE_MAX_ME_WHITE: case DAMAGE_MAX_ME_POISE: return true;
 			default: return false;
 		}
 	}

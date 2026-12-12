@@ -23,7 +23,7 @@ public class ActorStackTrackerTest
 	private final Actor first = actor(firstLocation);
 	private final Actor second = actor(secondLocation);
 	private final Actor replacement = actor(replacementLocation);
-	private final OccupiedTileKey tile = OccupiedTileKey.of(new LocalPoint(128, 128), 0);
+	private final OccupiedTileKey tile = OccupiedTileKey.of(null, new LocalPoint(128, 128), 0);
 
 	@Test
 	public void overlapMustPersistForCompleteTickIntervalBeforeConfirmation()

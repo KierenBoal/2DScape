@@ -1,6 +1,7 @@
 package com.kierenboal.npcsnap.targeting;
 
 import com.kierenboal.npcsnap.BillboardConstants;
+import com.kierenboal.npcsnap.rendering.PaintOrder;
 import com.kierenboal.npcsnap.TestProxies;
 
 import java.util.List;
@@ -13,7 +14,6 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 
 public class BillboardTargetModelsTest
@@ -23,21 +23,21 @@ public class BillboardTargetModelsTest
 	{
 		LocalPoint point = point(130, 260);
 
-		assertNull(PriorityTileKey.of(point, 0, BillboardConstants.RENDER_PRIORITY_NONE));
-		assertNull(PriorityTileKey.of(null, 0, 1));
-		assertNull(PriorityTileKey.of(point, -1, 1));
-		assertEquals(PriorityTileKey.of(point, 2, 1), PriorityTileKey.of(point(255, 383), 2, 99));
-		assertNotEquals(PriorityTileKey.of(point, 2, 1), PriorityTileKey.of(point, 1, 1));
-		assertNotEquals(PriorityTileKey.of(point, 2, 1).sortKey(), PriorityTileKey.of(point, 1, 1).sortKey());
+		assertEquals(PaintOrder.NO_PRIORITY_GROUP, SpriteTarget.priorityGroup(point, 0, BillboardConstants.RENDER_PRIORITY_NONE));
+		assertEquals(PaintOrder.NO_PRIORITY_GROUP, SpriteTarget.priorityGroup(null, 0, 1));
+		assertEquals(PaintOrder.NO_PRIORITY_GROUP, SpriteTarget.priorityGroup(point, -1, 1));
+		assertEquals(SpriteTarget.priorityGroup(point, 2, 1), SpriteTarget.priorityGroup(point(255, 383), 2, 99));
+		assertNotEquals(SpriteTarget.priorityGroup(point, 2, 1), SpriteTarget.priorityGroup(point, 1, 1));
+		assertEquals((2L << 48) | (1L << 24) | 2L, SpriteTarget.priorityGroup(point(128, 256), 2, 1));
 	}
 
 	@Test
 	public void occupiedTileKeyUsesTileCoordinatesRatherThanFineCoordinates()
 	{
-		assertNull(OccupiedTileKey.of(null, 0));
-		OccupiedTileKey first = OccupiedTileKey.of(point(128, 128), 1);
-		OccupiedTileKey sameTile = OccupiedTileKey.of(point(255, 255), 1);
-		OccupiedTileKey nextTile = OccupiedTileKey.of(point(256, 128), 1);
+		assertNull(OccupiedTileKey.of(null, null, 0));
+		OccupiedTileKey first = OccupiedTileKey.of(null, point(128, 128), 1);
+		OccupiedTileKey sameTile = OccupiedTileKey.of(null, point(255, 255), 1);
+		OccupiedTileKey nextTile = OccupiedTileKey.of(null, point(256, 128), 1);
 
 		assertEquals(first, sameTile);
 		assertEquals(first.hashCode(), sameTile.hashCode());
@@ -71,8 +71,8 @@ public class BillboardTargetModelsTest
 			ObjectClassification.EFFECT);
 		SpriteTarget target = SpriteTarget.forTileObject(observed, 5d);
 
-		assertNotNull(target.priorityTileKey);
-		assertEquals(PriorityTileKey.of(point, 2, target.getRenderPriority()), target.priorityTileKey);
+		assertNotEquals(PaintOrder.NO_PRIORITY_GROUP, target.priorityGroup);
+		assertEquals(SpriteTarget.priorityGroup(point, 2, target.getRenderPriority()), target.priorityGroup);
 	}
 
 	private static LocalPoint point(int x, int y)

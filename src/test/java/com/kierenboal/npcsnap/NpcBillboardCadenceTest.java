@@ -159,16 +159,16 @@ public class NpcBillboardCadenceTest
 	}
 
 	@Test
-	public void diagnosticsDistinguishTheDisplayedCaptureFromTheLiveNativeFrame()
+	public void displayedCaptureHoldsWhileTheLiveNativeFrameAdvances()
 	{
 		Fixture f = new Fixture(TargetType.NPC, 2, true);
 		f.frame(0);
 		f.frame(1);
-		NpcSnapDebug.FrameDebugInfo held = f.debug.actorFrameDebugInfo((Actor) f.renderable);
+		CaptureTrackingOverlay.Frames held = f.overlay.frames.get(f.renderable);
 		assertEquals(1, held.animationFrame);
 		assertEquals(0, held.forcedAnimationFrame);
 		f.frame(25);
-		NpcSnapDebug.FrameDebugInfo refreshed = f.debug.actorFrameDebugInfo((Actor) f.renderable);
+		CaptureTrackingOverlay.Frames refreshed = f.overlay.frames.get(f.renderable);
 		assertEquals(25 % 7, refreshed.animationFrame);
 		assertEquals(refreshed.animationFrame, refreshed.forcedAnimationFrame);
 	}
@@ -185,7 +185,7 @@ public class NpcBillboardCadenceTest
 			Actor actor = (Actor) f.renderable;
 			Rectangle source = new Rectangle(-50, -100, 101, 101);
 			RenderRequest request = new RenderRequest(actor, actor.getModel(), actor.getLocalLocation(),
-				0, 0, 0, 0, 7, 0, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+				0, 0, 0, 0, 7, 0, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 			DrawGeometry first = f.overlay.buildDrawGeometry(request, actor, source, source, Float.NaN, request.relativePitch);
 			DrawGeometry expected = ActorWorldPlane.project(new SceneProjection(f.client),
 				actor.getLocalLocation(), 0, ActorWorldPlane.viewingBearing(f.client, actor.getLocalLocation()), source, source, null, 0);
@@ -471,7 +471,7 @@ public class NpcBillboardCadenceTest
 		java.awt.Color shadowColor = java.awt.Color.BLACK;
 		final Client client;
 		final NpcSnapDebug debug;
-		final NpcBillboardOverlay overlay;
+		final CaptureTrackingOverlay overlay;
 		final WorldView view;
 		Renderable renderable;
 		final TileObject object;
@@ -586,7 +586,7 @@ public class NpcBillboardCadenceTest
 				@Override public OcclusionQuality billboardOcclusionQuality() { return occlusionQuality; }
 			};
 			debug = new NpcSnapDebug(config);
-			overlay = new NpcBillboardOverlay(client, null, config, debug, null, null);
+			overlay = new CaptureTrackingOverlay(client, config, debug);
 			overlay.setActive(true);
 			if (type == TargetType.GROUND_ITEM)
 			{

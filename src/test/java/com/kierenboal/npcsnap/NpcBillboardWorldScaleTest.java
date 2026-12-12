@@ -140,7 +140,7 @@ public class NpcBillboardWorldScaleTest
 			Rectangle source = new Rectangle(-10, -20, 20, 40);
 			int offset = 5000;
 			RenderRequest request = new RenderRequest(effect, null, fixture.location, 0, offset,
-				0, 0, -1, -1, -1, -1, -1, VerticalAnchor.CENTER, null, false);
+				0, 0, -1, -1, -1, -1, -1, VerticalAnchor.CENTER, false);
 			DrawGeometry centered = fixture.overlay.buildDrawGeometry(request, effect, source, source, Float.NaN, 0);
 			assertNotNull(centered);
 			assertEquals(new Rectangle(210, 620, 1200, 2400), centered.bounds);
@@ -192,7 +192,7 @@ public class NpcBillboardWorldScaleTest
 		private DrawGeometry draw(Renderable renderable, Rectangle source, int verticalOffset)
 		{
 			RenderRequest request = new RenderRequest(renderable, null, location, 0,
-				verticalOffset, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+				verticalOffset, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 			DrawGeometry geometry = overlay.buildDrawGeometry(request, renderable, source, source, Float.NaN, request.relativePitch);
 			assertNotNull(geometry);
 			return geometry;

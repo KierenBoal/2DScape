@@ -1,7 +1,5 @@
 package com.kierenboal.npcsnap.rendering;
 
-import com.kierenboal.npcsnap.NpcSnapDebug;
-
 import com.kierenboal.npcsnap.targeting.WorldViewCoordinates.ResolvedLocation;
 import lombok.With;
 import net.runelite.api.Model;
@@ -26,7 +24,6 @@ public final class RenderRequest
 	public final int poseAnimationFrame;
 	public final int animatedTextureId;
 	public final VerticalAnchor verticalAnchor;
-	public final NpcSnapDebug.FrameDebugInfo frameDebugInfo;
 	public final ResolvedLocation sceneLocation;
 	public final double resolvedWorldHeight;
 
@@ -42,7 +39,7 @@ public final class RenderRequest
 		return new RenderRequest(renderable, model, location.mainPoint, mainPlane,
 			verticalOffset + (int) Math.round(terrain - location.height), relativeYaw, relativePitch, lowProfile,
 			animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
-			verticalAnchor, frameDebugInfo, location, location.height - verticalOffset);
+			verticalAnchor, location, location.height - verticalOffset);
 	}
 
 	public RenderRequest(
@@ -59,12 +56,11 @@ public final class RenderRequest
 		int poseAnimationFrame,
 		int animatedTextureId,
 		VerticalAnchor verticalAnchor,
-		NpcSnapDebug.FrameDebugInfo frameDebugInfo,
 		boolean lowProfile
 	)
 	{
 		this(renderable, model, localPoint, plane, verticalOffset, relativeYaw, relativePitch, lowProfile,
 			animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
-			verticalAnchor, frameDebugInfo, null, Double.NaN);
+			verticalAnchor, null, Double.NaN);
 	}
 }

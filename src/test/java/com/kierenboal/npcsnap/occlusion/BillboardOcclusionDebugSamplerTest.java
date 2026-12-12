@@ -34,7 +34,7 @@ public class BillboardOcclusionDebugSamplerTest
 		SceneProjection depth = new SceneProjection(client);
 		RenderRequest request = new RenderRequest(
 			proxy(Renderable.class, method("getModelHeight", 100)), null, new LocalPoint(0, 0),
-			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+			0, 0, 0, 0, -1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
 		PreparedDraw image = draw(0xFFFFFFFF);
 		PreparedDraw bypass = new PreparedDraw(request, image.result, 1, null);
 		OcclusionDebugSampler sampler = new OcclusionDebugSampler(mask,
