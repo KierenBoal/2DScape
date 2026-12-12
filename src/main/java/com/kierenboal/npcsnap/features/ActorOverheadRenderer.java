@@ -18,14 +18,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import net.runelite.api.Actor;
-import net.runelite.api.Client;
-import net.runelite.api.HeadIcon;
-import net.runelite.api.Hitsplat;
-import net.runelite.api.NPC;
-import net.runelite.api.Player;
-import net.runelite.api.SpritePixels;
-import net.runelite.api.WorldType;
+import net.runelite.api.*;
 import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.ui.FontManager;
 

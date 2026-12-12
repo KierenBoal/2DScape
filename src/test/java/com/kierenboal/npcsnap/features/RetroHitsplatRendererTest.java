@@ -15,35 +15,34 @@ public class RetroHitsplatRendererTest
 	@Test
 	public void additionalWikiTypesHaveTheirOwnStylesAndVariants()
 	{
-		assertEquals(RetroHitsplatRenderer.Style.CORROSION, RetroHitsplatRenderer.style(RetroHitsplatRenderer.CORROSION, 1));
+		assertEquals(RetroHitsplatRenderer.Style.CORROSION, RetroHitsplatRenderer.style(RetroHitsplatRenderer.CORROSION));
 		for (int[] pair : new int[][] {
 			{RetroHitsplatRenderer.WARMTH, RetroHitsplatRenderer.WARMTH_OTHER},
 			{RetroHitsplatRenderer.DODGE, RetroHitsplatRenderer.DODGE_OTHER},
 			{RetroHitsplatRenderer.SHIP, RetroHitsplatRenderer.SHIP_OTHER},
 			{RetroHitsplatRenderer.PRAYER, HitsplatID.PRAYER_DRAIN}})
 		{
-			assertNotEquals(RetroHitsplatRenderer.Style.UNKNOWN, RetroHitsplatRenderer.style(pair[0], 0));
-			assertEquals(RetroHitsplatRenderer.style(pair[0], 0), RetroHitsplatRenderer.style(pair[1], 0));
-			assertNotEquals(RetroHitsplatRenderer.fill(pair[0], 0), RetroHitsplatRenderer.fill(pair[1], 0));
+			assertNotEquals(RetroHitsplatRenderer.Style.UNKNOWN, RetroHitsplatRenderer.style(pair[0]));
+			assertEquals(RetroHitsplatRenderer.style(pair[0]), RetroHitsplatRenderer.style(pair[1]));
+			assertNotEquals(RetroHitsplatRenderer.fill(pair[0]), RetroHitsplatRenderer.fill(pair[1]));
 		}
 		assertTrue(RetroHitsplatRenderer.maxHit(RetroHitsplatRenderer.SHIP_MAX));
 		assertTrue(RetroHitsplatRenderer.maxHit(RetroHitsplatRenderer.PRAYER_MAX));
 	}
 
 	@Test
-	public void nativeTypeOverridesAmountIncludingSpecialistZeros()
+	public void nativeTypeDeterminesHitsplatStyle()
 	{
-		assertEquals(new Color(0x8484FF), RetroHitsplatRenderer.fill(HitsplatID.BLOCK_ME, 12));
-		assertEquals(new Color(0xFF0000), RetroHitsplatRenderer.fill(HitsplatID.DAMAGE_ME, 0));
-		assertEquals(new Color(0x00C000), RetroHitsplatRenderer.fill(HitsplatID.POISON, 0));
-		assertEquals(new Color(0x40957E), RetroHitsplatRenderer.fill(HitsplatID.VENOM, 0));
-		assertEquals(new Color(0xFCB712), RetroHitsplatRenderer.fill(HitsplatID.DISEASE_BLOCKED, 0));
-		assertEquals(RetroHitsplatRenderer.Style.HEAL, RetroHitsplatRenderer.style(HitsplatID.HEAL, 0));
-		assertEquals(RetroHitsplatRenderer.Style.SANITY, RetroHitsplatRenderer.style(HitsplatID.SANITY_DRAIN, 0));
-		assertEquals(RetroHitsplatRenderer.Style.SANITY_RESTORE, RetroHitsplatRenderer.style(HitsplatID.SANITY_RESTORE, 0));
-		assertEquals(RetroHitsplatRenderer.Style.DOOM, RetroHitsplatRenderer.style(HitsplatID.DOOM, 0));
-		assertEquals(RetroHitsplatRenderer.Style.UNKNOWN, RetroHitsplatRenderer.style(-123, 0));
-		assertEquals(RetroHitsplatRenderer.Style.UNKNOWN, RetroHitsplatRenderer.style(-123, 12));
+		assertEquals(new Color(0x8484FF), RetroHitsplatRenderer.fill(HitsplatID.BLOCK_ME));
+		assertEquals(new Color(0xFF0000), RetroHitsplatRenderer.fill(HitsplatID.DAMAGE_ME));
+		assertEquals(new Color(0x00C000), RetroHitsplatRenderer.fill(HitsplatID.POISON));
+		assertEquals(new Color(0x40957E), RetroHitsplatRenderer.fill(HitsplatID.VENOM));
+		assertEquals(new Color(0xFCB712), RetroHitsplatRenderer.fill(HitsplatID.DISEASE_BLOCKED));
+		assertEquals(RetroHitsplatRenderer.Style.HEAL, RetroHitsplatRenderer.style(HitsplatID.HEAL));
+		assertEquals(RetroHitsplatRenderer.Style.SANITY, RetroHitsplatRenderer.style(HitsplatID.SANITY_DRAIN));
+		assertEquals(RetroHitsplatRenderer.Style.SANITY_RESTORE, RetroHitsplatRenderer.style(HitsplatID.SANITY_RESTORE));
+		assertEquals(RetroHitsplatRenderer.Style.DOOM, RetroHitsplatRenderer.style(HitsplatID.DOOM));
+		assertEquals(RetroHitsplatRenderer.Style.UNKNOWN, RetroHitsplatRenderer.style(-123));
 	}
 
 	@Test
@@ -51,20 +50,21 @@ public class RetroHitsplatRendererTest
 	{
 		java.util.Set<Color> colors = new java.util.HashSet<>();
 		java.util.Set<RetroHitsplatRenderer.UnknownShape> shapes = new java.util.HashSet<>();
+		java.util.Map<Integer, Color> assigned = new java.util.HashMap<>();
 		Color previousColor = null;
 		RetroHitsplatRenderer.UnknownShape previousShape = null;
 		for (int type = 1001; type <= 1032; type++)
 		{
-			Color color = RetroHitsplatRenderer.fill(type, 8);
+			Color color = RetroHitsplatRenderer.fill(type);
 			RetroHitsplatRenderer.UnknownShape shape = RetroHitsplatRenderer.unknownShape(type);
 			colors.add(color);
+			assigned.put(type, color);
 			shapes.add(shape);
 			assertNotEquals(previousColor, color);
 			assertNotEquals(previousShape, shape);
 			previousColor = color;
 			previousShape = shape;
-			assertEquals(color, RetroHitsplatRenderer.fill(type, 0));
-			assertEquals(color, RetroHitsplatRenderer.fill(type, 1234));
+			assertEquals(assigned.get(type), RetroHitsplatRenderer.fill(type));
 			int endpoints = 0;
 			for (int channel : new int[] {color.getRed(), color.getGreen(), color.getBlue()})
 			{
@@ -74,15 +74,17 @@ public class RetroHitsplatRendererTest
 			assertEquals(2, endpoints);
 			assertFalse(color.getRed() == color.getGreen() && color.getGreen() == color.getBlue());
 			assertFalse(RetroHitsplatRenderer.maxHit(type));
-			assertEquals(Color.BLACK, RetroHitsplatRenderer.border(type, 1234));
+			assertEquals(Color.BLACK, RetroHitsplatRenderer.border(type));
 			for (int amount : new int[] {0, 8, 1234})
 			{
 				BufferedImage image = RetroHitsplatPreview.render(type, amount, 80);
+				boolean foundFill = false;
 				int left = image.getWidth(), top = image.getHeight(), right = -1, bottom = -1;
 				for (int y = 0; y < image.getHeight(); y++)
 				{
 					for (int x = 0; x < image.getWidth(); x++)
 					{
+						if (image.getRGB(x, y) == color.getRGB()) foundFill = true;
 						if (image.getRGB(x, y) != 0)
 						{
 							left = Math.min(left, x); right = Math.max(right, x);
@@ -90,6 +92,7 @@ public class RetroHitsplatRendererTest
 						}
 					}
 				}
+				assertTrue(foundFill);
 				if (shape != RetroHitsplatRenderer.UnknownShape.TRIANGLE)
 				{
 					assertEquals("Circle and square retain equal dimensions", right - left, bottom - top, 1);
@@ -105,10 +108,10 @@ public class RetroHitsplatRendererTest
 		// Reverse lookup must not re-roll an already assigned descriptor.
 		for (int type = 1032; type >= 1001; type--)
 		{
-			assertEquals(RetroHitsplatRenderer.fill(type, 0), RetroHitsplatRenderer.fill(type, 8));
+			assertEquals(assigned.get(type), RetroHitsplatRenderer.fill(type));
 			if (type > 1001)
 			{
-				assertNotEquals(RetroHitsplatRenderer.fill(type, 8), RetroHitsplatRenderer.fill(type - 1, 8));
+				assertNotEquals(RetroHitsplatRenderer.fill(type), RetroHitsplatRenderer.fill(type - 1));
 				assertNotEquals(RetroHitsplatRenderer.unknownShape(type), RetroHitsplatRenderer.unknownShape(type - 1));
 			}
 		}
@@ -127,25 +130,25 @@ public class RetroHitsplatRendererTest
 		};
 		for (int[] family : families)
 		{
-			assertEquals(RetroHitsplatRenderer.style(family[0], 8), RetroHitsplatRenderer.style(family[1], 8));
-			assertEquals(RetroHitsplatRenderer.style(family[0], 8), RetroHitsplatRenderer.style(family[2], 8));
+			assertEquals(RetroHitsplatRenderer.style(family[0]), RetroHitsplatRenderer.style(family[1]));
+			assertEquals(RetroHitsplatRenderer.style(family[0]), RetroHitsplatRenderer.style(family[2]));
 			assertFalse(RetroHitsplatRenderer.maxHit(family[0]));
 			assertTrue(RetroHitsplatRenderer.tinted(family[1]));
 			assertTrue(RetroHitsplatRenderer.maxHit(family[2]));
-			assertEquals(new Color(0xFFD65A), RetroHitsplatRenderer.border(family[2], 8));
+			assertEquals(new Color(0xFFD65A), RetroHitsplatRenderer.border(family[2]));
 			if (family[0] == HitsplatID.DAMAGE_ME)
 			{
-				assertEquals(RetroHitsplatRenderer.fill(family[0], 8), RetroHitsplatRenderer.fill(family[1], 8));
+				assertEquals(RetroHitsplatRenderer.fill(family[0]), RetroHitsplatRenderer.fill(family[1]));
 			}
 			else
 			{
-				assertNotEquals(RetroHitsplatRenderer.fill(family[0], 8), RetroHitsplatRenderer.fill(family[1], 8));
+				assertNotEquals(RetroHitsplatRenderer.fill(family[0]), RetroHitsplatRenderer.fill(family[1]));
 			}
 		}
-		assertEquals(RetroHitsplatRenderer.fill(HitsplatID.BLOCK_ME, 0), RetroHitsplatRenderer.fill(HitsplatID.BLOCK_OTHER, 0));
-		assertNotEquals(RetroHitsplatRenderer.border(HitsplatID.BLOCK_ME, 0), RetroHitsplatRenderer.border(HitsplatID.BLOCK_OTHER, 0));
-		assertNotEquals(RetroHitsplatRenderer.border(HitsplatID.DAMAGE_ME, 8), RetroHitsplatRenderer.border(HitsplatID.DAMAGE_OTHER, 8));
-		assertEquals(Color.BLACK, RetroHitsplatRenderer.border(HitsplatID.DAMAGE_ME, Integer.MAX_VALUE));
+		assertEquals(RetroHitsplatRenderer.fill(HitsplatID.BLOCK_ME), RetroHitsplatRenderer.fill(HitsplatID.BLOCK_OTHER));
+		assertNotEquals(RetroHitsplatRenderer.border(HitsplatID.BLOCK_ME), RetroHitsplatRenderer.border(HitsplatID.BLOCK_OTHER));
+		assertNotEquals(RetroHitsplatRenderer.border(HitsplatID.DAMAGE_ME), RetroHitsplatRenderer.border(HitsplatID.DAMAGE_OTHER));
+		assertEquals(Color.BLACK, RetroHitsplatRenderer.border(HitsplatID.DAMAGE_ME));
 	}
 
 	@Test

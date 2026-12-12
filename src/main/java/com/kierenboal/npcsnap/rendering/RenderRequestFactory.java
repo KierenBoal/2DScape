@@ -9,16 +9,7 @@ import com.kierenboal.npcsnap.targeting.TargetType;
 import com.kierenboal.npcsnap.targeting.RenderablePart;
 import com.kierenboal.npcsnap.targeting.WorldViewCoordinates;
 
-import net.runelite.api.Actor;
-import net.runelite.api.ActorSpotAnim;
-import net.runelite.api.Client;
-import net.runelite.api.DynamicObject;
-import net.runelite.api.GraphicsObject;
-import net.runelite.api.Model;
-import net.runelite.api.Projectile;
-import net.runelite.api.Renderable;
-import net.runelite.api.TileItem;
-import net.runelite.api.WorldView;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 
 @RequiredArgsConstructor
@@ -205,7 +196,7 @@ public final class RenderRequestFactory
     {
         if (compatibility == null || !compatibility.isStandIn(part.renderable)
             || part.worldHeight == Integer.MIN_VALUE || part.localPoint.getWorldView() != WorldView.TOPLEVEL) return 0;
-        return net.runelite.api.Perspective.getTileHeight(client, part.localPoint, part.plane) - part.worldHeight;
+        return Perspective.getTileHeight(client, part.localPoint, part.plane) - part.worldHeight;
     }
 
     private boolean isLowProfile(Renderable renderable, Model model)

@@ -366,7 +366,7 @@ public class ActorOverheadRendererTest
 		cycle.set(100);
 		BufferedImage survivor = renderOverheads(renderer, draw);
 		assertEquals(0, survivor.getRGB(94, 65));
-		assertEquals(RetroHitsplatRenderer.fill(HitsplatID.HEAL, 0).getRGB(), survivor.getRGB(94, 45));
+		assertEquals(RetroHitsplatRenderer.fill(HitsplatID.HEAL).getRGB(), survivor.getRGB(94, 45));
 		cycle.set(110);
 		BufferedImage expired = renderOverheads(renderer, draw);
 		assertArrayEquals(new int[200 * 140], expired.getRGB(0, 0, 200, 140, null, 0, 200));

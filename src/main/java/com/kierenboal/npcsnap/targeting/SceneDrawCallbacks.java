@@ -2,14 +2,7 @@ package com.kierenboal.npcsnap.targeting;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
 
-import net.runelite.api.DecorativeObject;
-import net.runelite.api.Actor;
-import net.runelite.api.GameObject;
-import net.runelite.api.GroundObject;
-import net.runelite.api.ItemLayer;
-import net.runelite.api.Renderable;
-import net.runelite.api.TileObject;
-import net.runelite.api.WallObject;
+import net.runelite.api.*;
 
 public final class SceneDrawCallbacks
 {

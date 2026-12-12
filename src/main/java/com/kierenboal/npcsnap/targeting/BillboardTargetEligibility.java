@@ -15,16 +15,7 @@ import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
-import net.runelite.api.Actor;
-import net.runelite.api.ActorSpotAnim;
-import net.runelite.api.Client;
-import net.runelite.api.GraphicsObject;
-import net.runelite.api.Perspective;
-import net.runelite.api.Point;
-import net.runelite.api.Projectile;
-import net.runelite.api.Renderable;
-import net.runelite.api.TileItem;
-import net.runelite.api.WorldView;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 
 @RequiredArgsConstructor

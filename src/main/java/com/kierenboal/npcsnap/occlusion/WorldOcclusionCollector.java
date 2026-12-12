@@ -3,48 +3,15 @@ package com.kierenboal.npcsnap.occlusion;
 import com.kierenboal.npcsnap.IdentitySets;
 import com.kierenboal.npcsnap.BillboardConstants;
 import com.kierenboal.npcsnap.NpcSnapConfig;
-import com.kierenboal.npcsnap.rendering.SpriteColors;
-import com.kierenboal.npcsnap.rendering.SceneProjection;
-import com.kierenboal.npcsnap.rendering.TextureResolver;
-import com.kierenboal.npcsnap.rendering.TextureSample;
-import com.kierenboal.npcsnap.rendering.TextureUvs;
-import com.kierenboal.npcsnap.targeting.SceneTiles;
-import com.kierenboal.npcsnap.targeting.RenderablePart;
-import com.kierenboal.npcsnap.targeting.ObjectObservation;
-import com.kierenboal.npcsnap.targeting.ObjectObservationBuilder;
+import com.kierenboal.npcsnap.rendering.*;
+import com.kierenboal.npcsnap.targeting.*;
 
 import java.awt.Rectangle;
 import java.awt.Shape;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import net.runelite.api.Client;
-import net.runelite.api.Constants;
-import net.runelite.api.DynamicObject;
-import net.runelite.api.GameObject;
-import net.runelite.api.GroundObject;
-import net.runelite.api.Model;
-import net.runelite.api.Perspective;
-import net.runelite.api.Player;
-import net.runelite.api.Point;
-import net.runelite.api.Renderable;
-import net.runelite.api.Scene;
-import net.runelite.api.SceneTileModel;
-import net.runelite.api.SceneTilePaint;
-import net.runelite.api.Tile;
-import net.runelite.api.TileObject;
-import net.runelite.api.TextureProvider;
-import net.runelite.api.WallObject;
-import net.runelite.api.WorldView;
-import net.runelite.api.WorldEntity;
-import com.kierenboal.npcsnap.targeting.WorldViewVisibility;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 import org.slf4j.Logger;
 
@@ -100,10 +67,10 @@ public final class WorldOcclusionCollector
 	private SceneVisibility.Snapshot collectionSnapshot;
 	private boolean nativeGpu;
 	private final IdentityHashMap<WorldView, NestedScene> nestedScenes = new IdentityHashMap<>();
-	private net.runelite.api.Projection collectionProjection;
+	private Projection collectionProjection;
 	private double parentHeight;
 	private final float[] projectionScratch = new float[3];
-	private net.runelite.api.Projection lastProjection;
+	private Projection lastProjection;
 	private int lastProjectionX, lastProjectionY;
 	private double lastProjectionHeight;
 	private float[] lastProjectedPoint;
@@ -257,7 +224,7 @@ public final class WorldOcclusionCollector
 	private long[] modelScreenVertices = new long[0];
 	private SceneryPart[] sceneryParts = {new SceneryPart(), new SceneryPart()};
 	// Eligible planes share the same camera corridor and candidate plane list.
-	private final java.util.Set<LocalPoint> tracedEndpoints = new java.util.HashSet<>();
+	private final Set<LocalPoint> tracedEndpoints = new HashSet<>();
 	private int projectedVertices, cutoutUvFaces;
 	private final double[][] terrainCamera = new double[3][3];
 	private boolean[] modelVertexProjected = new boolean[0];
@@ -331,7 +298,7 @@ public final class WorldOcclusionCollector
 		return interest;
 	}
 
-	public boolean addDrawInterest(com.kierenboal.npcsnap.rendering.PreparedDraw draw, Rectangle viewport)
+	public boolean addDrawInterest(PreparedDraw draw, Rectangle viewport)
 	{
 		return interest.addDraw(draw, viewport, occlusionInterestMargin());
 	}
@@ -887,7 +854,7 @@ public final class WorldOcclusionCollector
 		boolean visibleBelow = (tileFlags & Constants.TILE_FLAG_VIS_BELOW) != 0;
 		if (visibleBelow || mapLevel == 0)
 		{
-			return RoofClassification.nonRoof(0, supportingPlaneFlags, tileFlags, visibleBelow);
+			return new RoofClassification(RoofClassificationKind.NON_ROOF, 0, supportingPlaneFlags, visibleBelow);
 		}
 
 		int roofLevel = mapLevel - 1;
@@ -897,9 +864,8 @@ public final class WorldOcclusionCollector
 		}
 		int roofId = roofs[roofLevel][extendedX][extendedY];
 		// Match SceneUploader: UNDER_ROOF is map metadata, not a hidden group ID.
-		return roofId == 0
-			? RoofClassification.nonRoof(roofId, supportingPlaneFlags, tileFlags, visibleBelow)
-			: RoofClassification.roof(roofId, supportingPlaneFlags, tileFlags, visibleBelow);
+		RoofClassificationKind kind = roofId == 0 ? RoofClassificationKind.NON_ROOF : RoofClassificationKind.ROOF;
+		return new RoofClassification(kind, roofId, supportingPlaneFlags, visibleBelow);
 	}
 
 	private static int extendedSceneCoordinate(int sceneCoordinate, int axisLength, boolean topLevel)
@@ -1944,34 +1910,20 @@ public final class WorldOcclusionCollector
 	{
 		final RoofClassificationKind kind;
 		final int roofId;
-		final int supportingPlaneFlags;
-		final int tileFlags;
 		final boolean visibleBelow;
 		final boolean underRoof;
 
-		private RoofClassification(RoofClassificationKind kind, int roofId, int supportingPlaneFlags, int tileFlags, boolean visibleBelow)
+		private RoofClassification(RoofClassificationKind kind, int roofId, int supportingPlaneFlags, boolean visibleBelow)
 		{
 			this.kind = kind;
 			this.roofId = roofId;
-			this.supportingPlaneFlags = supportingPlaneFlags;
-			this.tileFlags = tileFlags;
 			this.visibleBelow = visibleBelow;
 			this.underRoof = (supportingPlaneFlags & Constants.TILE_FLAG_UNDER_ROOF) != 0;
 		}
 
-		static RoofClassification nonRoof(int roofId, int supportingPlaneFlags, int tileFlags, boolean visibleBelow)
-		{
-			return new RoofClassification(RoofClassificationKind.NON_ROOF, roofId, supportingPlaneFlags, tileFlags, visibleBelow);
-		}
-
-		static RoofClassification roof(int roofId, int supportingPlaneFlags, int tileFlags, boolean visibleBelow)
-		{
-			return new RoofClassification(RoofClassificationKind.ROOF, roofId, supportingPlaneFlags, tileFlags, visibleBelow);
-		}
-
 		static RoofClassification unknown()
 		{
-			return new RoofClassification(RoofClassificationKind.UNKNOWN, -1, 0, 0, false);
+			return new RoofClassification(RoofClassificationKind.UNKNOWN, -1, 0, false);
 		}
 
 	}

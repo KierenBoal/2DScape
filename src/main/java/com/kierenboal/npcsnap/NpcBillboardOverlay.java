@@ -3,95 +3,14 @@ package com.kierenboal.npcsnap;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
-import com.kierenboal.npcsnap.features.TrackedGroundItem;
-import com.kierenboal.npcsnap.features.GroundItemTracker;
-import com.kierenboal.npcsnap.features.ActorOverheadRenderer;
-import com.kierenboal.npcsnap.features.RetroProjectile;
-import com.kierenboal.npcsnap.features.SkillingThoughtBubbleOverlay;
-import com.kierenboal.npcsnap.export.ExportAngles;
-import com.kierenboal.npcsnap.export.ExportAnimationFrames;
-import com.kierenboal.npcsnap.export.ExportBatch;
-import com.kierenboal.npcsnap.export.ExportFrame;
-import com.kierenboal.npcsnap.export.ExportPaths;
-import com.kierenboal.npcsnap.export.ObjectExportTarget;
-import com.kierenboal.npcsnap.export.ObjectExportResolver;
-import com.kierenboal.npcsnap.occlusion.OcclusionDebugSampler;
-import com.kierenboal.npcsnap.occlusion.OcclusionMask;
-import com.kierenboal.npcsnap.occlusion.OcclusionQuality;
-import com.kierenboal.npcsnap.occlusion.WorldOcclusionCollector;
-import com.kierenboal.npcsnap.occlusion.SceneVisibility;
-import com.kierenboal.npcsnap.occlusion.NpcSurfaceClip;
-import com.kierenboal.npcsnap.rendering.ModelBounds;
-import com.kierenboal.npcsnap.rendering.ActorWorldPlane;
-import com.kierenboal.npcsnap.rendering.SpriteAngles;
-import com.kierenboal.npcsnap.rendering.CanvasPoint;
-import com.kierenboal.npcsnap.rendering.SpriteColors;
-import com.kierenboal.npcsnap.rendering.SpriteBrightness;
-import com.kierenboal.npcsnap.rendering.SceneProjection;
-import com.kierenboal.npcsnap.rendering.DepthSurface;
-import com.kierenboal.npcsnap.rendering.DrawGeometry;
-import com.kierenboal.npcsnap.rendering.FaceRasterizer;
-import com.kierenboal.npcsnap.rendering.SpriteFrameBuffer;
-import com.kierenboal.npcsnap.rendering.SpriteGeometry;
-import com.kierenboal.npcsnap.rendering.SpriteOrientation;
-import com.kierenboal.npcsnap.rendering.OutlineRenderer;
-import com.kierenboal.npcsnap.rendering.ScreenFade;
-import com.kierenboal.npcsnap.rendering.SpriteShadowRenderer;
-import com.kierenboal.npcsnap.rendering.SpriteCapture;
-import com.kierenboal.npcsnap.rendering.SpriteShadowMask;
-import com.kierenboal.npcsnap.rendering.ShadowLightVector;
-import com.kierenboal.npcsnap.rendering.ShadowProjection;
-import com.kierenboal.npcsnap.rendering.ActorGroundAnchor;
-import com.kierenboal.npcsnap.rendering.ShadowExportImage;
-import com.kierenboal.npcsnap.rendering.PaintOrder;
-import com.kierenboal.npcsnap.rendering.ProjectileGeometry;
-import com.kierenboal.npcsnap.rendering.RenderQuality;
-import com.kierenboal.npcsnap.rendering.RenderRequest;
-import com.kierenboal.npcsnap.rendering.RenderRequestFactory;
-import com.kierenboal.npcsnap.rendering.RenderResult;
-import com.kierenboal.npcsnap.rendering.TextureResolver;
-import com.kierenboal.npcsnap.state.FrameRenderableTracker;
-import com.kierenboal.npcsnap.rendering.BuiltFaces;
-import com.kierenboal.npcsnap.rendering.FaceDraw;
-import com.kierenboal.npcsnap.rendering.PreparedDraw;
-import com.kierenboal.npcsnap.rendering.OwnedModel;
-import com.kierenboal.npcsnap.rendering.TextureSample;
-import com.kierenboal.npcsnap.rendering.TextureUvs;
-import com.kierenboal.npcsnap.rendering.VerticalAnchor;
-import com.kierenboal.npcsnap.state.SpriteCacheKey;
-import com.kierenboal.npcsnap.state.SpriteCache;
-import com.kierenboal.npcsnap.state.RenderMetrics;
+import com.kierenboal.npcsnap.features.*;
+import com.kierenboal.npcsnap.export.*;
+import com.kierenboal.npcsnap.occlusion.*;
+import com.kierenboal.npcsnap.rendering.*;
+import com.kierenboal.npcsnap.state.*;
 import com.kierenboal.npcsnap.state.RenderMetrics.Timer;
-import com.kierenboal.npcsnap.state.RedrawReason;
-import com.kierenboal.npcsnap.state.UpdateQueue;
-import com.kierenboal.npcsnap.state.UpdateScheduler;
-import com.kierenboal.npcsnap.state.UpdateScore;
-import com.kierenboal.npcsnap.state.UpdateState;
-import com.kierenboal.npcsnap.state.SpriteVisibility;
-import com.kierenboal.npcsnap.state.CachedBillboard;
-import com.kierenboal.npcsnap.state.FrameUpdatePlan;
-import com.kierenboal.npcsnap.state.QueuedTarget;
-import com.kierenboal.npcsnap.state.UpdateSnapshot;
 import com.kierenboal.npcsnap.targeting.SceneDrawCallbacks.OverlayAccess;
-import com.kierenboal.npcsnap.targeting.ActorStackTracker;
-import com.kierenboal.npcsnap.targeting.ClassificationDebug;
-import com.kierenboal.npcsnap.targeting.ActorDrawOrderTracker;
-import com.kierenboal.npcsnap.targeting.InteractionState;
-import com.kierenboal.npcsnap.targeting.HoverTargets;
-import com.kierenboal.npcsnap.targeting.SpriteTarget;
-import com.kierenboal.npcsnap.targeting.BillboardTargetEligibility;
-import com.kierenboal.npcsnap.targeting.TargetKey;
-import com.kierenboal.npcsnap.targeting.TargetType;
-import com.kierenboal.npcsnap.targeting.ObjectClassification;
-import com.kierenboal.npcsnap.targeting.CollectedCandidates;
-import com.kierenboal.npcsnap.targeting.EffectDedupKey;
-import com.kierenboal.npcsnap.targeting.ObjectClassifier;
-import com.kierenboal.npcsnap.targeting.RenderablePart;
-import com.kierenboal.npcsnap.targeting.ObjectObservation;
-import com.kierenboal.npcsnap.targeting.ObjectObservationBuilder;
-import com.kierenboal.npcsnap.targeting.OccupiedTileKey;
-import com.kierenboal.npcsnap.targeting.WorldViewCoordinates;
-import com.kierenboal.npcsnap.targeting.WorldViewVisibility;
+import com.kierenboal.npcsnap.targeting.*;
 
 import java.awt.Color;
 import java.awt.Dimension;
@@ -99,42 +18,10 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import javax.inject.Inject;
-import net.runelite.api.Actor;
-import net.runelite.api.Hitsplat;
-import net.runelite.api.ActorSpotAnim;
-import net.runelite.api.Client;
-import net.runelite.api.GameState;
-import net.runelite.api.GraphicsObject;
-import net.runelite.api.Model;
-import net.runelite.api.GameObject;
-import com.kierenboal.npcsnap.targeting.SceneryCategories;
-import com.kierenboal.npcsnap.targeting.SceneryCategory;
-import com.kierenboal.npcsnap.targeting.StaticScenerySprites;
-import net.runelite.api.NPC;
-import net.runelite.api.Perspective;
-import net.runelite.api.Point;
-import net.runelite.api.Player;
-import net.runelite.api.Projectile;
-import net.runelite.api.Renderable;
-import net.runelite.api.Scene;
-import net.runelite.api.MenuEntry;
-import net.runelite.api.Tile;
-import net.runelite.api.ItemLayer;
-import net.runelite.api.TileItem;
-import net.runelite.api.TileObject;
-import net.runelite.api.WorldView;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.overlay.Overlay;
@@ -757,7 +644,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		int actionAnimation = actor.getAnimation();
 		boolean poseAnimation = actionAnimation < 0;
 		int animationId = poseAnimation ? actor.getPoseAnimation() : actionAnimation;
-		net.runelite.api.Animation animation = animationId >= 0 ? client.loadAnimation(animationId) : null;
+		Animation animation = animationId >= 0 ? client.loadAnimation(animationId) : null;
 		int totalFrames = animation != null
 			? Math.max(animation.getNumFrames(), animation.getDuration())
 			: 1;
@@ -990,7 +877,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		}
 	}
 
-	void observeOcclusionTile(net.runelite.api.Tile tile, TileObject object)
+	void observeOcclusionTile(Tile tile, TileObject object)
 	{
 		if (object != null) worldOcclusionCollector.observeTileChange(tile, object);
 	}
@@ -1199,7 +1086,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 					entry.bottomY = live.model.getBottomY();
 				}
 				FrameUpdatePlan plan = new FrameUpdatePlan(entry.state.qualityScale, false, entry.state, snapshot,
-					cycle, 1, settings.qualityScale, settings.minimumInterval);
+					cycle, settings.qualityScale, settings.minimumInterval);
 				plan.forceStateChangeRedraw = urgent || entry.state.hasCaptureException(snapshot, settings.resizePercent);
 				result = renderRenderableBillboard(live, plan, shadowTypeFor(target));
 				if (plan.isCompleted()) entry.signature = signature;
@@ -2004,7 +1891,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				updateState,
 				snapshot,
 				gameCycle,
-				baseRefreshInterval,
 				settings.qualityScale,
 				settings.minimumInterval));
 			FrameUpdatePlan plan = frameUpdatePlans.get(key);
@@ -3128,7 +3014,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 
 		if (request.renderable instanceof Actor)
 			debug.recordActorFrames((Actor) request.renderable, request.animationId, request.animationFrame,
-				cached.key.animationFrame, request.poseAnimationFrame, cached.key.poseAnimationFrame);
+				cached.key.animationFrame);
 		DrawGeometry geometry = reusableGeometry != null ? reusableGeometry
 			: buildCachedDrawGeometry(request, cached);
 		if (geometry == null) return null;

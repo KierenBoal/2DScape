@@ -1,20 +1,10 @@
 package com.kierenboal.npcsnap.rendering;
 
-import com.kierenboal.npcsnap.features.TrackedGroundItem;
 import com.kierenboal.npcsnap.targeting.RenderablePart;
 import com.kierenboal.npcsnap.targeting.ObjectObservation;
 import com.kierenboal.npcsnap.targeting.WorldViewCoordinates;
 
-import net.runelite.api.Actor;
-import net.runelite.api.ActorSpotAnim;
-import net.runelite.api.Client;
-import net.runelite.api.Constants;
-import net.runelite.api.GraphicsObject;
-import net.runelite.api.Perspective;
-import net.runelite.api.Projectile;
-import net.runelite.api.Point;
-import net.runelite.api.TileItem;
-import net.runelite.api.WorldView;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 
 public final class SceneProjection
@@ -261,19 +251,6 @@ public final class SceneProjection
 			EffectGeometry.actorSpotVerticalOffset(spot) + spot.getModelHeight() / 2d);
 	}
 
-	public double depth(TileItem item, TrackedGroundItem groundItem)
-	{
-		if (groundItem == null)
-		{
-			return Double.NEGATIVE_INFINITY;
-		}
-
-		return cameraDistance(
-			groundItem.localPoint,
-			groundItem.plane,
-			groundItem.verticalOffset + (item.getModelHeight() / 2.0));
-	}
-
 	public double depth(ObjectObservation observed)
 	{
 		double nearest = Double.POSITIVE_INFINITY;
@@ -287,9 +264,9 @@ public final class SceneProjection
 			// Sort scenery by its fixed world origin, independently of the live
 			// animated height while a previously captured sprite is displayed.
 			double distance;
-			if (part.localPoint.getWorldView() != net.runelite.api.WorldView.TOPLEVEL)
+			if (part.localPoint.getWorldView() != WorldView.TOPLEVEL)
 			{
-				net.runelite.api.WorldView view = client.getWorldView(part.localPoint.getWorldView());
+				WorldView view = client.getWorldView(part.localPoint.getWorldView());
 				WorldViewCoordinates.ResolvedLocation location = WorldViewCoordinates.resolvePart(client, view, part);
 				if (location == null) continue;
 				distance = cameraDistance(location.mainPoint.getX(), location.mainPoint.getY(), location.height);

@@ -5,21 +5,7 @@ import lombok.RequiredArgsConstructor;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
 
-import net.runelite.api.Actor;
-import net.runelite.api.ActorSpotAnim;
-import net.runelite.api.Client;
-import net.runelite.api.DynamicObject;
-import net.runelite.api.DecorativeObject;
-import net.runelite.api.GameObject;
-import net.runelite.api.GraphicsObject;
-import net.runelite.api.GroundObject;
-import net.runelite.api.NPC;
-import net.runelite.api.Player;
-import net.runelite.api.Projectile;
-import net.runelite.api.Renderable;
-import net.runelite.api.TileItem;
-import net.runelite.api.TileObject;
-import net.runelite.api.WallObject;
+import net.runelite.api.*;
 
 public final class ObjectClassifier
 {
@@ -32,7 +18,7 @@ public final class ObjectClassifier
 	{
 	}
 
-	public static ClassificationDecision classifyDecision(Object object, Client client)
+	public static ClassificationDecision classifyDecision(Object object)
 	{
 		if (object == null)
 		{
@@ -66,7 +52,7 @@ public final class ObjectClassifier
 
 		if (object instanceof TileObject)
 		{
-			return classifyTileObjectDecision((TileObject) object, client);
+			return classifyTileObjectDecision((TileObject) object);
 		}
 
 		if (object instanceof Renderable)
@@ -92,12 +78,12 @@ public final class ObjectClassifier
 		return ClassificationDecision.of(ObjectClassification.OBJECT, "renderable defaulted to OBJECT");
 	}
 
-	public static ObjectClassification classifyTileObject(TileObject tileObject, Client client)
+	public static ObjectClassification classifyTileObject(TileObject tileObject)
 	{
-		return classifyTileObjectDecision(tileObject, client).classification;
+		return classifyTileObjectDecision(tileObject).classification;
 	}
 
-	public static ClassificationDecision classifyTileObjectDecision(TileObject object, Client client)
+	public static ClassificationDecision classifyTileObjectDecision(TileObject object)
 	{
 		if (object == null) return ClassificationDecision.of(ObjectClassification.UNKNOWN, "tileObject == null");
 		TileObjectKind kind = tileObjectKind(object);

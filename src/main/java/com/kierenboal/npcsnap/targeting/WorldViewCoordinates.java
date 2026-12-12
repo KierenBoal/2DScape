@@ -2,12 +2,7 @@ package com.kierenboal.npcsnap.targeting;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import net.runelite.api.Actor;
-import net.runelite.api.Client;
-import net.runelite.api.Perspective;
-import net.runelite.api.Projection;
-import net.runelite.api.WorldEntity;
-import net.runelite.api.WorldView;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 
 /** Resolves nested-world-view coordinates (used by sailing) into the top-level scene. */

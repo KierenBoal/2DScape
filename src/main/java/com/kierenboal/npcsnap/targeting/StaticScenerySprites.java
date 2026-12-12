@@ -9,14 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-import net.runelite.api.Constants;
-import net.runelite.api.GameObject;
-import net.runelite.api.Model;
-import net.runelite.api.Point;
-import net.runelite.api.Renderable;
-import net.runelite.api.Scene;
-import net.runelite.api.Tile;
-import net.runelite.api.TileObject;
+import net.runelite.api.*;
 import net.runelite.api.hooks.DrawCallbacks;
 
 /** Tracks the static placements that the GPU uploader has agreed to suppress. */

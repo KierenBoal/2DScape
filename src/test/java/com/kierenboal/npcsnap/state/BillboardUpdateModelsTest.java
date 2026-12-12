@@ -59,7 +59,7 @@ public class BillboardUpdateModelsTest
 	public void detectsViewChangesIndependentlyFromModelAndAnimation()
 	{
 		UpdateState state = new UpdateState(1.0d);
-		state.advance(0, 8, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
+		state.advance(0, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
 
 		UpdateSnapshot viewChanged = new UpdateSnapshot(100d, 100L, 10, 20, 30, 41, false);
 
@@ -94,7 +94,7 @@ public class BillboardUpdateModelsTest
 	public void viewChangeReceivesPriorityBump()
 	{
 		UpdateState state = new UpdateState(1.0d);
-		state.advance(0, 8, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
+		state.advance(0, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
 
 		double score = state.changeScore(snapshot(100L, 10, 20, 30, 41));
 
@@ -105,7 +105,7 @@ public class BillboardUpdateModelsTest
 	public void modelPriorityPersistsUntilRedraw()
 	{
 		UpdateState state = new UpdateState(1.0d);
-		state.advance(0, 8, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
+		state.advance(0, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
 		UpdateSnapshot changed = snapshot(100L, 10, 21, 30, 40);
 		state.observe(changed);
 
@@ -118,7 +118,7 @@ public class BillboardUpdateModelsTest
 	public void animationPriorityPersistsUntilRedraw()
 	{
 		UpdateState state = new UpdateState(1.0d);
-		state.advance(0, 8, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
+		state.advance(0, 1.0d, snapshot(100L, 10, 20, 30, 40), 1);
 		UpdateSnapshot changed = snapshot(100L, 11, 20, 30, 40);
 		state.observe(changed);
 
@@ -139,7 +139,7 @@ public class BillboardUpdateModelsTest
 	public void queuedPlanDoesNotAdvanceStateBeforeSuccessfulRender()
 	{
 		UpdateState state = new UpdateState(0.5d);
-		new FrameUpdatePlan(0.5d, false, state, snapshot(100L, 10, 20, 30, 40), 10, 8, 1.0d, 1);
+		new FrameUpdatePlan(0.5d, false, state, snapshot(100L, 10, 20, 30, 40), 10, 1.0d, 1);
 
 		assertEquals(64, state.cyclesSinceRedraw(20));
 		assertTrue(state.isReady(10, true));
@@ -149,7 +149,7 @@ public class BillboardUpdateModelsTest
 	public void successfulRenderPlanAdvancesState()
 	{
 		UpdateState state = new UpdateState(0.5d);
-		FrameUpdatePlan plan = new FrameUpdatePlan(0.5d, false, state, snapshot(100L, 10, 20, 30, 40), 10, 8, 1.0d, 1);
+		FrameUpdatePlan plan = new FrameUpdatePlan(0.5d, false, state, snapshot(100L, 10, 20, 30, 40), 10, 1.0d, 1);
 
 		plan.markRedrawSucceeded();
 

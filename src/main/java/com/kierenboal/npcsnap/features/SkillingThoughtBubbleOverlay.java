@@ -18,12 +18,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import javax.inject.Inject;
-import net.runelite.api.Client;
-import net.runelite.api.Perspective;
-import net.runelite.api.Player;
-import net.runelite.api.Point;
-import net.runelite.api.Skill;
-import net.runelite.api.SpriteID;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.gameval.SpriteID.IconStat50x50;
 import net.runelite.api.gameval.SpriteID.Staticons2;
@@ -101,7 +96,7 @@ public class SkillingThoughtBubbleOverlay
 			return;
 		}
 
-		float alpha = animation.bubbleAlpha(activeSkills, nowMillis);
+		float alpha = animation.bubbleProgress(nowMillis);
 		if (alpha <= 0.0f)
 		{
 			return;
@@ -185,7 +180,7 @@ public class SkillingThoughtBubbleOverlay
 		int bubbleWidth = Math.max(MIN_BUBBLE_SIZE, iconsWidth + (BUBBLE_PADDING * 2));
 		int bubbleHeight = MIN_BUBBLE_SIZE;
 		double time = nowMillis / 1000.0d;
-		float introProgress = animation.introProgress(activeSkills, nowMillis);
+		float introProgress = animation.bubbleProgress(nowMillis);
 		BubblePlacement restingPlacement = chooseBubblePlacement(player, anchor, bubbleWidth, bubbleHeight, bubbleTransform);
 		BubblePlacement animatedPlacement = interpolatePlacement(anchor, restingPlacement, bubbleWidth, bubbleHeight, introProgress);
 		int bubbleX = animatedPlacement.x + (int) Math.round(Math.sin(time * 1.2d) * 1.2d);

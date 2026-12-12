@@ -19,38 +19,10 @@ import java.awt.Color;
 import javax.inject.Inject;
 import javax.inject.Named;
 import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.Actor;
-import net.runelite.api.ChatMessageType;
-import net.runelite.api.Client;
-import net.runelite.api.GameState;
-import net.runelite.api.KeyCode;
-import net.runelite.api.MenuAction;
-import net.runelite.api.MenuEntry;
-import net.runelite.api.Player;
-import net.runelite.api.Renderable;
-import net.runelite.api.Scene;
-import net.runelite.api.TileObject;
-import net.runelite.api.WorldType;
-import net.runelite.api.WorldView;
+import net.runelite.api.*;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarbitID;
-import net.runelite.api.events.BeforeRender;
-import net.runelite.api.events.ClientTick;
-import net.runelite.api.events.GameStateChanged;
-import net.runelite.api.events.GameTick;
-import net.runelite.api.events.HitsplatApplied;
-import net.runelite.api.events.InteractingChanged;
-import net.runelite.api.events.ItemDespawned;
-import net.runelite.api.events.ItemQuantityChanged;
-import net.runelite.api.events.ItemSpawned;
-import net.runelite.api.events.MenuOptionClicked;
-import net.runelite.api.events.MenuEntryAdded;
-import net.runelite.api.events.MenuOpened;
-import net.runelite.api.events.NpcDespawned;
-import net.runelite.api.events.PlayerDespawned;
-import net.runelite.api.events.StatChanged;
-import net.runelite.api.events.VarbitChanged;
-import net.runelite.api.events.WorldChanged;
+import net.runelite.api.events.*;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.callback.RenderCallback;
 import net.runelite.client.callback.RenderCallbackManager;
@@ -682,18 +654,18 @@ public class NpcSnapPlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onNpcSpawned(net.runelite.api.events.NpcSpawned event)
+	public void onNpcSpawned(NpcSpawned event)
 	{
 		onActorSpawned(event.getNpc());
 	}
 
 	@Subscribe
-	public void onPlayerSpawned(net.runelite.api.events.PlayerSpawned event)
+	public void onPlayerSpawned(PlayerSpawned event)
 	{
 		onActorSpawned(event.getPlayer());
 	}
 
-	private void onActorSpawned(net.runelite.api.Actor actor)
+	private void onActorSpawned(Actor actor)
 	{
 		if (active && client.getLocalPlayer() != null && client.getLocalPlayer().getInteracting() == actor)
 			billboardOverlay.onLocalPlayerInteractionChanged(actor, client.getTickCount());
@@ -707,7 +679,7 @@ public class NpcSnapPlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onWorldViewUnloaded(net.runelite.api.events.WorldViewUnloaded event)
+	public void onWorldViewUnloaded(WorldViewUnloaded event)
 	{
 		if (!active) return;
 		sceneVisibility.unload(event.getWorldView().getScene());
@@ -715,7 +687,7 @@ public class NpcSnapPlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onGameObjectSpawned(net.runelite.api.events.GameObjectSpawned event)
+	public void onGameObjectSpawned(GameObjectSpawned event)
 	{
 		if (!active) return;
         modelCompatibility.track(event.getGameObject());
@@ -724,7 +696,7 @@ public class NpcSnapPlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onGameObjectDespawned(net.runelite.api.events.GameObjectDespawned event)
+	public void onGameObjectDespawned(GameObjectDespawned event)
 	{
 		if (!active) return;
 		billboardOverlay.clearObjectInteraction(event.getGameObject());
@@ -734,14 +706,14 @@ public class NpcSnapPlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onGroundObjectSpawned(net.runelite.api.events.GroundObjectSpawned event)
+	public void onGroundObjectSpawned(GroundObjectSpawned event)
 	{
 		if (!active) return;
 		billboardOverlay.observeOcclusionTile(event.getTile(), event.getGroundObject());
 	}
 
 	@Subscribe
-	public void onGroundObjectDespawned(net.runelite.api.events.GroundObjectDespawned event)
+	public void onGroundObjectDespawned(GroundObjectDespawned event)
 	{
 		if (!active) return;
 		billboardOverlay.clearObjectInteraction(event.getGroundObject());
@@ -749,14 +721,14 @@ public class NpcSnapPlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onWallObjectSpawned(net.runelite.api.events.WallObjectSpawned event)
+	public void onWallObjectSpawned(WallObjectSpawned event)
 	{
 		if (!active) return;
 		billboardOverlay.observeOcclusionTile(event.getTile(), event.getWallObject());
 	}
 
 	@Subscribe
-	public void onWallObjectDespawned(net.runelite.api.events.WallObjectDespawned event)
+	public void onWallObjectDespawned(WallObjectDespawned event)
 	{
 		if (!active) return;
 		billboardOverlay.clearObjectInteraction(event.getWallObject());
@@ -764,7 +736,7 @@ public class NpcSnapPlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onDecorativeObjectSpawned(net.runelite.api.events.DecorativeObjectSpawned event)
+	public void onDecorativeObjectSpawned(DecorativeObjectSpawned event)
 	{
 		if (!active) return;
         modelCompatibility.track(event.getDecorativeObject());
@@ -772,7 +744,7 @@ public class NpcSnapPlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onDecorativeObjectDespawned(net.runelite.api.events.DecorativeObjectDespawned event)
+	public void onDecorativeObjectDespawned(DecorativeObjectDespawned event)
 	{
 		if (!active) return;
 		billboardOverlay.clearObjectInteraction(event.getDecorativeObject());
@@ -964,7 +936,7 @@ public class NpcSnapPlugin extends Plugin
 
 	private void seedCurrentSkillXp()
 	{
-		for (net.runelite.api.Skill skill : skillingActivityTracker.getTrackedSkills())
+		for (Skill skill : skillingActivityTracker.getTrackedSkills())
 		{
 			skillingActivityTracker.seedXp(skill, client.getSkillExperience(skill));
 		}

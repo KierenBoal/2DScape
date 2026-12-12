@@ -12,7 +12,7 @@ public class BillboardUpdateScoreTest
 		UpdateState state = new UpdateState(1d);
 		UpdateSnapshot initial = snapshot(100d);
 		state.observe(initial);
-		state.advance(1, 1, 1d, initial, 1);
+		state.advance(1, 1d, initial, 1);
 		UpdateSnapshot changed = new UpdateSnapshot(100d, 2, 2, 99, 2, 2, true);
 		double ordinary = UpdateScore.compute(false, false, true, true, true,
 			state, changed, 100, 0);

@@ -10,21 +10,16 @@ import java.util.function.Supplier;
 import java.util.function.Consumer;
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.experimental.Delegate;
-import net.runelite.api.Client;
-import net.runelite.api.GameState;
-import net.runelite.api.GameObject;
-import net.runelite.api.Projection;
-import net.runelite.api.Scene;
-import net.runelite.api.Model;
-import net.runelite.api.Renderable;
-import net.runelite.api.TileObject;
-import net.runelite.api.WorldView;
+import net.runelite.api.*;
 import net.runelite.api.hooks.DrawCallbacks;
 import net.runelite.client.callback.ClientThread;
 
 /** Reads the same floor range and roof groups that the renderer receives. */
 @Singleton
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class SceneVisibility
 {
 	private final Supplier<DrawCallbacks> callbackReader;
@@ -47,18 +42,6 @@ public final class SceneVisibility
 	SceneVisibility(Supplier<DrawCallbacks> reader, Consumer<DrawCallbacks> writer)
 	{
 		this(reader, writer, () -> GameState.LOGGED_IN, task -> task.getAsBoolean());
-	}
-
-	SceneVisibility(
-		Supplier<DrawCallbacks> reader,
-		Consumer<DrawCallbacks> writer,
-		Supplier<GameState> gameStateReader,
-		Consumer<BooleanSupplier> clientThreadInvoker)
-	{
-		this.callbackReader = reader;
-		this.callbackWriter = writer;
-		this.gameStateReader = gameStateReader;
-		this.clientThreadInvoker = clientThreadInvoker;
 	}
 
 	public void beginFrame()
@@ -104,9 +87,9 @@ public final class SceneVisibility
             if (state == null) state = previousSnapshots.get(scene);
         }
         if (state == null) return false;
-        int offset = view.isTopLevel() ? (net.runelite.api.Constants.EXTENDED_SCENE_SIZE - net.runelite.api.Constants.SCENE_SIZE) / 2 : 0;
-        int x = (object.getX() >> net.runelite.api.Perspective.LOCAL_COORD_BITS) + offset;
-        int y = (object.getY() >> net.runelite.api.Perspective.LOCAL_COORD_BITS) + offset;
+        int offset = view.isTopLevel() ? (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2 : 0;
+        int x = (object.getX() >> Perspective.LOCAL_COORD_BITS) + offset;
+        int y = (object.getY() >> Perspective.LOCAL_COORD_BITS) + offset;
         int plane = object.getPlane();
         int[][][] roofs = scene.getRoofs();
         int roof = roofs != null && plane >= 0 && plane < roofs.length && x >= 0 && x < roofs[plane].length
@@ -270,9 +253,9 @@ public final class SceneVisibility
 				snapshot.zbufRenderer = true;
 				// Static models retain their persistent geometry cache. Actors/effects
 				// never become scenery occluders, so do not copy their animation pools.
-				if (renderable instanceof Model || renderable instanceof net.runelite.api.Actor
-					|| renderable instanceof net.runelite.api.ActorSpotAnim || renderable instanceof net.runelite.api.GraphicsObject
-					|| renderable instanceof net.runelite.api.Projectile || renderable instanceof net.runelite.api.TileItem) return;
+				if (renderable instanceof Model || renderable instanceof Actor
+					|| renderable instanceof ActorSpotAnim || renderable instanceof GraphicsObject
+					|| renderable instanceof Projectile || renderable instanceof TileItem) return;
 				Snapshot previous;
 				synchronized (snapshots)
 				{

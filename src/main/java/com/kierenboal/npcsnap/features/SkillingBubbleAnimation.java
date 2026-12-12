@@ -60,12 +60,7 @@ public final class SkillingBubbleAnimation
 		return new ArrayList<>(icons.keySet());
 	}
 
-	public float bubbleAlpha(List<Skill> activeSkills, long nowMillis)
-	{
-		return introProgress(activeSkills, nowMillis);
-	}
-
-	public float introProgress(List<Skill> activeSkills, long nowMillis)
+	public float bubbleProgress(long nowMillis)
 	{
 		advance(nowMillis);
 		return ease(visibility);

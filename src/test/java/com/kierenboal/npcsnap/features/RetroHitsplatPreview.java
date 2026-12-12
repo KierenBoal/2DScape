@@ -114,7 +114,7 @@ public final class RetroHitsplatPreview
 				{
 					g.drawString("No wiki reference", 280, y + 28);
 					g.drawString("Synthetic ID", 280, y + 47);
-					Color color = RetroHitsplatRenderer.fill(row.type, amount);
+					Color color = RetroHitsplatRenderer.fill(row.type);
 					g.drawString(String.format("RGB %d, %d, %d", color.getRed(), color.getGreen(), color.getBlue()), 535, y + 34);
 				}
 				if (row.tinted >= 0)
@@ -163,7 +163,7 @@ public final class RetroHitsplatPreview
 				g.fillRect(x, y, 270, 150);
 				g.setColor(Color.WHITE);
 				g.drawString(type + "  " + RetroHitsplatRenderer.unknownShape(type), x + 12, y + 19);
-				Color color = RetroHitsplatRenderer.fill(type, 8);
+				Color color = RetroHitsplatRenderer.fill(type);
 				g.setColor(new Color(0xAAB0BB));
 				g.drawString(String.format("RGB %d, %d, %d", color.getRed(), color.getGreen(), color.getBlue()), x + 12, y + 36);
 				BufferedImage large = render(type, 8, 32);
@@ -220,7 +220,7 @@ public final class RetroHitsplatPreview
 		try
 		{
 			g.setFont(FontManager.getRunescapeFont());
-			boolean unknown = RetroHitsplatRenderer.style(type, amount) == RetroHitsplatRenderer.Style.UNKNOWN;
+			boolean unknown = RetroHitsplatRenderer.style(type) == RetroHitsplatRenderer.Style.UNKNOWN;
 			int height = unknown
 				? Math.max(30, g.getFontMetrics().stringWidth(Integer.toString(amount)) + 22) : 30;
 			int canvasWidth = unknown ? Math.max(width, RetroHitsplatRenderer.unknownWidth(type,

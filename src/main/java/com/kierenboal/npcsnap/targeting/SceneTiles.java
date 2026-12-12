@@ -2,12 +2,7 @@ package com.kierenboal.npcsnap.targeting;
 
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import net.runelite.api.Client;
-import net.runelite.api.GameObject;
-import net.runelite.api.ObjectComposition;
-import net.runelite.api.Scene;
-import net.runelite.api.Tile;
-import net.runelite.api.TileObject;
+import net.runelite.api.*;
 
 /** Looks up scene tiles and traverses initial scene snapshots. */
 public final class SceneTiles

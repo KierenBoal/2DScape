@@ -2,12 +2,7 @@ package com.kierenboal.npcsnap.occlusion;
 
 import lombok.RequiredArgsConstructor;
 import com.kierenboal.npcsnap.rendering.RenderRequest;
-import net.runelite.api.Actor;
-import net.runelite.api.GameObject;
-import net.runelite.api.TileItem;
-import net.runelite.api.TileObject;
-import net.runelite.api.Perspective;
-import net.runelite.api.Point;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 
 /** Immutable per-draw terrain exclusion. It never removes geometry from the shared mask. */

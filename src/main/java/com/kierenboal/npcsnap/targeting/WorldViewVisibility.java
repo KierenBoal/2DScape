@@ -4,11 +4,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import net.runelite.api.Actor;
-import net.runelite.api.Client;
-import net.runelite.api.Scene;
-import net.runelite.api.WorldEntity;
-import net.runelite.api.WorldView;
+import net.runelite.api.*;
 import net.runelite.client.callback.RenderCallbackManager;
 
 /** Keeps sprites on a boat subject to the visibility of their parent scene. */

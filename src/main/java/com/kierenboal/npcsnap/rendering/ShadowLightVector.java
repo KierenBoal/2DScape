@@ -1,22 +1,18 @@
 package com.kierenboal.npcsnap.rendering;
 
 import com.kierenboal.npcsnap.ShadowLighting;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import net.runelite.api.Perspective;
 import net.runelite.api.coords.LocalPoint;
 
 /** World-space shadow displacement per unit of silhouette height. */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ShadowLightVector
 {
 	public static final ShadowLightVector CENTERED = new ShadowLightVector(0,0,false);
 	public final double x, y;
 	private final boolean pointLight;
-
-	private ShadowLightVector(double x, double y, boolean pointLight)
-	{
-		this.x = x;
-		this.y = y;
-		this.pointLight = pointLight;
-	}
 
 	public ShadowLightVector view(double yaw)
 	{

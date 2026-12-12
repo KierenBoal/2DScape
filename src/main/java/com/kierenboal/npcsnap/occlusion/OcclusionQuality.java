@@ -1,5 +1,8 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 public enum OcclusionQuality
 {
 	OFF(0, Integer.MAX_VALUE),
@@ -9,12 +12,6 @@ public enum OcclusionQuality
 
 	private final int sampleStep;
 	private final int vertexStride;
-
-	OcclusionQuality(int sampleStep, int vertexStride)
-	{
-		this.sampleStep = sampleStep;
-		this.vertexStride = vertexStride;
-	}
 
 	public int sampleStep()
 	{

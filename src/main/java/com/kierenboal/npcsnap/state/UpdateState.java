@@ -116,7 +116,7 @@ public final class UpdateState
 		nextEligibleGameCycle = gameCycle + Math.max(1, baseRefreshInterval);
 	}
 
-	public void advance(int gameCycle, int baseRefreshInterval, double fullQualityScale, UpdateSnapshot snapshot, double minimumAnimatedRedrawInterval)
+	public void advance(int gameCycle, double fullQualityScale, UpdateSnapshot snapshot, double minimumAnimatedRedrawInterval)
 	{
 		double clampedFullQuality = RenderQuality.clamp(fullQualityScale);
 		double clampedCurrentQuality = Math.max(RenderQuality.MIN_RENDER_QUALITY, Math.min(clampedFullQuality, qualityScale));

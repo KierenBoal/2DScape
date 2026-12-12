@@ -36,7 +36,7 @@ public class BillboardRedrawReasonTest
 	@Test
 	public void combinesForcedAndCacheReasonsWithoutDuplicatesAndFormatsWithCommas()
 	{
-		FrameUpdatePlan plan = new FrameUpdatePlan(1, true, null, null, 10, 1, 1, 1);
+		FrameUpdatePlan plan = new FrameUpdatePlan(1, true, null, null, 10, 1, 1);
 		CachedBillboard displayed = cached(key(1, 5, 2, 6, false, 100, 0, 0));
 		plan.redrawReasons.addAll(RedrawReason.cacheChanges(displayed,
 			key(3, 6, 2, 6, true, 100, 0, 0), bounds, 20));

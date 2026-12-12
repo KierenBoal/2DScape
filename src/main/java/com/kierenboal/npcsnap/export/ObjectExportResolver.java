@@ -1,12 +1,7 @@
 package com.kierenboal.npcsnap.export;
 
 import com.kierenboal.npcsnap.targeting.SceneTiles;
-import net.runelite.api.Client;
-import net.runelite.api.GameObject;
-import net.runelite.api.Point;
-import net.runelite.api.Tile;
-import net.runelite.api.TileObject;
-import net.runelite.api.WorldView;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 
 public final class ObjectExportResolver

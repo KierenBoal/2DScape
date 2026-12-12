@@ -6,15 +6,7 @@ import com.kierenboal.npcsnap.rendering.RenderRequest;
 import com.kierenboal.npcsnap.rendering.ModelBounds;
 import com.kierenboal.npcsnap.rendering.OwnedModel;
 import lombok.RequiredArgsConstructor;
-import net.runelite.api.Actor;
-import net.runelite.api.NPC;
-import net.runelite.api.PlayerComposition;
-import net.runelite.api.Player;
-import net.runelite.api.TileItem;
-import net.runelite.api.Projectile;
-import net.runelite.api.GraphicsObject;
-import net.runelite.api.Animation;
-import net.runelite.api.Model;
+import net.runelite.api.*;
 import java.util.Arrays;
 import net.runelite.api.coords.LocalPoint;
 

@@ -2,15 +2,7 @@ package com.kierenboal.npcsnap.targeting;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.runelite.api.Actor;
-import net.runelite.api.DecorativeObject;
-import net.runelite.api.GameObject;
-import net.runelite.api.GroundObject;
-import net.runelite.api.Projectile;
-import net.runelite.api.Renderable;
-import net.runelite.api.TileItem;
-import net.runelite.api.TileObject;
-import net.runelite.api.WallObject;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 
 public final class ObjectObservationBuilder

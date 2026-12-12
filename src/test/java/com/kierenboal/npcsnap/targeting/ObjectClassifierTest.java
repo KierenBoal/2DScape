@@ -32,7 +32,7 @@ public class ObjectClassifierTest
 		DynamicObject dynamicObject = proxy(DynamicObject.class);
 		GroundObject groundObject = proxy(GroundObject.class, method("getRenderable", dynamicObject));
 
-		Assert.assertEquals(ObjectClassification.UNKNOWN, ObjectClassifier.classifyTileObject(groundObject, null));
+		Assert.assertEquals(ObjectClassification.UNKNOWN, ObjectClassifier.classifyTileObject(groundObject));
 	}
 
 	@Test
@@ -41,7 +41,7 @@ public class ObjectClassifierTest
 		GraphicsObject graphicsObject = proxy(GraphicsObject.class);
 		GroundObject groundObject = proxy(GroundObject.class, method("getRenderable", graphicsObject));
 
-		Assert.assertEquals(ObjectClassification.EFFECT, ObjectClassifier.classifyTileObject(groundObject, null));
+		Assert.assertEquals(ObjectClassification.EFFECT, ObjectClassifier.classifyTileObject(groundObject));
 	}
 
 	@Test
@@ -49,7 +49,7 @@ public class ObjectClassifierTest
 	{
 		Renderable dynamicObject = proxy(DynamicObject.class);
 
-		Assert.assertEquals(ObjectClassification.OBJECT, ObjectClassifier.classifyDecision(dynamicObject, null).classification);
+		Assert.assertEquals(ObjectClassification.OBJECT, ObjectClassifier.classifyDecision(dynamicObject).classification);
 	}
 
 	@Test
@@ -61,7 +61,7 @@ public class ObjectClassifierTest
 		{
 			WallObject wall = proxy(WallObject.class, method("getRenderable1", first),
 				methodSupplier("getRenderable2", () -> { secondReads.incrementAndGet(); return effect; }));
-			ObjectClassifier.ClassificationDecision decision = ObjectClassifier.classifyTileObjectDecision(wall, null);
+			ObjectClassifier.ClassificationDecision decision = ObjectClassifier.classifyTileObjectDecision(wall);
 			Assert.assertEquals(ObjectClassification.EFFECT, decision.classification);
 			Assert.assertEquals("tileObject instanceof WallObject && hasEffectLikeRenderable", decision.reason);
 		}
@@ -73,7 +73,7 @@ public class ObjectClassifierTest
 	{
 		GraphicsObject effect = proxy(GraphicsObject.class);
 		DecorativeObject decoration = proxy(DecorativeObject.class, method("getRenderable", effect));
-		Assert.assertEquals(ObjectClassification.UNKNOWN, ObjectClassifier.classifyTileObject(decoration, null));
+		Assert.assertEquals(ObjectClassification.UNKNOWN, ObjectClassifier.classifyTileObject(decoration));
 		List<RenderablePart> parts = new ArrayList<>();
 		parts.add(null);
 		parts.add(new RenderablePart(effect, new LocalPoint(128, 128), 0, 0));

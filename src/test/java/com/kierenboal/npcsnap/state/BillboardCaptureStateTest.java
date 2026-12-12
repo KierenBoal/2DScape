@@ -13,8 +13,8 @@ public class BillboardCaptureStateTest
 	public void missedDeadlinesSkipCatchupBurstsAndKeepTheFractionalPhase()
 	{
 		UpdateState state = new UpdateState(1);
-		state.advance(0, 1, 1, snapshot(1, 1, 100), 12.5);
-		state.advance(40, 1, 1, snapshot(1, 2, 100), 12.5);
+		state.advance(0, 1, snapshot(1, 1, 100), 12.5);
+		state.advance(40, 1, snapshot(1, 2, 100), 12.5);
 		assertFalse(state.isReady(40, true));
 		assertFalse(state.isReady(49, true));
 		assertTrue(state.isReady(50, true));
@@ -24,8 +24,8 @@ public class BillboardCaptureStateTest
 	public void forcedCaptureRestartsTheFractionalDeadlineAndCommitsOnlyOnce()
 	{
 		UpdateState state = new UpdateState(1);
-		state.advance(0, 1, 1, snapshot(1, 1, 100), 12.5);
-		FrameUpdatePlan forced = new FrameUpdatePlan(1, true, state, snapshot(1, 2, 160), 3, 1, 1, 12.5);
+		state.advance(0, 1, snapshot(1, 1, 100), 12.5);
+		FrameUpdatePlan forced = new FrameUpdatePlan(1, true, state, snapshot(1, 2, 160), 3, 1, 12.5);
 		forced.markRedrawSucceeded();
 		assertFalse(state.isReady(15, true));
 		assertTrue(state.isReady(16, true));
@@ -37,7 +37,7 @@ public class BillboardCaptureStateTest
 	public void multipartFailureAndRepeatedPartSuccessCannotCommitTheGroup()
 	{
 		UpdateState state = new UpdateState(1);
-		FrameUpdatePlan plan = new FrameUpdatePlan(1, false, state, snapshot(1, 1, 100), 0, 1, 1, 25);
+		FrameUpdatePlan plan = new FrameUpdatePlan(1, false, state, snapshot(1, 1, 100), 0, 1, 25);
 		Renderable first = proxy(Renderable.class), second = proxy(Renderable.class);
 		plan.expectParts(2);
 		plan.partSucceeded(first);
@@ -53,7 +53,7 @@ public class BillboardCaptureStateTest
 	public void resizeUsesStrictThresholdsAndAlwaysComparesWithTheDisplayedCapture()
 	{
 		UpdateState state = new UpdateState(1);
-		state.advance(0, 1, 1, snapshot(1, 1, 100), 25);
+		state.advance(0, 1, snapshot(1, 1, 100), 25);
 		assertFalse(state.hasCaptureException(snapshot(1, 2, 150), 50));
 		assertTrue(state.hasCaptureException(snapshot(1, 2, 151), 50));
 		assertFalse(state.hasCaptureException(snapshot(1, 2, 200), 0));
@@ -67,7 +67,7 @@ public class BillboardCaptureStateTest
 	public void requestedRatesAboveGameCycleAvailabilityNeverCaptureTwiceInACycle()
 	{
 		UpdateState state = new UpdateState(1);
-		state.advance(10, 1, 1, snapshot(1, 1, 100), 50d / 120);
+		state.advance(10, 1, snapshot(1, 1, 100), 50d / 120);
 		assertFalse(state.isReady(10, true));
 		assertTrue(state.isReady(11, true));
 	}

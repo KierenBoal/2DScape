@@ -116,11 +116,6 @@ public final class CachedBillboard implements TimedCacheEntry
 		return debugRedrawReasons;
 	}
 
-	public void markDebugFrameInvalidated()
-	{
-		markDebugFrameInvalidated(null);
-	}
-
 	public void markDebugFrameInvalidated(Color color)
 	{
 		debugFrameInvalidated = true;

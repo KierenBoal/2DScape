@@ -86,7 +86,7 @@ public final class RetroHitsplatRenderer
 	{
 	}
 
-	static Style style(int type, int amount)
+	static Style style(int type)
 	{
 		switch (type)
 		{
@@ -143,9 +143,9 @@ public final class RetroHitsplatRenderer
 		}
 	}
 
-	static Color fill(int type, int amount)
+	static Color fill(int type)
 	{
-		Style style = style(type, amount);
+		Style style = style(type);
 		if (style == Style.UNKNOWN)
 		{
 			return unknownStyle(type).color;
@@ -229,13 +229,13 @@ public final class RetroHitsplatRenderer
 		}
 	}
 
-	static Color border(int type, int amount)
+	static Color border(int type)
 	{
 		if (maxHit(type))
 		{
 			return GOLD;
 		}
-		Style style = style(type, amount);
+		Style style = style(type);
 		return tinted(type) && (style == Style.DAMAGE || style == Style.BLOCK)
 			? (style == Style.DAMAGE ? TINTED_DAMAGE_BORDER : TINTED_BLOCK_BORDER) : Color.BLACK;
 	}
@@ -249,7 +249,7 @@ public final class RetroHitsplatRenderer
 			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
 			FontMetrics metrics = g.getFontMetrics();
 			String text = Integer.toString(amount);
-			Style style = style(type, amount);
+			Style style = style(type);
 			int textWidth = metrics.stringWidth(text);
 			int width = style == Style.UNKNOWN ? Math.max(20, textWidth + 12) : Math.max(20, textWidth + 8);
 			int x = centerX - width / 2, y = baselineY - 18;
@@ -260,10 +260,10 @@ public final class RetroHitsplatRenderer
 			g.setStroke(maxHit(type) ? TRIM_BACKING : OUTLINE);
 			g.setColor(Color.BLACK);
 			g.draw(shape);
-			g.setColor(fill(type, amount));
+			g.setColor(fill(type));
 			g.fill(shape);
 			g.setStroke(OUTLINE);
-			g.setColor(border(type, amount));
+			g.setColor(border(type));
 			g.draw(shape);
 			int textX = centerX - textWidth / 2;
 			g.setColor(Color.BLACK);

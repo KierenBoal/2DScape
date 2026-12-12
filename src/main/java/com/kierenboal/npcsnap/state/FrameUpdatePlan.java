@@ -10,7 +10,6 @@ public final class FrameUpdatePlan
 	public final UpdateState updateState;
 	public final UpdateSnapshot snapshot;
 	public final int gameCycle;
-	public final int baseRefreshInterval;
 	public final double fullQualityScale;
 	public final double minimumAnimatedRedrawInterval;
 	public boolean forceStateChangeRedraw;
@@ -25,7 +24,6 @@ public final class FrameUpdatePlan
 		UpdateState updateState,
 		UpdateSnapshot snapshot,
 		int gameCycle,
-		int baseRefreshInterval,
 		double fullQualityScale,
 		double minimumAnimatedRedrawInterval)
 	{
@@ -38,7 +36,6 @@ public final class FrameUpdatePlan
 		this.updateState = updateState;
 		this.snapshot = snapshot;
 		this.gameCycle = gameCycle;
-		this.baseRefreshInterval = baseRefreshInterval;
 		this.fullQualityScale = fullQualityScale;
 		this.minimumAnimatedRedrawInterval = minimumAnimatedRedrawInterval;
 	}
@@ -71,7 +68,7 @@ public final class FrameUpdatePlan
 		if (updateState != null)
 		{
 			if (isForcedRedraw()) updateState.resetCadence();
-			updateState.advance(gameCycle, baseRefreshInterval, fullQualityScale, snapshot, minimumAnimatedRedrawInterval);
+			updateState.advance(gameCycle, fullQualityScale, snapshot, minimumAnimatedRedrawInterval);
 		}
 	}
 }

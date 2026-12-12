@@ -9,17 +9,7 @@ import com.kierenboal.npcsnap.targeting.ObjectClassifier.TileObjectKind;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
-import net.runelite.api.Actor;
-import net.runelite.api.ActorSpotAnim;
-import net.runelite.api.Client;
-import net.runelite.api.DynamicObject;
-import net.runelite.api.GraphicsObject;
-import net.runelite.api.NPC;
-import net.runelite.api.Player;
-import net.runelite.api.Projectile;
-import net.runelite.api.Renderable;
-import net.runelite.api.TileItem;
-import net.runelite.api.TileObject;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 import org.slf4j.Logger;
 
@@ -63,7 +53,7 @@ public final class ClassificationDebug
 	{
 		if (log.isDebugEnabled() && config.debugLogClassifications() && source != null)
 		{
-			logDecision(source, ObjectClassifier.classifyDecision(source, client), null);
+			logDecision(source, ObjectClassifier.classifyDecision(source), null);
 		}
 	}
 
@@ -72,7 +62,7 @@ public final class ClassificationDebug
 		if (log.isDebugEnabled() && config.debugLogClassifications() && effect != null)
 		{
 			String owner = classificationDebugApiType(actor) + ":" + classificationDebugId(actor) + ":" + classificationDebugName(actor);
-			logDecision(effect, ObjectClassifier.classifyDecision(effect, client), owner);
+			logDecision(effect, ObjectClassifier.classifyDecision(effect), owner);
 		}
 	}
 
@@ -213,7 +203,7 @@ public final class ClassificationDebug
 				return "-";
 			}
 
-			net.runelite.api.ObjectComposition objectDefinition = client.getObjectDefinition(((TileObject) source).getId());
+			ObjectComposition objectDefinition = client.getObjectDefinition(((TileObject) source).getId());
 			if (objectDefinition == null)
 			{
 				return "-";

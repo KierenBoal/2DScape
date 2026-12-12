@@ -14,14 +14,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Stroke;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.WeakHashMap;
+import java.util.*;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.RequiredArgsConstructor;
@@ -63,14 +56,14 @@ public class NpcSnapDebug
 		current.markDebugFrameRedrawn(reasons);
 	}
 
-	void recordActorFrames(Actor actor, int animationId, int animationFrame, int forcedAnimationFrame, int poseFrame, int forcedPoseFrame)
+	void recordActorFrames(Actor actor, int animationId, int animationFrame, int forcedAnimationFrame)
 	{
 		if (actor == null)
 		{
 			return;
 		}
 
-		actorFrames.put(actor, new FrameDebugInfo(animationId, animationFrame, forcedAnimationFrame, poseFrame, forcedPoseFrame));
+		actorFrames.put(actor, new FrameDebugInfo(animationId, animationFrame, forcedAnimationFrame));
 	}
 
 	public FrameDebugInfo actorFrameDebugInfo(Actor actor)
@@ -83,7 +76,7 @@ public class NpcSnapDebug
 		FrameDebugInfo state = actorFrames.get(actor);
 		if (state == null)
 		{
-			return new FrameDebugInfo(actor.getAnimation(), actor.getAnimationFrame(), actor.getAnimationFrame(), actor.getPoseAnimationFrame(), actor.getPoseAnimationFrame());
+			return new FrameDebugInfo(actor.getAnimation(), actor.getAnimationFrame(), actor.getAnimationFrame());
 		}
 
 		return state;
@@ -495,13 +488,10 @@ public class NpcSnapDebug
 		final int animationId;
 		final int animationFrame;
 		final int forcedAnimationFrame;
-		final int poseFrame;
-		final int forcedPoseFrame;
-
 
 		public static FrameDebugInfo of(int animationId, int animationFrame, int forcedAnimationFrame)
 		{
-			return new FrameDebugInfo(animationId, animationFrame, forcedAnimationFrame, -1, -1);
+			return new FrameDebugInfo(animationId, animationFrame, forcedAnimationFrame);
 		}
 	}
 }

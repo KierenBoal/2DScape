@@ -4,11 +4,7 @@ import com.kierenboal.npcsnap.rendering.CanvasPoint;
 import com.kierenboal.npcsnap.rendering.SceneProjection;
 import com.kierenboal.npcsnap.rendering.RenderRequest;
 import com.kierenboal.npcsnap.targeting.SceneTiles;
-import net.runelite.api.Client;
-import net.runelite.api.Model;
-import net.runelite.api.NPC;
-import net.runelite.api.Tile;
-import net.runelite.api.WorldView;
+import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 
 /** Clips submerged NPC pixels against their tile surface without changing sprite placement. */

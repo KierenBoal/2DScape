@@ -2,12 +2,7 @@ package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.BillboardConstants;
 
-import net.runelite.api.GameObject;
-import net.runelite.api.DecorativeObject;
-import net.runelite.api.DynamicObject;
-import net.runelite.api.Renderable;
-import net.runelite.api.TileObject;
-import net.runelite.api.WallObject;
+import net.runelite.api.*;
 
 public final class SceneryOcclusionFilter
 {
