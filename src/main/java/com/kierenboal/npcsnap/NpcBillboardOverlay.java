@@ -188,9 +188,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	private final OutlineRenderer.Scratch outlineScratch = new OutlineRenderer.Scratch();
 
 	private final OcclusionMask occlusionMask = new OcclusionMask();
-	private float[] spriteXScratch = new float[0];
-	private float[] spriteYScratch = new float[0];
-	private float[] spriteDepthScratch = new float[0];
+	private final SpriteVertices spriteVertices = new SpriteVertices();
 	private final SpriteFrameBuffer frameBuffer = new SpriteFrameBuffer(occlusionMask, this::billboardDepthSurface);
 	private final OcclusionDebugSampler occlusionDebugSampler = new OcclusionDebugSampler(occlusionMask, this::billboardDepthSurface);
 	private final Set<Renderable> shadowCasters = IdentitySets.create();
@@ -741,16 +739,19 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		}
 
 		String name = exportTargetName(target);
+		List<ExportFrame> frames = new ArrayList<>();
 		if (target.renderable instanceof Actor)
 		{
-			return captureActorExport(target, (Actor) target.renderable, name);
+			captureActorExport(target, (Actor) target.renderable, name, frames);
 		}
-		List<ExportFrame> frames = new ArrayList<>();
-		captureExportFrames(target, name, 0, frames);
+		else
+		{
+			captureExportFrames(target, name, 0, frames);
+		}
 		return frames.isEmpty() ? null : new ExportBatch(name, frames);
 	}
 
-	private ExportBatch captureActorExport(SpriteTarget target, Actor actor, String name)
+	private void captureActorExport(SpriteTarget target, Actor actor, String name, List<ExportFrame> frames)
 	{
 		int actionAnimation = actor.getAnimation();
 		boolean poseAnimation = actionAnimation < 0;
@@ -761,7 +762,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			: 1;
 		int originalActionFrame = actor.getAnimationFrame();
 		int originalPoseFrame = actor.getPoseAnimationFrame();
-		List<ExportFrame> frames = new ArrayList<>();
 		try
 		{
 			for (int frame : ExportAnimationFrames.sampledFrames(
@@ -785,7 +785,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			actor.setAnimationFrame(originalActionFrame);
 			actor.setPoseAnimationFrame(originalPoseFrame);
 		}
-		return frames.isEmpty() ? null : new ExportBatch(name, frames);
 	}
 
 	private void captureExportFrames(SpriteTarget target, String name, int animationFrame, List<ExportFrame> frames)
@@ -820,15 +819,16 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		SpriteShadowType shadowType = shadowTypeFor(target);
 		boolean groundItem = target.type == TargetType.GROUND_ITEM;
 		int previousFrameCount = frames.size();
+		LocalPoint origin = requests.get(0).localPoint;
+		SpriteVertices vertices = new SpriteVertices();
 		for (int pitch : ExportAngles.pitches(config.numberOfPitchRotationAngles(), groundItem))
 		{
 			for (int yaw : ExportAngles.yaws(config.numberOfYawRotationAngles()))
 			{
 				List<ExportRenderedPart> partImages = new ArrayList<>(requests.size());
-				LocalPoint origin = requests.get(0).localPoint;
 				for (RenderRequest request : requests)
 				{
-					ExportRenderedPart image = renderExportRequest(request, yaw, pitch, origin, exportPlayer, shadowType);
+					ExportRenderedPart image = renderExportRequest(request, yaw, pitch, origin, exportPlayer, shadowType, vertices);
 					if (image != null)
 					{
 						partImages.add(image);
@@ -898,45 +898,29 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		return ExportPaths.sanitizeName(name, fallback);
 	}
 
-	private ExportRenderedPart renderExportRequest(RenderRequest original, int yaw, int pitch,
-		LocalPoint origin, LocalPoint exportPlayer, SpriteShadowType shadowType)
+	private ExportRenderedPart renderExportRequest(RenderRequest request, int yaw, int pitch,
+		LocalPoint origin, LocalPoint exportPlayer, SpriteShadowType shadowType, SpriteVertices vertices)
 	{
-		Model model = original.model;
-		if (model == null || model.getVerticesCount() <= 0)
-		{
-			return null;
-		}
-		int vertexCount = model.getVerticesCount();
-		float[] spriteX = new float[vertexCount];
-		float[] spriteY = new float[vertexCount];
-		float[] spriteDepth = new float[vertexCount];
-		int offsetX = origin != null && original.localPoint != null ? original.localPoint.getX() - origin.getX() : 0;
-		int offsetZ = origin != null && original.localPoint != null ? original.localPoint.getY() - origin.getY() : 0;
-		SpriteGeometry.transformVertices(model, yaw, pitch, offsetX, offsetZ,
-			spriteX, spriteY, spriteDepth);
-		BuiltFaces builtFaces = buildFacesWithFallback(model, spriteX, spriteY, spriteDepth,
-			-1L, original.animatedTextureId, Float.NaN);
-		if (builtFaces.faces.isEmpty())
-		{
-			return null;
-		}
-		Rectangle bounds = SpriteGeometry.computeBounds(builtFaces.faces);
-		if (!SpriteGeometry.isUsableSourceBounds(bounds))
-		{
-			return null;
-		}
+		Model model = request.model;
+		int vertexCount = model == null ? 0 : model.getVerticesCount();
+		if (vertexCount <= 0) return null;
+		LocalPoint point = request.localPoint;
+		int offsetX = origin != null && point != null ? point.getX() - origin.getX() : 0;
+		int offsetZ = origin != null && point != null ? point.getY() - origin.getY() : 0;
+		vertices.transform(model, vertexCount, yaw, pitch, offsetX, offsetZ);
+		BuiltFaces faces = buildFacesWithFallback(request, vertices, -1L, Float.NaN);
+		if (faces == null) return null;
+
 		double qualityScale = renderQualityScale();
-		int outlinePadding = outlinePadding(qualityScale);
-		SpriteCapture rendered = renderBillboardImage(
-			builtFaces.faces, bounds, outlinePadding, qualityScale, shadowType);
-		if(rendered==null) return null;
-		Rectangle imageBounds=SpriteGeometry.expandedBounds(bounds,outlinePadding);
-		CanvasPoint exportOrigin=original.renderable instanceof Actor ? new CanvasPoint(
+		Rectangle imageBounds = SpriteGeometry.expandedBounds(faces.bounds, outlinePadding(qualityScale));
+		SpriteCapture rendered = renderBillboardImage(faces.faces, imageBounds, qualityScale, shadowType);
+		if (rendered == null) return null;
+		CanvasPoint exportOrigin=request.renderable instanceof Actor ? new CanvasPoint(
 			-imageBounds.x*qualityScale,-imageBounds.y*qualityScale,100,0,0) : null;
 		ShadowLighting lighting = config.shadowLighting();
 		double yawRadians = yaw * Math.PI * 2 / BILLBOARD_FULL_CIRCLE;
 		ShadowExportImage exported=ShadowExportImage.render(rendered,lighting,config.shadowColor(),
-			lightVector(lighting, original, exportPlayer, yawRadians).view(yawRadians),
+			lightVector(lighting, request, exportPlayer, yawRadians).view(yawRadians),
 			pitch * Math.PI * 2 / BILLBOARD_FULL_CIRCLE, exportOrigin);
 		Rectangle exportBounds=new Rectangle(
 			imageBounds.x+(int)Math.floor(exported.bounds.x/qualityScale),
@@ -2137,7 +2121,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		List<SpriteTarget> candidates = new ArrayList<>();
 		Map<OccupiedTileKey, Actor> topActorsByTile = new HashMap<>();
 		Map<Actor, SpriteTarget> actorTargets = new IdentityHashMap<>();
-		Map<OccupiedTileKey, List<Actor>> actorsByTile = new HashMap<>();
 		Map<OccupiedTileKey, List<Actor>> actorOccupancyByTile = new HashMap<>();
 		Set<EffectDedupKey> claimedActorEffects = new HashSet<>();
 		Set<OccupiedTileKey> claimedActorEffectTiles = new HashSet<>();
@@ -2158,16 +2141,14 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		Map<OccupiedTileKey, List<Actor>> effectOccupancy = effects ? new HashMap<>() : null;
 		for (Actor actor : actors)
 		{
-			if (effects)
-			{
-				noteActorOccupancy(effectOccupancy, actor);
-			}
+			OccupiedTileKey tile = occupiedTileKey(actor);
+			if (effects) noteActorOccupancy(effectOccupancy, tile, actor);
 			boolean isNpc = actor instanceof NPC;
 			if (isNpc ? !npcs : !players)
 			{
 				continue;
 			}
-			noteActorOccupancy(actorOccupancyByTile, actor);
+			noteActorOccupancy(actorOccupancyByTile, tile, actor);
 			if ((actor.getWorldView().isTopLevel() && !wasSceneRenderableDrawnLastFrame(actor))
 				|| !targetEligibility.actor(localPlayerLocation, actor.getLocalLocation(), actor, viewport))
 			{
@@ -2180,11 +2161,18 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				isNpc ? ObjectClassification.NPC : ObjectClassification.PLAYER,
 				actor, actorDepth(actor, point, resolved), point,
 				actor.getWorldView().isTopLevel() ? actor.getWorldView().getPlane() : 0);
-			considerTopActorCandidate(topActorsByTile, actorsByTile, actorTargets, actor, target);
+			actorTargets.put(actor, target);
+			if (tile != null)
+			{
+				// Use the completed scene draw order, with the local player on top.
+				topActorsByTile.put(tile, actorDrawOrderTracker.preferred(
+					topActorsByTile.get(tile), actor, client.getLocalPlayer()));
+			}
 			classificationDebug.logDecision(actor);
 		}
 
-		applyConfirmedActorStacks(topActorsByTile, actorsByTile, actorOccupancyByTile, actorTargets);
+		Map<OccupiedTileKey, List<Actor>> actorsByTile =
+			applyConfirmedActorStacks(topActorsByTile, actorOccupancyByTile, actorTargets);
 		candidates.addAll(actorTargets.values());
 
 		if (effects)
@@ -2453,89 +2441,37 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		return actors != null && actors.size() > 1;
 	}
 
-	private void applyConfirmedActorStacks(
+	private Map<OccupiedTileKey, List<Actor>> applyConfirmedActorStacks(
 		Map<OccupiedTileKey, Actor> topActorsByTile,
-		Map<OccupiedTileKey, List<Actor>> actorsByTile,
-		Map<OccupiedTileKey, List<Actor>> actorOccupancyByTile,
+		Map<OccupiedTileKey, List<Actor>> occupancy,
 		Map<Actor, SpriteTarget> actorTargets)
 	{
-		Set<OccupiedTileKey> confirmedTiles = actorStackTracker.confirmedStackedTiles(
-			actorOccupancyByTile,
-			topActorsByTile,
-			client.getTickCount());
-		actorsByTile.clear();
-		for (OccupiedTileKey tile : confirmedTiles)
+		Set<OccupiedTileKey> confirmed = actorStackTracker.confirmedStackedTiles(
+			occupancy, topActorsByTile, client.getTickCount());
+		Map<OccupiedTileKey, List<Actor>> stacked = new HashMap<>();
+		for (OccupiedTileKey tile : confirmed)
 		{
-			List<Actor> occupants = actorOccupancyByTile.get(tile);
-			if (occupants != null && occupants.size() > 1 && topActorsByTile.containsKey(tile))
+			Actor topActor = topActorsByTile.get(tile);
+			if (topActor == null) continue;
+			List<Actor> occupants = occupancy.get(tile);
+			stacked.put(tile, occupants);
+			for (Actor actor : occupants)
 			{
-				actorsByTile.put(tile, occupants);
+				if (actor != topActor) actorTargets.remove(actor);
 			}
 		}
-		for (Map.Entry<OccupiedTileKey, List<Actor>> entry : actorsByTile.entrySet())
-		{
-			Actor topActor = topActorsByTile.get(entry.getKey());
-			for (Actor actor : entry.getValue())
-			{
-				if (actor != topActor)
-				{
-					actorTargets.remove(actor);
-				}
-			}
-		}
+		return stacked;
 	}
 
-	private void noteActorOccupancy(Map<OccupiedTileKey, List<Actor>> actorOccupancyByTile, Actor actor)
+	private static void noteActorOccupancy(Map<OccupiedTileKey, List<Actor>> occupancy, OccupiedTileKey tile, Actor actor)
 	{
-		if (actor == null || actor.getLocalLocation() == null || actor.getWorldView() == null)
-		{
-			return;
-		}
-
-		OccupiedTileKey tileKey = occupiedTileKey(actor);
-		if (tileKey != null)
-		{
-			actorOccupancyByTile.computeIfAbsent(tileKey, ignored -> new ArrayList<>()).add(actor);
-		}
-	}
-
-	private void considerTopActorCandidate(
-		Map<OccupiedTileKey, Actor> topActorsByTile,
-		Map<OccupiedTileKey, List<Actor>> actorsByTile,
-		Map<Actor, SpriteTarget> actorTargets,
-		Actor actor,
-		SpriteTarget candidate
-	)
-	{
-		if (actor == null || candidate == null)
-		{
-			return;
-		}
-
-		LocalPoint localPoint = actor.getLocalLocation();
-		OccupiedTileKey tileKey = occupiedTileKey(actor);
-		if (tileKey == null)
-		{
-			actorTargets.put(actor, candidate);
-			return;
-		}
-
-		actorsByTile.computeIfAbsent(tileKey, ignored -> new ArrayList<>()).add(actor);
-		actorTargets.put(actor, candidate);
-		// Use the completed scene draw order, with the local player on top.
-		topActorsByTile.put(tileKey, actorDrawOrderTracker.preferred(
-			topActorsByTile.get(tileKey), actor, client.getLocalPlayer()));
+		if (tile != null) occupancy.computeIfAbsent(tile, ignored -> new ArrayList<>()).add(actor);
 	}
 
 	private OccupiedTileKey occupiedTileKey(Actor actor)
 	{
-		if (actor == null || actor.getWorldView() == null)
-		{
-			return null;
-		}
-		WorldView view = actor.getWorldView();
-		return OccupiedTileKey.of(
-			view, actor.getLocalLocation(), view.getPlane());
+		WorldView view = actor == null ? null : actor.getWorldView();
+		return view == null ? null : OccupiedTileKey.of(view, actor.getLocalLocation(), view.getPlane());
 	}
 
 	private SpriteTarget buildActiveTarget(WorldView worldView, TileObject tileObject)
@@ -2913,12 +2849,10 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 
 	private SpriteCapture renderBillboardImage(
 		List<FaceDraw> faces,
-		Rectangle bounds,
-		int outlinePadding,
+		Rectangle imageBounds,
 		double qualityScaleOverride,
 		SpriteShadowType shadowType)
 	{
-		Rectangle imageBounds = SpriteGeometry.expandedBounds(bounds, outlinePadding);
 		double qualityScale = renderQualityScale(qualityScaleOverride);
 		int imageWidth = Math.max(1, (int) Math.round(imageBounds.width * qualityScale));
 		int imageHeight = Math.max(1, (int) Math.round(imageBounds.height * qualityScale));
@@ -2971,16 +2905,20 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		return RenderQuality.key(qualityScale);
 	}
 
-	private void ensureSpriteScratchCapacity(int vertexCount)
+	private static final class SpriteVertices
 	{
-		if (spriteXScratch.length >= vertexCount)
-		{
-			return;
-		}
+		private float[] x = new float[0], y = new float[0], depth = new float[0];
 
-		spriteXScratch = new float[vertexCount];
-		spriteYScratch = new float[vertexCount];
-		spriteDepthScratch = new float[vertexCount];
+		private float transform(Model model, int vertexCount, int yaw, int pitch, int offsetX, int offsetZ)
+		{
+			if (x.length < vertexCount)
+			{
+				x = new float[vertexCount];
+				y = new float[vertexCount];
+				depth = new float[vertexCount];
+			}
+			return SpriteGeometry.transformVertices(model, yaw, pitch, offsetX, offsetZ, x, y, depth);
+		}
 	}
 
 	private boolean canCullBodyAlone(RenderRequest request, Rectangle bounds)
@@ -3023,30 +2961,19 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 
 	// Exports resolve the current texture time at each attempt. Live captures
 	// reuse the time supplied by the frame for both attempts and the cache key.
-	private BuiltFaces buildFacesWithFallback(Model model, float[] x, float[] y, float[] depth,
-		long nowMillis, int animatedTextureId, float bodyBottom)
+	private BuiltFaces buildFacesWithFallback(RenderRequest request, SpriteVertices vertices, long nowMillis, float bodyBottom)
 	{
-		BuiltFaces faces = buildFaces(model, x, y, depth, nowMillis < 0 ? System.currentTimeMillis() : nowMillis,
-			animatedTextureId, true, bodyBottom);
-		if (faces.faces.isEmpty())
-		{
-			return buildFaces(model, x, y, depth, nowMillis < 0 ? System.currentTimeMillis() : nowMillis,
-				animatedTextureId, false, bodyBottom);
-		}
-		return faces;
+		BuiltFaces built = buildFaces(request, vertices, nowMillis, true, bodyBottom);
+		if (built == null) built = buildFaces(request, vertices, nowMillis, false, bodyBottom);
+		return built != null && SpriteGeometry.isUsableSourceBounds(built.bounds) ? built : null;
 	}
 
-	private BuiltFaces buildFaces(
-		Model model,
-		float[] spriteX,
-		float[] spriteY,
-		float[] spriteDepth,
-		long nowMillis,
-		int animatedTextureId,
-		boolean cullBackFaces,
-		float bodyBottom
-	)
+	private BuiltFaces buildFaces(RenderRequest request, SpriteVertices vertices, long nowMillis,
+		boolean cullBackFaces, float bodyBottom)
 	{
+		nowMillis = nowMillis < 0L ? System.currentTimeMillis() : nowMillis;
+		Model model = request.model;
+		float[] spriteX = vertices.x, spriteY = vertices.y, spriteDepth = vertices.depth;
 		int faceCount = model.getFaceCount();
 		List<FaceDraw> faces = new ArrayList<>(faceCount);
 		int[] faceIndices1 = model.getFaceIndices1();
@@ -3095,7 +3022,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			TextureUvs uvs = null;
 			if (textureId != 0xFFFF)
 			{
-				sample = textureResolver.resolveTextureSample(textureId, nowMillis, animatedTextureId);
+				sample = textureResolver.resolveTextureSample(textureId, nowMillis, request.animatedTextureId);
 				uvs = textureResolver.computeTextureUvs(model, face);
 				if (sample != null && uvs != null)
 				{
@@ -3114,7 +3041,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				color, depth, sample, uvs));
 		}
 
-		return new BuiltFaces(faces, textureStateHash);
+		return faces.isEmpty() ? null : new BuiltFaces(faces, SpriteGeometry.computeBounds(faces), textureStateHash);
 	}
 
 	private RenderResult renderRenderableBillboard(RenderRequest request, FrameUpdatePlan plan, SpriteShadowType shadowType)
@@ -3130,18 +3057,14 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		if (plan == null || plan.isCompleted())
 			return drawCachedBillboard(request, cached, now, null);
 
-		ensureSpriteScratchCapacity(vertexCount);
-		float lowestY = SpriteGeometry.transformVertices(model, request.relativeYaw, request.relativePitch,
-			0, 0, spriteXScratch, spriteYScratch, spriteDepthScratch);
+		float lowestY = spriteVertices.transform(model, vertexCount, request.relativeYaw, request.relativePitch, 0, 0);
 		float bodyBottom = renderable instanceof NPC ? SpriteGeometry.airborneBodyBottom(model) : Float.NaN;
 		// Let the ground shadow renderer handle the shadow independently of the sprite.
 		if (Float.isFinite(bodyBottom)) lowestY = bodyBottom;
 
-		BuiltFaces built = buildFacesWithFallback(model, spriteXScratch, spriteYScratch, spriteDepthScratch,
-			now, request.animatedTextureId, bodyBottom);
-		if (built.faces.isEmpty()) return drawCachedBillboard(request, cached, now, null);
-		Rectangle sourceBounds = SpriteGeometry.computeBounds(built.faces);
-		if (!SpriteGeometry.isUsableSourceBounds(sourceBounds)) return drawCachedBillboard(request, cached, now, null);
+		BuiltFaces built = buildFacesWithFallback(request, spriteVertices, now, bodyBottom);
+		if (built == null) return drawCachedBillboard(request, cached, now, null);
+		Rectangle sourceBounds = built.bounds;
 
 		int padding = outlinePadding(plan.qualityScale);
 		Rectangle imageBounds = SpriteGeometry.expandedBounds(sourceBounds, padding);
@@ -3152,7 +3075,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		if (plan.isForcedRedraw() || needsCapture(cached, key, imageBounds, now))
 		{
 			plan.redrawReasons.addAll(RedrawReason.cacheChanges(cached, key, imageBounds, now));
-			SpriteCapture capture = renderBillboardImage(built.faces, sourceBounds, padding, plan.qualityScale, shadowType);
+			SpriteCapture capture = renderBillboardImage(built.faces, imageBounds, plan.qualityScale, shadowType);
 			if (capture == null) return drawCachedBillboard(request, cached, now, null);
 
 			ModelBounds modelBounds = ModelBounds.sample(model, renderable instanceof Projectile);

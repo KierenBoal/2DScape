@@ -23,6 +23,30 @@ public class BillboardPerformanceMetricsTest
 	}
 
 	@Test
+	public void disablingDiscardsPublishedRowsAndRestartsAnUnfinishedInterval()
+	{
+		TestClock clock = new TestClock();
+		RenderMetrics metrics = new RenderMetrics(clock::nanos);
+		recordFrame(metrics, clock, "Stale", 40, 500);
+		assertEquals("Stale", metrics.rows(10).get(1).name);
+		recordFrame(metrics, clock, "Stale", 35, 100);
+
+		metrics.beginFrame(false);
+		assertTrue(metrics.rows(10).isEmpty());
+		recordFrame(metrics, clock, "Fresh", 50, 100);
+		assertTrue(metrics.rows(10).isEmpty());
+		recordFrame(metrics, clock, "Fresh", 10, 400);
+
+		List<RenderMetrics.MetricRow> rows = metrics.rows(10);
+		assertEquals(2, rows.size());
+		assertEquals("Fresh", rows.get(1).name);
+		assertEquals(10d, rows.get(1).minMillis, 0d);
+		assertEquals(30d, rows.get(1).avgMillis, 0d);
+		assertEquals(50d, rows.get(1).maxMillis, 0d);
+		assertEquals(12d, rows.get(1).percentOfOverall, 0d);
+	}
+
+	@Test
 	public void doesNotPublishSnapshotBeforeFiveHundredMilliseconds()
 	{
 		TestClock clock = new TestClock();
@@ -74,6 +98,33 @@ public class BillboardPerformanceMetricsTest
 		assertEquals("Painting triangles", rows.get(2).name);
 		assertEquals(2, rows.get(2).depth);
 		assertFalse(rows.get(2).name.startsWith("-"));
+	}
+
+	@Test
+	public void sameNamedStagesUnderDifferentParentsKeepTheirOwnSamples()
+	{
+		TestClock clock = new TestClock();
+		RenderMetrics metrics = new RenderMetrics(clock::nanos);
+		metrics.beginFrame(true);
+		try (RenderMetrics.Timer ignored = metrics.time("First pass"))
+		{
+			timed(metrics, clock, "Paint", 10_000_000L);
+		}
+		try (RenderMetrics.Timer ignored = metrics.time("Second pass"))
+		{
+			timed(metrics, clock, "Paint", 20_000_000L);
+		}
+		clock.advanceMillis(470);
+		metrics.finishFrame();
+
+		List<RenderMetrics.MetricRow> rows = metrics.rows(10);
+		assertEquals(5, rows.size());
+		assertEquals("Second pass", rows.get(1).name);
+		assertEquals("Paint", rows.get(2).name);
+		assertEquals(20d, rows.get(2).avgMillis, 0d);
+		assertEquals("First pass", rows.get(3).name);
+		assertEquals("Paint", rows.get(4).name);
+		assertEquals(10d, rows.get(4).avgMillis, 0d);
 	}
 
 	@Test

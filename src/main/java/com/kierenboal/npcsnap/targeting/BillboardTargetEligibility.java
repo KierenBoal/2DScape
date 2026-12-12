@@ -65,9 +65,7 @@ public final class BillboardTargetEligibility
 		Renderable renderable = spot != null ? spot : actor;
 		int offset = spot != null ? EffectGeometry.actorSpotVerticalOffset(spot) : actor.getAnimationHeightOffset();
 		int centerOffset = offset + renderable.getModelHeight() / 2;
-		Point center = nested
-			? Perspective.localToCanvas(client, anchor.getX(), anchor.getY(), (int) Math.round(location.height) - centerOffset)
-			: Perspective.localToCanvas(client, anchor, plane, centerOffset);
+		Point center = projectCenter(anchor, plane, centerOffset, location);
 		if (isInside(viewport, center)) return true;
 
 		RenderRequest request = spot != null
@@ -84,13 +82,8 @@ public final class BillboardTargetEligibility
 
 		Point canvasPoint = Perspective.localToCanvas(
 			client, (int) projectile.getX(), (int) projectile.getY(), (int) Math.round(projectile.getZ()));
-		if (isInside(viewport, canvasPoint))
-		{
-			return true;
-		}
-
-		RenderRequest request = requestFactory.buildProjectile(projectile);
-		return projectedOrInFront(projectile, request, viewport);
+		return isInside(viewport, canvasPoint)
+			|| projectedOrInFront(projectile, requestFactory.buildProjectile(projectile), viewport);
 	}
 
 	public boolean projectileInWorld(LocalPoint localPlayerLocation, Projectile projectile)
@@ -110,13 +103,8 @@ public final class BillboardTargetEligibility
 
 		Point canvasPoint = Perspective.localToCanvas(client, location, object.getLevel(),
 			EffectGeometry.graphicsVerticalOffset(client, object));
-		if (isInside(viewport, canvasPoint))
-		{
-			return true;
-		}
-
-		RenderRequest request = requestFactory.buildGraphicsObject(object);
-		return projectedOrInFront(object, request, viewport);
+		return isInside(viewport, canvasPoint)
+			|| projectedOrInFront(object, requestFactory.buildGraphicsObject(object), viewport);
 	}
 
 	public boolean actorSpotAnimation(Actor actor, ActorSpotAnim spotAnimation, Rectangle viewport)
@@ -138,13 +126,8 @@ public final class BillboardTargetEligibility
 			groundItem.localPoint,
 			groundItem.plane,
 			groundItem.verticalOffset + Math.max(0, item.getModelHeight() / 2));
-		if (isInside(viewport, canvasPoint))
-		{
-			return true;
-		}
-
-		RenderRequest request = requestFactory.buildGroundItem(item, groundItem);
-		return projectedOrInFront(item, request, viewport);
+		return isInside(viewport, canvasPoint)
+			|| projectedOrInFront(item, requestFactory.buildGroundItem(item, groundItem), viewport);
 	}
 
 	public boolean tileObject(LocalPoint localPlayerLocation, ObjectObservation observed, Rectangle viewport)
@@ -173,10 +156,7 @@ public final class BillboardTargetEligibility
 				continue;
 			}
 
-			Point canvasPoint = location != null
-				? Perspective.localToCanvas(client, mainPoint.getX(), mainPoint.getY(),
-					(int) Math.round(location.height) - Math.max(0, part.renderable.getModelHeight() / 2))
-				: Perspective.localToCanvas(client, mainPoint, plane, Math.max(0, part.renderable.getModelHeight() / 2));
+			Point canvasPoint = projectCenter(mainPoint, plane, Math.max(0, part.renderable.getModelHeight() / 2), location);
 			if (isInside(viewport, canvasPoint))
 			{
 				return true;
@@ -189,6 +169,12 @@ public final class BillboardTargetEligibility
 			}
 		}
 		return false;
+	}
+
+	private Point projectCenter(LocalPoint point, int plane, int offset, WorldViewCoordinates.ResolvedLocation location)
+	{
+		return location == null ? Perspective.localToCanvas(client, point, plane, offset)
+			: Perspective.localToCanvas(client, point.getX(), point.getY(), (int) Math.round(location.height) - offset);
 	}
 
 	private boolean hasEligibleLocation(LocalPoint player, LocalPoint target, int targetPlane)

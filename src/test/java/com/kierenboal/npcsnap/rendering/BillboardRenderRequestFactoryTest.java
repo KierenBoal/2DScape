@@ -8,6 +8,7 @@ import com.kierenboal.npcsnap.targeting.SpriteTarget;
 import com.kierenboal.npcsnap.targeting.ObjectObservationBuilder;
 import com.kierenboal.npcsnap.TestProxies;
 
+import java.util.concurrent.atomic.AtomicInteger;
 import net.runelite.api.Actor;
 import net.runelite.api.ActorSpotAnim;
 import net.runelite.api.Animation;
@@ -78,7 +79,18 @@ public class BillboardRenderRequestFactoryTest
 		RenderRequest request = factory.buildActor(actor);
 		assertEquals(mainLocation, request.localPoint);
 		assertEquals(4096, request.relativeYaw);
-		assertEquals(2048, factory.buildActorSpotAnimation(TestProxies.proxy(ActorSpotAnim.class), actor).relativeYaw);
+
+		AtomicInteger spotFrame = new AtomicInteger(2);
+		Model spotModel = TestProxies.proxy(Model.class);
+		ActorSpotAnim spot = TestProxies.proxy(ActorSpotAnim.class, TestProxies.method("getHeight", 24),
+			TestProxies.methodSupplier("getFrame", spotFrame::get),
+			TestProxies.methodSupplier("getModel", () -> { spotFrame.set(3); return spotModel; }));
+		RenderRequest attached = factory.buildActorSpotAnimation(spot, actor);
+		assertSame(spotModel, attached.model);
+		assertEquals(mainLocation, attached.localPoint);
+		assertEquals(2048, attached.relativeYaw);
+		assertEquals(3, attached.animationFrame);
+		assertEquals(-24d, attached.resolvedWorldHeight, 0d);
 	}
 
 	@Test
@@ -280,6 +292,27 @@ public class BillboardRenderRequestFactoryTest
 		ActorSpotAnim animation = TestProxies.proxy(ActorSpotAnim.class);
 
 		assertNull(factory().buildActorSpotAnimation(animation, null));
+	}
+
+	@Test
+	public void worldEffectsKeepTheFrameSampledBeforeModelLookup()
+	{
+		RenderRequestFactory factory = factory();
+		AtomicInteger frame = new AtomicInteger(4);
+		Model model = TestProxies.proxy(Model.class);
+		TestProxies.MethodResult animationFrame = TestProxies.methodSupplier("getAnimationFrame", frame::get);
+		TestProxies.MethodResult changingModel = TestProxies.methodSupplier("getModel", () -> { frame.set(5); return model; });
+		Projectile projectile = TestProxies.proxy(Projectile.class, animationFrame, changingModel);
+		GraphicsObject graphics = TestProxies.proxy(GraphicsObject.class, animationFrame, changingModel,
+			TestProxies.method("getLocation", new LocalPoint(128, 128, worldView(0))));
+
+		RenderRequest projectileRequest = factory.buildProjectile(projectile);
+		assertEquals(4, projectileRequest.animationFrame);
+		assertSame(model, projectileRequest.model);
+		frame.set(4);
+		RenderRequest graphicsRequest = factory.buildGraphicsObject(graphics);
+		assertEquals(4, graphicsRequest.animationFrame);
+		assertSame(model, graphicsRequest.model);
 	}
 
 	@Test

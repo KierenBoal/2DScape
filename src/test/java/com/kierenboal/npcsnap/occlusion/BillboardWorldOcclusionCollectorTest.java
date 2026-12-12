@@ -232,11 +232,11 @@ public class BillboardWorldOcclusionCollectorTest
 	{
 		Model model = proxy(
 			Model.class,
-			method("getVerticesCount", 3),
+			method("getVerticesCount", 4),
 			method("getFaceCount", 1),
-			method("getVerticesX", new float[]{-64.0f, 32.0f, 96.0f}),
-			method("getVerticesY", new float[]{-180.0f, 12.0f, -40.0f}),
-			method("getVerticesZ", new float[]{48.0f, -80.0f, 16.0f}),
+			method("getVerticesX", new float[]{-64.0f, 32.0f, 96.0f, Float.NaN}),
+			method("getVerticesY", new float[]{-180.0f, 12.0f, -40.0f, 400.0f}),
+			method("getVerticesZ", new float[]{48.0f, -80.0f, 16.0f, -400.0f}),
 			method("getFaceIndices1", new int[]{0}),
 			method("getFaceIndices2", new int[]{1}),
 			method("getFaceIndices3", new int[]{2}));
@@ -244,14 +244,14 @@ public class BillboardWorldOcclusionCollectorTest
 		WorldOcclusionCollector.ModelGeometry geometry =
 			WorldOcclusionCollector.ModelGeometry.from(model);
 
-		assertTrue(geometry.hasBounds);
+		assertTrue(geometry.hasBounds());
 		assertEquals(-64.0f, geometry.minX, 0.0f);
 		assertEquals(96.0f, geometry.maxX, 0.0f);
 		assertEquals(-180.0f, geometry.minY, 0.0f);
 		assertEquals(12.0f, geometry.maxY, 0.0f);
 		assertEquals(-80.0f, geometry.minZ, 0.0f);
 		assertEquals(48.0f, geometry.maxZ, 0.0f);
-		assertEquals(3, geometry.vertexCount);
+		assertEquals(4, geometry.vertexCount);
 		assertEquals(1, geometry.faceCount);
 	}
 
@@ -266,7 +266,21 @@ public class BillboardWorldOcclusionCollectorTest
 			method("getVerticesY", new float[]{0.0f}),
 			method("getVerticesZ", new float[]{0.0f}));
 
-		assertFalse(WorldOcclusionCollector.ModelGeometry.from(model).hasBounds);
+		assertFalse(WorldOcclusionCollector.ModelGeometry.from(model).hasBounds());
+	}
+
+	@Test
+	public void invalidFaceBoundsKeepTheirLeafVisible()
+	{
+		float[] x = {0f, 2f, Float.NaN};
+		float[] y = {0f, 1f, 4f};
+		float[] z = {0f, 3f, 5f};
+		SceneryFaceBoundsTree tree = new SceneryFaceBoundsTree(x, y, z,
+			new int[]{0, 0}, new int[]{1, 1}, new int[]{1, 2}, 2);
+		boolean[] visible = new boolean[2];
+		tree.markVisible(node -> false, visible, false);
+		assertTrue(visible[0]);
+		assertTrue(visible[1]);
 	}
 
 	@Test

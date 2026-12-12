@@ -35,22 +35,14 @@ public final class ActorStackTracker
 
 				observedStackedTiles.add(tile);
 				Actor topActor = topActorsByTile != null ? topActorsByTile.get(tile) : null;
+				// Identity, membership or client-rendered movement can break a stack before the next tick.
 				Overlap overlap = overlaps.get(tile);
 				if (overlap == null
 					|| !overlap.matches(actors)
-					|| !overlap.matchesTopActor(topActor)
-					|| tickCount < overlap.firstObservedTick)
+					|| overlap.topActor != topActor
+					|| tickCount < overlap.firstObservedTick
+					|| overlap.topActorMoved())
 				{
-					overlaps.put(tile, new Overlap(actors, topActor, tickCount));
-					continue;
-				}
-
-				if (overlap.topActorMoved())
-				{
-					// The actor stack is no longer stable as soon as the selected top
-					// actor's client-rendered position changes. Reset confirmation so
-					// lower actors become eligible in this same frame and the stack
-					// must settle again before it can be hidden.
 					overlaps.put(tile, new Overlap(actors, topActor, tickCount));
 					continue;
 				}
@@ -117,11 +109,6 @@ public final class ActorStackTracker
 				}
 			}
 			return true;
-		}
-
-		private boolean matchesTopActor(Actor currentTopActor)
-		{
-			return topActor == currentTopActor;
 		}
 
 		private boolean topActorMoved()

@@ -64,10 +64,10 @@ public class RetroChatRendererTest
 	{
 		RetroChatRenderer.ParsedChat chat = RetroChatRenderer.parse("@red@hello @blu@world!");
 		assertEquals("hello world!", chat.text);
-		assertEquals(new Color(0xFF0000), chat.colors[0]);
-		assertEquals(new Color(0xFF0000), chat.colors[5]);
-		assertEquals(new Color(0x0000FF), chat.colors[6]);
-		assertEquals(new Color(0x0000FF), chat.colors[11]);
+		assertEquals(Color.RED, RetroChatRenderer.color(chat, null, 0L, 0));
+		assertEquals(Color.RED, RetroChatRenderer.color(chat, null, 0L, 5));
+		assertEquals(Color.BLUE, RetroChatRenderer.color(chat, null, 0L, 6));
+		assertEquals(Color.BLUE, RetroChatRenderer.color(chat, null, 0L, 11));
 	}
 
 	@Test
@@ -102,11 +102,24 @@ public class RetroChatRendererTest
 		RetroChatRenderer.ParsedChat literal = RetroChatRenderer.parse("wave:@red@hello @ran@world!");
 		assertEquals(literal.text, escaped.text);
 		assertEquals(RetroChatRenderer.Motion.WAVE, escaped.motion);
-		org.junit.Assert.assertArrayEquals(literal.colors, escaped.colors);
-		org.junit.Assert.assertArrayEquals(literal.colorModes, escaped.colorModes);
-		assertEquals(Color.RED, escaped.colors[0]);
-		assertEquals(RetroChatRenderer.ColorMode.RANDOM, escaped.colorModes[6]);
+		for (int i = 0; i < literal.text.length(); i++)
+		{
+			assertEquals(RetroChatRenderer.color(literal, null, 400L, i), RetroChatRenderer.color(escaped, null, 400L, i));
+		}
+		assertEquals(Color.RED, RetroChatRenderer.color(escaped, null, 400L, 0));
 		assertEquals("@wat@Hello @", RetroChatRenderer.parse("<at>wat<at>Hello <at>").text);
 	}
 
+	@Test
+	public void leadingAnimationAppliesUntilTheFirstInlineColour()
+	{
+		RetroChatRenderer.ParsedChat chat = RetroChatRenderer.parse("wave:flash1:Hi@blu@@gre@there@yel@");
+		assertEquals("Hithere", chat.text);
+		assertEquals(RetroChatRenderer.Motion.WAVE, chat.motion);
+		assertEquals(Color.RED, RetroChatRenderer.color(chat, null, 0L, 1));
+		assertEquals(Color.YELLOW, RetroChatRenderer.color(chat, null, 250L, 1));
+		assertEquals(new Color(0x00C000), RetroChatRenderer.color(chat, null, 250L, 2));
+		assertEquals(Color.YELLOW, RetroChatRenderer.color(chat, null, 250L, chat.text.length()));
+		assertEquals("ran:hello", RetroChatRenderer.parse("ran:hello").text);
+	}
 }

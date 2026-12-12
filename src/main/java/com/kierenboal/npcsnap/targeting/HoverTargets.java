@@ -12,7 +12,6 @@ import net.runelite.api.Renderable;
 import net.runelite.api.TileItem;
 import net.runelite.api.TileObject;
 import net.runelite.api.Tile;
-import net.runelite.api.GameObject;
 import net.runelite.api.WorldView;
 import net.runelite.api.Constants;
 
@@ -173,29 +172,8 @@ public final class HoverTargets
 		int offset = view.isTopLevel()
 			? (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2 : 0;
 		int x = entry.getParam0() + offset, y = entry.getParam1() + offset;
-		Tile[][][] tiles = view.getScene().getExtendedTiles();
-		int plane = view.getPlane();
-		if (tiles == null || plane < 0 || plane >= tiles.length || tiles[plane] == null
-			|| x < 0 || x >= tiles[plane].length || tiles[plane][x] == null
-			|| y < 0 || y >= tiles[plane][x].length) return null;
-		Tile tile = tiles[plane][x][y];
-		if (tile == null) return null;
-		int id = entry.getIdentifier();
-		if (tile.getGameObjects() != null)
-			for (GameObject object : tile.getGameObjects())
-				if (object != null && matches(client, object, id)) return object;
-		if (tile.getWallObject() != null && matches(client, tile.getWallObject(), id)) return tile.getWallObject();
-		if (tile.getDecorativeObject() != null && matches(client, tile.getDecorativeObject(), id)) return tile.getDecorativeObject();
-		return tile.getGroundObject() != null && matches(client, tile.getGroundObject(), id) ? tile.getGroundObject() : null;
-	}
-
-	private static boolean matches(Client client, TileObject object, int id)
-	{
-		if (object.getId() == id) return true;
-		var definition = client.getObjectDefinition(object.getId());
-		if (definition == null || definition.getImpostorIds() == null) return false;
-		var transformed = definition.getImpostor();
-		return transformed != null && transformed.getId() == id;
+		Tile tile = SceneTiles.at(view.getScene().getExtendedTiles(), view.getPlane(), x, y);
+		return SceneTiles.findObject(client, tile, entry.getIdentifier(), null);
 	}
 
 	private static MenuEntry hoveredMenuEntry(Client client, MenuEntry[] menuEntries)

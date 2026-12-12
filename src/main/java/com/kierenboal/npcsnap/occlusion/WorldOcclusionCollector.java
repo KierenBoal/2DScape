@@ -521,18 +521,7 @@ public final class WorldOcclusionCollector
 		int tileX,
 		int tileY)
 	{
-		if (plane < 0 || plane >= tiles.length || tiles[plane] == null || tileX < 0 || tileX >= tiles[plane].length)
-		{
-			return;
-		}
-
-		Tile[] row = tiles[plane][tileX];
-		if (row == null || tileY < 0 || tileY >= row.length)
-		{
-			return;
-		}
-
-		Tile tile = row[tileY];
+		Tile tile = SceneTiles.at(tiles, plane, tileX, tileY);
 		if (tile == null) return;
 		TileCandidate existing = tileCandidatesByTile.get(tile);
 		if (existing == null)
@@ -1103,12 +1092,11 @@ public final class WorldOcclusionCollector
 			resolved.geometry = part.renderable instanceof Model ? staticModelGeometry((Model) part.renderable)
 				: resolved.captured != null ? resolved.captured.geometry : modelGeometry(resolved.model);
 			ModelGeometry geometry = resolved.geometry;
-			if (acceptedPart >= 0 || geometry == null || !geometry.hasBounds)
+			if (acceptedPart >= 0 || geometry == null || !geometry.hasBounds())
 			{
 				continue;
 			}
-			acceptedPart = projectedModelBoundsIntersectsInterest(part, resolved,
-				geometry.minX, geometry.maxX, geometry.minY, geometry.maxY, geometry.minZ, geometry.maxZ)
+			acceptedPart = projectedModelBoundsIntersectsInterest(part, resolved, geometry)
 				? i : OUTSIDE_INTEREST;
 		}
 
@@ -1143,9 +1131,10 @@ public final class WorldOcclusionCollector
 		return intersectsProjectedBounds(projectedMinX, projectedMinY, projectedMaxX, projectedMaxY);
 	}
 
-	private boolean projectedModelBoundsIntersectsInterest(RenderablePart part, SceneryPart resolved,
-		float minX, float maxX, float minY, float maxY, float minZ, float maxZ)
+	private boolean projectedModelBoundsIntersectsInterest(RenderablePart part, SceneryPart resolved, SceneryBounds bounds)
 	{
+		float minX = bounds.minX, maxX = bounds.maxX, minY = bounds.minY;
+		float maxY = bounds.maxY, minZ = bounds.minZ, maxZ = bounds.maxZ;
 		int baseX = part.localPoint.getX();
 		int baseY = part.localPoint.getY();
 		resetProjectedBounds();
@@ -1264,10 +1253,8 @@ public final class WorldOcclusionCollector
 			Arrays.fill(visibleModelFaces, 0, geometry.faceCount, false);
 			if (geometry.faceTree == null) geometry.faceTree = new SceneryFaceBoundsTree(geometry.verticesX, geometry.verticesY,
 				geometry.verticesZ, geometry.faceIndices1, geometry.faceIndices2, geometry.faceIndices3, geometry.faceCount);
-			boolean rootAccepted = boundsAccepted && geometry.faceTree.rootMatches(
-				geometry.minX, geometry.maxX, geometry.minY, geometry.maxY, geometry.minZ, geometry.maxZ);
-			geometry.faceTree.markVisible(node -> projectedModelBoundsIntersectsInterest(part, resolved,
-				node.minX, node.maxX, node.minY, node.maxY, node.minZ, node.maxZ), visibleModelFaces, rootAccepted);
+			boolean rootAccepted = boundsAccepted && geometry.faceTree.rootMatches(geometry);
+			geometry.faceTree.markVisible(node -> projectedModelBoundsIntersectsInterest(part, resolved, node), visibleModelFaces, rootAccepted);
 		}
 		else Arrays.fill(visibleModelFaces, 0, geometry.faceCount, true);
 
@@ -1823,7 +1810,7 @@ public final class WorldOcclusionCollector
 	private boolean fallbackCrossesNearPlane(RenderablePart part, SceneryPart resolved)
 	{
 		ModelGeometry geometry = resolved.geometry;
-		boolean hasBounds = geometry != null && geometry.hasBounds;
+		boolean hasBounds = geometry != null && geometry.hasBounds();
 		float halfTile = BillboardConstants.LOCAL_TILE_SIZE / 2f;
 		float minX = hasBounds ? geometry.minX : -halfTile, maxX = hasBounds ? geometry.maxX : halfTile;
 		float minZ = hasBounds ? geometry.minZ : -halfTile, maxZ = hasBounds ? geometry.maxZ : halfTile;
@@ -1871,7 +1858,7 @@ public final class WorldOcclusionCollector
 		double maxY = 0.0d;
 		double minZ = minX;
 		double maxZ = maxX;
-		if (geometry != null && geometry.hasBounds)
+		if (geometry != null && geometry.hasBounds())
 		{
 			minX = geometry.minX;
 			maxX = geometry.maxX;
@@ -2199,7 +2186,7 @@ public final class WorldOcclusionCollector
 	}
 
 	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-	static final class ModelGeometry
+	static final class ModelGeometry extends SceneryBounds
 	{
 		private SceneryFaceBoundsTree faceTree;
 		private final float[] verticesX;
@@ -2210,14 +2197,6 @@ public final class WorldOcclusionCollector
 		private final int[] faceIndices3;
 		final int vertexCount;
 		final int faceCount;
-		final boolean hasBounds;
-		final float minX;
-		final float maxX;
-		final float minY;
-		final float maxY;
-		final float minZ;
-		final float maxZ;
-
 		static ModelGeometry from(Model model)
 		{
 			return from(model, false, null);
@@ -2257,31 +2236,12 @@ public final class WorldOcclusionCollector
 					return previous;
 				}
 			}
-			float minX = Float.POSITIVE_INFINITY;
-			float maxX = Float.NEGATIVE_INFINITY;
-			float minY = Float.POSITIVE_INFINITY;
-			float maxY = Float.NEGATIVE_INFINITY;
-			float minZ = Float.POSITIVE_INFINITY;
-			float maxZ = Float.NEGATIVE_INFINITY;
+			ModelGeometry geometry = new ModelGeometry(x, y, z, f1, f2, f3, vertexCount, faceCount);
 			for (int i = 0; i < vertexCount; i++)
 			{
-				if (!Float.isFinite(x[i]) || !Float.isFinite(y[i]) || !Float.isFinite(z[i]))
-				{
-					continue;
-				}
-				minX = Math.min(minX, x[i]);
-				maxX = Math.max(maxX, x[i]);
-				minY = Math.min(minY, y[i]);
-				maxY = Math.max(maxY, y[i]);
-				minZ = Math.min(minZ, z[i]);
-				maxZ = Math.max(maxZ, z[i]);
+				geometry.include(x[i], y[i], z[i]);
 			}
-			boolean hasBounds = Float.isFinite(minX) && Float.isFinite(maxX)
-				&& Float.isFinite(minY) && Float.isFinite(maxY)
-				&& Float.isFinite(minZ) && Float.isFinite(maxZ);
-			return new ModelGeometry(
-				x, y, z, f1, f2, f3, vertexCount, faceCount, hasBounds,
-				minX, maxX, minY, maxY, minZ, maxZ);
+			return geometry;
 		}
 
 		private static float[] copyVertices(float[] vertices, int count, float[] previous)

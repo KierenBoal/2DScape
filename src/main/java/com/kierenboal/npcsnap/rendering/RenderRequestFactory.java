@@ -18,6 +18,7 @@ import net.runelite.api.Model;
 import net.runelite.api.Projectile;
 import net.runelite.api.Renderable;
 import net.runelite.api.TileItem;
+import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 
 @RequiredArgsConstructor
@@ -109,14 +110,15 @@ public final class RenderRequestFactory
 
 	private RenderRequest buildActor(Actor actor, boolean includeModel)
 	{
-		boolean topLevel = actor.getWorldView().isTopLevel();
+		WorldView view = actor.getWorldView();
+		boolean topLevel = view.isTopLevel();
 		WorldViewCoordinates.ResolvedLocation resolved = topLevel ? null : WorldViewCoordinates.resolve(client, actor);
 		if (!topLevel && resolved == null) return null;
 		LocalPoint mainWorldLocation = topLevel ? actor.getLocalLocation() : resolved.mainPoint;
 		Model model = includeModel ? (compatibility == null ? actor.getModel() : compatibility.model(actor)) : null;
 		RenderRequest request = new RenderRequest(
 			actor, model, mainWorldLocation,
-			actor.getWorldView().isTopLevel() ? actor.getWorldView().getPlane() : 0,
+			topLevel ? view.getPlane() : 0,
 			actor.getAnimationHeightOffset(),
 			orientationCalculator.relativeActorBodyYaw(actor,
 				WorldViewCoordinates.toMainWorldOrientation(client.getTopLevelWorldView(), actor), mainWorldLocation),
@@ -132,30 +134,23 @@ public final class RenderRequestFactory
 		return buildSceneryPart(part, false);
 	}
 
-	public RenderRequest buildActorSpotAnimation(ActorSpotAnim spotAnimation, Actor actor)
+	public RenderRequest buildActorSpotAnimation(ActorSpotAnim spot, Actor actor)
 	{
-		if (spotAnimation == null || actor == null || actor.getLocalLocation() == null)
-		{
-			return null;
-		}
-		LocalPoint localPoint = WorldViewCoordinates.toMainWorld(client, actor);
-		if (localPoint == null)
-		{
-			return null;
-		}
-		Model model = spotAnimation.getModel();
-		boolean lowProfile = isLowProfile(spotAnimation, model);
-		int plane = actor.getWorldView() != null && actor.getWorldView().isTopLevel()
-			? actor.getWorldView().getPlane()
-			: 0;
-		return actorRequest(new RenderRequest(
-			spotAnimation, model, localPoint,
-			plane,
-			EffectGeometry.actorSpotVerticalOffset(spotAnimation),
-			orientationCalculator.relativeYaw(actor), orientationCalculator.relativePitch(lowProfile),
-			spotAnimation.getId(), spotAnimation.getFrame(), -1, -1, -1,
-			EffectGeometry.actorSpotVerticalAnchor(spotAnimation),
-			NpcSnapDebug.FrameDebugInfo.of(spotAnimation.getId(), spotAnimation.getFrame(), spotAnimation.getFrame()), lowProfile), actor);
+		if (spot == null || actor == null) return null;
+		LocalPoint point = actor.getLocalLocation();
+		WorldView view = actor.getWorldView();
+		if (point == null || view == null) return null;
+
+		boolean topLevel = view.isTopLevel();
+		WorldViewCoordinates.ResolvedLocation location = topLevel ? null : WorldViewCoordinates.resolve(client, actor);
+		if (!topLevel && location == null) return null;
+		Model model = spot.getModel();
+		int frame = spot.getFrame();
+		RenderRequest request = buildEffect(spot, model, topLevel ? point : location.mainPoint,
+			topLevel ? view.getPlane() : 0, EffectGeometry.actorSpotVerticalOffset(spot),
+			orientationCalculator.relativeYaw(actor), spot.getId(), frame, frame,
+			EffectGeometry.actorSpotVerticalAnchor(spot));
+		return topLevel ? request : request.atSceneLocation(client, location);
 	}
 
 	public RenderRequest buildProjectile(Projectile projectile)
@@ -163,7 +158,7 @@ public final class RenderRequestFactory
 		int frame = projectile.getAnimationFrame();
 		return buildEffect(projectile, projectile.getModel(), ProjectileGeometry.localPoint(projectile),
 			projectile.getFloor(), ProjectileGeometry.verticalOffset(client, projectile),
-			orientationCalculator.relativeYaw(projectile), projectile.getId(), projectile.getAnimationFrame(), frame);
+			orientationCalculator.relativeYaw(projectile), projectile.getId(), frame, projectile.getAnimationFrame(), VerticalAnchor.BOTTOM);
 	}
 
 	public RenderRequest buildGraphicsObject(GraphicsObject object)
@@ -171,15 +166,15 @@ public final class RenderRequestFactory
 		int frame = object.getAnimationFrame();
 		return buildEffect(object, object.getModel(), object.getLocation(), object.getLevel(),
 			EffectGeometry.graphicsVerticalOffset(client, object), orientationCalculator.relativeYaw(),
-			object.getId(), object.getAnimationFrame(), frame);
+			object.getId(), frame, object.getAnimationFrame(), VerticalAnchor.BOTTOM);
 	}
 
 	private RenderRequest buildEffect(Renderable effect, Model model, LocalPoint location,
-		int plane, int offset, int yaw, int id, int liveFrame, int capturedFrame)
+		int plane, int offset, int yaw, int id, int capturedFrame, int liveFrame, VerticalAnchor anchor)
 	{
 		boolean lowProfile = isLowProfile(effect, model);
 		return new RenderRequest(effect, model, location, plane, offset, yaw,
-			orientationCalculator.relativePitch(lowProfile), id, capturedFrame, -1, -1, -1, VerticalAnchor.BOTTOM,
+			orientationCalculator.relativePitch(lowProfile), id, capturedFrame, -1, -1, -1, anchor,
 			NpcSnapDebug.FrameDebugInfo.of(id, liveFrame, capturedFrame), lowProfile);
 	}
 
@@ -209,7 +204,7 @@ public final class RenderRequestFactory
     private int sceneryVerticalOffset(RenderablePart part)
     {
         if (compatibility == null || !compatibility.isStandIn(part.renderable)
-            || part.worldHeight == Integer.MIN_VALUE || part.localPoint.getWorldView() != net.runelite.api.WorldView.TOPLEVEL) return 0;
+            || part.worldHeight == Integer.MIN_VALUE || part.localPoint.getWorldView() != WorldView.TOPLEVEL) return 0;
         return net.runelite.api.Perspective.getTileHeight(client, part.localPoint, part.plane) - part.worldHeight;
     }
 
@@ -219,16 +214,10 @@ public final class RenderRequestFactory
 			&& ModelProfile.isLowProfile(model, renderable.getModelHeight());
 	}
 
-	private RenderRequest actorRequest(RenderRequest request, Actor actor)
-	{
-		return actor.getWorldView().isTopLevel() ? request
-			: request.atSceneLocation(client, WorldViewCoordinates.resolve(client, actor));
-	}
-
 	private RenderRequest objectRequest(RenderRequest request, RenderablePart part)
 	{
-		if (part.localPoint.getWorldView() == net.runelite.api.WorldView.TOPLEVEL) return request;
-		net.runelite.api.WorldView view = client.getWorldView(part.localPoint.getWorldView());
+		if (part.localPoint.getWorldView() == WorldView.TOPLEVEL) return request;
+		WorldView view = client.getWorldView(part.localPoint.getWorldView());
 		if (view == null) return null;
 		if (view.isTopLevel()) return request;
 		return request.atSceneLocation(client, WorldViewCoordinates.resolvePart(client, view, part));

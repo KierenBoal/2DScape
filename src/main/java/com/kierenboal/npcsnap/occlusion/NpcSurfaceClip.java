@@ -3,6 +3,7 @@ package com.kierenboal.npcsnap.occlusion;
 import com.kierenboal.npcsnap.rendering.CanvasPoint;
 import com.kierenboal.npcsnap.rendering.SceneProjection;
 import com.kierenboal.npcsnap.rendering.RenderRequest;
+import com.kierenboal.npcsnap.targeting.SceneTiles;
 import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.NPC;
@@ -44,17 +45,8 @@ public final class NpcSurfaceClip
 		{
 			return Integer.MAX_VALUE;
 		}
-		Tile[][][] tiles = view.getScene().getTiles();
 		int plane = request.plane;
-		int x = location.getSceneX();
-		int y = location.getSceneY();
-		if (tiles == null || plane < 0 || plane >= tiles.length || tiles[plane] == null
-			|| x < 0 || x >= tiles[plane].length || tiles[plane][x] == null
-			|| y < 0 || y >= tiles[plane][x].length)
-		{
-			return Integer.MAX_VALUE;
-		}
-		Tile tile = tiles[plane][x][y];
+		Tile tile = SceneTiles.at(view.getScene().getTiles(), plane, location.getSceneX(), location.getSceneY());
 		if (tile == null || (tile.getSceneTilePaint() == null && tile.getSceneTileModel() == null))
 		{
 			return Integer.MAX_VALUE;

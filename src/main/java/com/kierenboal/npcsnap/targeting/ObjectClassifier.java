@@ -23,6 +23,11 @@ import net.runelite.api.WallObject;
 
 public final class ObjectClassifier
 {
+	private static final ClassificationDecision NULL_OBSERVATION =
+		ClassificationDecision.of(ObjectClassification.UNKNOWN, "observed == null || observed.tileObject == null");
+	private static final ClassificationDecision UNKNOWN_OBSERVATION =
+		ClassificationDecision.of(ObjectClassification.UNKNOWN, "observed tileObject wrapper not handled");
+
 	private ObjectClassifier()
 	{
 	}
@@ -92,44 +97,70 @@ public final class ObjectClassifier
 		return classifyTileObjectDecision(tileObject, client).classification;
 	}
 
-	public static ClassificationDecision classifyTileObjectDecision(TileObject tileObject, Client client)
+	public static ClassificationDecision classifyTileObjectDecision(TileObject object, Client client)
 	{
-		if (tileObject == null)
+		if (object == null) return ClassificationDecision.of(ObjectClassification.UNKNOWN, "tileObject == null");
+		TileObjectKind kind = tileObjectKind(object);
+		if (kind == null) return ClassificationDecision.of(ObjectClassification.UNKNOWN, "tileObject wrapper not handled");
+		switch (kind)
 		{
-			return ClassificationDecision.of(ObjectClassification.UNKNOWN, "tileObject == null");
+			case GAME: return kind.raw(isEffectRenderable(((GameObject) object).getRenderable()));
+			case WALL:
+				WallObject wall = (WallObject) object;
+				return kind.raw(isEffectRenderable(wall.getRenderable1()) || isEffectRenderable(wall.getRenderable2()));
+			case GROUND: return kind.raw(isEffectRenderable(((GroundObject) object).getRenderable()));
+			default: return kind.raw(false);
+		}
+	}
+
+	/** Reuses decisions so diagnostics can detect changes by identity. */
+	static ClassificationDecision classifyObservation(ObjectObservation observed)
+	{
+		if (observed.tileObject == null) return NULL_OBSERVATION;
+		TileObjectKind kind = tileObjectKind(observed.tileObject);
+		if (kind == null) return UNKNOWN_OBSERVATION;
+		if (observed.parts != null)
+		{
+			for (RenderablePart part : observed.parts)
+			{
+				if (part != null && isEffectRenderable(part.renderable)) return kind.observedEffect;
+			}
+		}
+		return kind.observedPlain;
+	}
+
+	static TileObjectKind tileObjectKind(TileObject object)
+	{
+		if (object instanceof GameObject) return TileObjectKind.GAME;
+		if (object instanceof DecorativeObject) return TileObjectKind.DECORATIVE;
+		if (object instanceof WallObject) return TileObjectKind.WALL;
+		if (object instanceof GroundObject) return TileObjectKind.GROUND;
+		return null;
+	}
+
+	enum TileObjectKind
+	{
+		GAME("GameObject", ObjectClassification.OBJECT),
+		DECORATIVE("DecorativeObject", ObjectClassification.UNKNOWN),
+		WALL("WallObject", ObjectClassification.UNKNOWN),
+		GROUND("GroundObject", ObjectClassification.UNKNOWN);
+
+		final String label;
+		final ClassificationDecision observedPlain, observedEffect;
+
+		TileObjectKind(String label, ObjectClassification fallback)
+		{
+			this.label = label;
+			String observed = "observed " + label;
+			observedPlain = ClassificationDecision.of(fallback, observed + " has no effect-like part");
+			observedEffect = ClassificationDecision.of(ObjectClassification.EFFECT, observed + " has effect-like part");
 		}
 
-		String wrapper;
-		boolean effect;
-		if (tileObject instanceof GameObject)
+		ClassificationDecision raw(boolean effect)
 		{
-			wrapper = "GameObject";
-			effect = isEffectRenderable(((GameObject) tileObject).getRenderable());
+			return ClassificationDecision.of(effect ? ObjectClassification.EFFECT : observedPlain.classification,
+				"tileObject instanceof " + label + (effect ? " && hasEffectLikeRenderable" : " && !hasEffectLikeRenderable"));
 		}
-		else if (tileObject instanceof DecorativeObject)
-		{
-			wrapper = "DecorativeObject";
-			effect = false;
-		}
-		else if (tileObject instanceof WallObject)
-		{
-			wrapper = "WallObject";
-			WallObject wall = (WallObject) tileObject;
-			effect = isEffectRenderable(wall.getRenderable1()) || isEffectRenderable(wall.getRenderable2());
-		}
-		else if (tileObject instanceof GroundObject)
-		{
-			wrapper = "GroundObject";
-			effect = isEffectRenderable(((GroundObject) tileObject).getRenderable());
-		}
-		else
-		{
-			return ClassificationDecision.of(ObjectClassification.UNKNOWN, "tileObject wrapper not handled");
-		}
-
-		ObjectClassification fallback = tileObject instanceof GameObject ? ObjectClassification.OBJECT : ObjectClassification.UNKNOWN;
-		return ClassificationDecision.of(effect ? ObjectClassification.EFFECT : fallback,
-			"tileObject instanceof " + wrapper + (effect ? " && hasEffectLikeRenderable" : " && !hasEffectLikeRenderable"));
 	}
 
 	public static boolean isEnabled(ObjectClassification classifiedType, NpcSnapConfig config)

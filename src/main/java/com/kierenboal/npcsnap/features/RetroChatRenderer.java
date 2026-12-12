@@ -9,8 +9,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.ArrayList;
-import java.util.List;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -19,11 +17,15 @@ final class RetroChatRenderer
 	private static final long RANDOM_BUCKET_MILLIS = 200L;
 	private static final int EFFECT_MARGIN = 8;
 	private static final Map<String, Color> RETRO_COLORS = retroColors();
+	private static final Color[] FLASH_GREEN = {new Color(0x80FF80), new Color(0x008000)};
+	private static final Color[] GLOW_WARM = {Color.RED, Color.ORANGE, Color.YELLOW, Color.GREEN, Color.CYAN};
+	private static final Color[] GLOW_DARK = {Color.RED, Color.MAGENTA, Color.BLUE, new Color(0x800000)};
+	private static final Color[] GLOW_LIGHT = {Color.WHITE, Color.GREEN, Color.WHITE, Color.CYAN};
 	private static final Color[] RANDOM_COLORS = RETRO_COLORS.values().toArray(new Color[0]);
 
 	static ParsedChat plain(String text)
 	{
-		return uniform(text, Color.YELLOW, ColorMode.SOLID, Motion.NONE);
+		return new ParsedChat(text, Color.YELLOW, ColorMode.SOLID, Motion.NONE, null, text.length());
 	}
 
 	static ParsedChat parse(String source)
@@ -33,84 +35,66 @@ final class RetroChatRenderer
 		ColorMode colorMode = ColorMode.SOLID;
 		Motion motion = Motion.NONE;
 		boolean colorFound = false;
-		boolean motionFound = false;
 
 		for (int pass = 0; pass < 2; pass++)
 		{
-			Prefix prefix = leadingPrefix(text);
-			if (prefix == null)
+			boolean retro = isRetroTag(text, 0);
+			int end = retro ? 4 : text.indexOf(':');
+			if (end <= 0 || end > 7) break;
+			String code = text.substring(retro ? 1 : 0, end).toLowerCase(Locale.ROOT);
+			Color namedColor = retro ? RETRO_COLORS.get(code) : builtInSolidColor(code);
+			ColorMode mode = retro ? ("ran".equals(code) ? ColorMode.RANDOM : null) : builtInColor(code);
+			Motion animation = retro ? null : motion(code);
+			if (!colorFound && (namedColor != null || mode != null))
 			{
-				break;
-			}
-			String code = prefix.code.toLowerCase(Locale.ROOT);
-			Color retro = RETRO_COLORS.get(code);
-			if (!colorFound && retro != null)
-			{
-				color = retro;
 				colorFound = true;
-				text = text.substring(prefix.length);
-				continue;
+				colorMode = mode == null ? ColorMode.SOLID : mode;
+				color = namedColor == null ? Color.YELLOW : namedColor;
 			}
-			if (!colorFound && "ran".equals(code))
+			else if (motion == Motion.NONE && animation != null)
 			{
-				colorMode = ColorMode.RANDOM;
-				colorFound = true;
-				text = text.substring(prefix.length);
-				continue;
+				motion = animation;
 			}
-			ColorMode parsedColor = builtInColor(code);
-			if (!colorFound && parsedColor != null)
-			{
-				colorMode = parsedColor;
-				color = builtInSolidColor(code);
-				colorFound = true;
-				text = text.substring(prefix.length);
-				continue;
-			}
-			Motion parsedMotion = motion(code);
-			if (!motionFound && parsedMotion != null)
-			{
-				motion = parsedMotion;
-				motionFound = true;
-				text = text.substring(prefix.length);
-				continue;
-			}
-			break;
+			else break;
+			text = text.substring(end + 1);
 		}
-		StringBuilder visible = new StringBuilder();
-		List<Color> colors = new ArrayList<>();
-		List<ColorMode> modes = new ArrayList<>();
-		Color currentColor = color;
-		ColorMode currentMode = colorMode;
+
+		StringBuilder visible = null;
+		Color[] inlineColors = null;
+		int inlineStart = text.length();
+		Color currentColor = null;
 		for (int index = 0; index < text.length();)
 		{
-			if (text.charAt(index) == '@' && index + 4 < text.length() && text.charAt(index + 4) == '@')
+			if (isRetroTag(text, index))
 			{
 				String code = text.substring(index + 1, index + 4).toLowerCase(Locale.ROOT);
-				Color inlineColor = RETRO_COLORS.get(code);
-				if (inlineColor != null || "ran".equals(code))
+				Color inline = RETRO_COLORS.get(code);
+				if (inline != null || "ran".equals(code))
 				{
-					currentColor = inlineColor == null ? Color.YELLOW : inlineColor;
-					currentMode = inlineColor == null ? ColorMode.RANDOM : ColorMode.SOLID;
+					if (visible == null)
+					{
+						inlineStart = index;
+						visible = new StringBuilder(text.length()).append(text, 0, index);
+						inlineColors = new Color[text.length() - index - 5];
+					}
+					currentColor = inline;
 					index += 5;
 					continue;
 				}
 			}
-			visible.append(text.charAt(index++));
-			colors.add(currentColor);
-			modes.add(currentMode);
+			if (visible != null)
+			{
+				inlineColors[visible.length() - inlineStart] = currentColor;
+				visible.append(text.charAt(index));
+			}
+			index++;
 		}
-		return new ParsedChat(visible.toString(), color, colorMode, motion,
-			colors.toArray(new Color[0]), modes.toArray(new ColorMode[0]));
+		return new ParsedChat(visible == null ? text : visible.toString(), color, colorMode, motion, inlineColors, inlineStart);
 	}
 
-	private static ParsedChat uniform(String text, Color color, ColorMode mode, Motion motion)
+	private static boolean isRetroTag(String text, int index)
 	{
-		Color[] colors = new Color[text.length()];
-		ColorMode[] modes = new ColorMode[text.length()];
-		java.util.Arrays.fill(colors, color);
-		java.util.Arrays.fill(modes, mode);
-		return new ParsedChat(text, color, mode, motion, colors, modes);
+		return index + 4 < text.length() && text.charAt(index) == '@' && text.charAt(index + 4) == '@';
 	}
 
 	Rectangle bounds(ParsedChat chat, FontMetrics metrics, int centerX, int cursorY)
@@ -150,9 +134,10 @@ final class RetroChatRenderer
 	static Color color(ParsedChat chat, Object actor, long nowMillis, int characterIndex)
 	{
 		long phase = Math.floorMod(nowMillis, 4000L);
-		ColorMode mode = characterIndex < chat.colorModes.length ? chat.colorModes[characterIndex] : chat.colorMode;
-		Color solidColor = characterIndex < chat.colors.length ? chat.colors[characterIndex] : chat.color;
-		switch (mode)
+		boolean inline = characterIndex >= chat.inlineStart && characterIndex < chat.text.length();
+		Color override = inline ? chat.inlineColors[characterIndex - chat.inlineStart] : null;
+		if (override != null) return override;
+		switch (inline ? ColorMode.RANDOM : chat.colorMode)
 		{
 			case RANDOM:
 				long bucket = Math.floorDiv(nowMillis, RANDOM_BUCKET_MILLIS);
@@ -163,15 +148,15 @@ final class RetroChatRenderer
 			case FLASH2:
 				return (phase / 250L) % 2 == 0 ? Color.CYAN : Color.BLUE;
 			case FLASH3:
-				return (phase / 250L) % 2 == 0 ? new Color(0x80FF80) : new Color(0x008000);
+				return FLASH_GREEN[(int) (phase / 250L % 2)];
 			case GLOW1:
-				return cycle(phase, characterIndex, Color.RED, Color.ORANGE, Color.YELLOW, Color.GREEN, Color.CYAN);
+				return cycle(phase, characterIndex, GLOW_WARM);
 			case GLOW2:
-				return cycle(phase, characterIndex, Color.RED, Color.MAGENTA, Color.BLUE, new Color(0x800000));
+				return cycle(phase, characterIndex, GLOW_DARK);
 			case GLOW3:
-				return cycle(phase, characterIndex, Color.WHITE, Color.GREEN, Color.WHITE, Color.CYAN);
+				return cycle(phase, characterIndex, GLOW_LIGHT);
 			default:
-				return solidColor;
+				return chat.color;
 		}
 	}
 
@@ -184,7 +169,7 @@ final class RetroChatRenderer
 		return (int) value;
 	}
 
-	private static Color cycle(long phase, int characterIndex, Color... colors)
+	private static Color cycle(long phase, int characterIndex, Color[] colors)
 	{
 		return colors[Math.floorMod((int) (phase / 200L) + characterIndex / 2, colors.length)];
 	}
@@ -229,29 +214,10 @@ final class RetroChatRenderer
 		return boundsWidth - (int) (distance * phase / 4000L);
 	}
 
-	private static Prefix leadingPrefix(String text)
-	{
-		if (text.startsWith("@") && text.length() >= 5 && text.charAt(4) == '@')
-		{
-			return new Prefix(text.substring(1, 4), 5);
-		}
-		int colon = text.indexOf(':');
-		if (colon > 0 && colon <= 7)
-		{
-			String code = text.substring(0, colon).toLowerCase(Locale.ROOT);
-			if (builtInColor(code) != null || motion(code) != null)
-			{
-				return new Prefix(code, colon + 1);
-			}
-		}
-		return null;
-	}
-
 	private static ColorMode builtInColor(String code)
 	{
 		switch (code)
 		{
-			case "yellow": case "red": case "green": case "cyan": case "purple": case "white": return ColorMode.SOLID;
 			case "flash1": return ColorMode.FLASH1;
 			case "flash2": return ColorMode.FLASH2;
 			case "flash3": return ColorMode.FLASH3;
@@ -271,7 +237,8 @@ final class RetroChatRenderer
 			case "cyan": return Color.CYAN;
 			case "purple": return new Color(0x800080);
 			case "white": return Color.WHITE;
-			default: return Color.YELLOW;
+			case "yellow": return Color.YELLOW;
+			default: return null;
 		}
 	}
 
@@ -310,17 +277,12 @@ final class RetroChatRenderer
 		final Color color;
 		final ColorMode colorMode;
 		final Motion motion;
-		final Color[] colors;
-		final ColorMode[] colorModes;
+		// Inline tags override the leading style. A null entry selects the random palette.
+		final Color[] inlineColors;
+		final int inlineStart;
 	}
 
 	enum ColorMode { SOLID, RANDOM, FLASH1, FLASH2, FLASH3, GLOW1, GLOW2, GLOW3 }
 	enum Motion { NONE, WAVE, WAVE2, SHAKE, SLIDE, SCROLL }
 
-	private static final class Prefix
-	{
-		private final String code;
-		private final int length;
-		private Prefix(String code, int length) { this.code = code; this.length = length; }
-	}
 }

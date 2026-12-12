@@ -14,6 +14,7 @@ import net.runelite.api.Perspective;
 import net.runelite.api.Projectile;
 import net.runelite.api.Point;
 import net.runelite.api.TileItem;
+import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 
 public final class SceneProjection
@@ -73,28 +74,53 @@ public final class SceneProjection
 			nativeGpu = com.kierenboal.npcsnap.occlusion.SceneVisibility.renderer(client.getDrawCallbacks())
 				instanceof net.runelite.client.plugins.gpu.GpuPlugin;
 			sceneNearDepth = nativeGpu ? 100d : 50d;
-			x = gpu ? client.getCameraFpX() : client.getCameraX();
-			y = gpu ? client.getCameraFpY() : client.getCameraY();
-			z = gpu ? client.getCameraFpZ() : client.getCameraZ();
+			// Radial paint ordering always uses the floating-point origin.
+			distanceX = client.getCameraFpX(); distanceY = client.getCameraFpY(); distanceZ = client.getCameraFpZ();
+			x = gpu ? distanceX : client.getCameraX();
+			y = gpu ? distanceY : client.getCameraY();
+			z = gpu ? distanceZ : client.getCameraZ();
 			yaw = Math.floorMod(client.getCameraYaw(), Perspective.SINE14.length);
 			pitch = Math.floorMod(client.getCameraPitch(), Perspective.SINE14.length);
 			fixedYawSin = Perspective.SINE14[yaw]; fixedYawCos = Perspective.COSINE14[yaw];
 			fixedPitchSin = Perspective.SINE14[pitch]; fixedPitchCos = Perspective.COSINE14[pitch];
-			// Radial paint ordering retains its existing floating-point origin.
-			distanceX = client.getCameraFpX(); distanceY = client.getCameraFpY(); distanceZ = client.getCameraFpZ();
-			yawSin = gpu ? Math.sin(client.getCameraFpYaw()) : Perspective.SINE14[yaw] / 65536d;
-			yawCos = gpu ? Math.cos(client.getCameraFpYaw()) : Perspective.COSINE14[yaw] / 65536d;
-			pitchSin = gpu ? Math.sin(client.getCameraFpPitch()) : Perspective.SINE14[pitch] / 65536d;
-			pitchCos = gpu ? Math.cos(client.getCameraFpPitch()) : Perspective.COSINE14[pitch] / 65536d;
+			yawSin = gpu ? Math.sin(client.getCameraFpYaw()) : fixedYawSin / 65536d;
+			yawCos = gpu ? Math.cos(client.getCameraFpYaw()) : fixedYawCos / 65536d;
+			pitchSin = gpu ? Math.sin(client.getCameraFpPitch()) : fixedPitchSin / 65536d;
+			pitchCos = gpu ? Math.cos(client.getCameraFpPitch()) : fixedPitchCos / 65536d;
 			scale = client.getScale();
 			viewportX = client.getViewportXOffset(); viewportY = client.getViewportYOffset();
 			width = client.getViewportWidth(); height = client.getViewportHeight();
 		}
 
+		double centerX()
+		{
+			return viewportX + width / 2.0d;
+		}
+
+		double centerY()
+		{
+			return viewportY + height / 2.0d;
+		}
+
+		double pitchMagnitudeSquared()
+		{
+			return pitchCos * pitchCos + pitchSin * pitchSin;
+		}
+
+		double forward(double localX, double localY)
+		{
+			return (localY - y) * yawCos - (localX - x) * yawSin;
+		}
+
+		/** Matches RuneLite Perspective's integer CPU and float GPU rasterization. */
 		@Override
 		public long project(int x, int y, int z)
 		{
-			return projectCanvasCoordinates(this, x, y, z);
+			int extension = (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2;
+			int minimum = -extension << Perspective.LOCAL_COORD_BITS;
+			int maximum = (Constants.SCENE_SIZE + extension) << Perspective.LOCAL_COORD_BITS;
+			if (x < minimum || y < minimum || x > maximum || y > maximum) return INVALID_CAMERA_POINT;
+			return gpu ? transformGpu(this, x, y, z, null) : transformCpu(this, x, y, z, null);
 		}
 	}
 
@@ -115,34 +141,41 @@ public final class SceneProjection
 		return new Camera(client);
 	}
 
-	/** Matches RuneLite Perspective's integer CPU and float GPU rasterization. */
-	private static long projectCanvasCoordinates(Camera camera, int x, int y, int z)
+	// A destination requests raw camera coordinates, before either projection's clipping.
+	private static long transformGpu(Camera camera, float x, float y, float z, double[] out)
 	{
-		int extension = (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2;
-		int minimum = -extension << Perspective.LOCAL_COORD_BITS;
-		int maximum = (Constants.SCENE_SIZE + extension) << Perspective.LOCAL_COORD_BITS;
-		if (x < minimum || y < minimum || x > maximum || y > maximum) return INVALID_CAMERA_POINT;
-		if (camera.gpu)
-		{
-			float fx = x - (float) camera.x, fy = y - (float) camera.y, fz = z - (float) camera.z;
-			float ys = (float) camera.yawSin, yc = (float) camera.yawCos;
-			float ps = (float) camera.pitchSin, pc = (float) camera.pitchCos;
-			float right = fx * yc + fy * ys;
-			float forward = fy * yc - fx * ys;
-			float vertical = fz * pc - forward * ps;
-			float depth = forward * pc + fz * ps;
-			if (depth < MIN_CANVAS_PROJECTION_DEPTH) return INVALID_CAMERA_POINT;
-			return packCoordinates(camera.viewportX + Math.round(camera.width / 2f + right * (int) camera.scale / depth),
-				camera.viewportY + Math.round(camera.height / 2f + vertical * (int) camera.scale / depth));
-		}
+		float fx = x - (float) camera.x, fy = y - (float) camera.y, fz = z - (float) camera.z;
+		float ys = (float) camera.yawSin, yc = (float) camera.yawCos;
+		float ps = (float) camera.pitchSin, pc = (float) camera.pitchCos;
+		float right = fx * yc + fy * ys;
+		float forward = fy * yc - fx * ys;
+		float vertical = fz * pc - forward * ps;
+		float depth = forward * pc + fz * ps;
+		if (out != null) return writeCameraSpace(out, right, vertical, depth);
+		if (depth < MIN_CANVAS_PROJECTION_DEPTH) return INVALID_CAMERA_POINT;
+		return packCoordinates(camera.viewportX + Math.round(camera.width / 2f + right * (int) camera.scale / depth),
+			camera.viewportY + Math.round(camera.height / 2f + vertical * (int) camera.scale / depth));
+	}
+
+	private static long transformCpu(Camera camera, int x, int y, int z, double[] out)
+	{
 		x -= (int) camera.x; y -= (int) camera.y; z -= (int) camera.z;
 		int right = (x * camera.fixedYawCos + y * camera.fixedYawSin) >> 16;
 		int forward = (y * camera.fixedYawCos - x * camera.fixedYawSin) >> 16;
 		int vertical = (z * camera.fixedPitchCos - forward * camera.fixedPitchSin) >> 16;
 		int depth = (forward * camera.fixedPitchCos + z * camera.fixedPitchSin) >> 16;
+		if (out != null) return writeCameraSpace(out, right, vertical, depth);
 		return depth < MIN_CANVAS_PROJECTION_DEPTH ? INVALID_CAMERA_POINT
 			: packCoordinates(camera.viewportX + camera.width / 2 + right * (int) camera.scale / depth,
 				camera.viewportY + camera.height / 2 + vertical * (int) camera.scale / depth);
+	}
+
+	private static long writeCameraSpace(double[] out, double right, double vertical, double depth)
+	{
+		out[0] = right;
+		out[1] = vertical;
+		out[2] = depth;
+		return INVALID_CAMERA_POINT;
 	}
 
 	public boolean nativeGpuRenderer()
@@ -158,23 +191,10 @@ public final class SceneProjection
 
 	public void cameraSpace(double x, double y, double z, double[] out)
 	{
-		Camera c = camera();
-		if (!c.gpu)
-		{
-			int ix = (int) x - (int) c.x, iy = (int) y - (int) c.y, iz = (int) z - (int) c.z;
-			int f = (iy * c.fixedYawCos - ix * c.fixedYawSin) >> 16;
-			out[0] = (ix * c.fixedYawCos + iy * c.fixedYawSin) >> 16;
-			out[1] = (iz * c.fixedPitchCos - f * c.fixedPitchSin) >> 16;
-			out[2] = (f * c.fixedPitchCos + iz * c.fixedPitchSin) >> 16;
-		}
-		else
-		{
-			float fx = (float) x - (float) c.x, fy = (float) y - (float) c.y, fz = (float) z - (float) c.z;
-			float f = fy * (float) c.yawCos - fx * (float) c.yawSin;
-			out[0] = fx * (float) c.yawCos + fy * (float) c.yawSin;
-			out[1] = fz * (float) c.pitchCos - f * (float) c.pitchSin;
-			out[2] = f * (float) c.pitchCos + fz * (float) c.pitchSin;
-		}
+		Camera camera = camera();
+		java.util.Objects.requireNonNull(out);
+		if (camera.gpu) transformGpu(camera, (float) x, (float) y, (float) z, out);
+		else transformCpu(camera, (int) x, (int) y, (int) z, out);
 	}
 
 	/** Projects to signed screen coordinates packed into a long without allocating a point. */
@@ -225,29 +245,20 @@ public final class SceneProjection
 		return cameraDistance(localPoint, graphicsObject.getLevel(), verticalOffset);
 	}
 
-	public double depth(ActorSpotAnim actorSpotAnim, Actor actor)
+	public double depth(ActorSpotAnim spot, Actor actor)
 	{
-		if (actor != null && actor.getWorldView() != null && !actor.getWorldView().isTopLevel())
+		WorldView view = actor == null ? null : actor.getWorldView();
+		if (view == null) return Double.NEGATIVE_INFINITY;
+		if (!view.isTopLevel())
 		{
 			WorldViewCoordinates.ResolvedLocation location = WorldViewCoordinates.resolve(client, actor);
 			return location == null ? Double.NEGATIVE_INFINITY
 				: cameraDistance(location.mainPoint.getX(), location.mainPoint.getY(), location.height
-					- EffectGeometry.actorSpotVerticalOffset(actorSpotAnim) - actorSpotAnim.getModelHeight() / 2d);
+					- EffectGeometry.actorSpotVerticalOffset(spot) - spot.getModelHeight() / 2d);
 		}
-		LocalPoint localPoint = actor != null
-			? WorldViewCoordinates.toMainWorld(client, actor)
-			: null;
-		if (localPoint == null)
-		{
-			return Double.NEGATIVE_INFINITY;
-		}
-
-		double verticalOffset = EffectGeometry.actorSpotVerticalOffset(actorSpotAnim);
-		int plane = actor.getWorldView() != null && actor.getWorldView().isTopLevel()
-			? actor.getWorldView().getPlane()
-			: 0;
-		return cameraDistance(localPoint, plane,
-			verticalOffset + (actorSpotAnim.getModelHeight() / 2.0));
+		LocalPoint point = actor.getLocalLocation();
+		return point == null ? Double.NEGATIVE_INFINITY : cameraDistance(point, view.getPlane(),
+			EffectGeometry.actorSpotVerticalOffset(spot) + spot.getModelHeight() / 2d);
 	}
 
 	public double depth(TileItem item, TrackedGroundItem groundItem)
@@ -332,27 +343,22 @@ public final class SceneProjection
 	public double cameraForwardDepth(int localX, int localY, double worldHeight)
 	{
 		Camera camera = camera();
-		double forward = (localY - camera.y) * camera.yawCos - (localX - camera.x) * camera.yawSin;
-		return (worldHeight - camera.z) * camera.pitchSin + forward * camera.pitchCos;
+		return (worldHeight - camera.z) * camera.pitchSin
+			+ camera.forward(localX, localY) * camera.pitchCos;
 	}
 
 	public double cameraForwardDepthOnVerticalPlane(int localX, int localY, int canvasY)
 	{
 		Camera camera = camera();
-		double x = localX - camera.x;
-		double y = localY - camera.y;
-		double yawSin = camera.yawSin, yawCos = camera.yawCos;
-		double pitchSin = camera.pitchSin, pitchCos = camera.pitchCos;
-		double cameraY = (y * yawCos) - (x * yawSin);
+		double forward = camera.forward(localX, localY);
 		double scale = camera.scale;
-		if (!Double.isFinite(cameraY) || cameraY <= 0.0d || !Double.isFinite(scale) || scale <= 0.0d)
+		if (!Double.isFinite(forward) || forward <= 0.0d || !Double.isFinite(scale) || scale <= 0.0d)
 		{
 			return Double.NaN;
 		}
 
-		double viewportCenterY = camera.viewportY + (camera.height / 2.0d);
-		double screenSlope = (canvasY - viewportCenterY) / scale;
-		double denominator = pitchCos - (screenSlope * pitchSin);
+		double screenSlope = (canvasY - camera.centerY()) / scale;
+		double denominator = camera.pitchCos - (screenSlope * camera.pitchSin);
 		if (!Double.isFinite(denominator) || denominator <= 0.0d)
 		{
 			return Double.NaN;
@@ -360,9 +366,9 @@ public final class SceneProjection
 
 		// Intersect the pixel's camera ray with the yaw-facing world-vertical
 		// plane through the target. In camera coordinates:
-		// cameraY * (cos^2(pitch) + sin^2(pitch)) = depth *
+		// forward * (cos^2(pitch) + sin^2(pitch)) = depth *
 		// (cos(pitch) - screenSlope * sin(pitch)). Retain CPU table rounding.
-		return cameraY * (pitchCos * pitchCos + pitchSin * pitchSin) / denominator;
+		return forward * camera.pitchMagnitudeSquared() / denominator;
 	}
 
 	public CanvasPoint projectCanvasPoint(LocalPoint localPoint, int plane, double verticalOffset)
@@ -382,16 +388,11 @@ public final class SceneProjection
 		// subpixel precision until rasterization. RuneLite's vertical axis points
 		// down, so world-up is decreasing worldZ.
 		Camera camera = camera();
-		double cameraX = camera.x, cameraY = camera.y, cameraZ = camera.z;
-		double yawSin = camera.yawSin, yawCos = camera.yawCos;
-		double pitchSin = camera.pitchSin, pitchCos = camera.pitchCos;
-		double translatedX = localX - cameraX;
-		double translatedY = localY - cameraY;
-		double translatedZ = worldZ - cameraZ;
-		double cameraRight = (translatedX * yawCos) + (translatedY * yawSin);
-		double cameraForward = (translatedY * yawCos) - (translatedX * yawSin);
-		double cameraVertical = (translatedZ * pitchCos) - (cameraForward * pitchSin);
-		double depth = (cameraForward * pitchCos) + (translatedZ * pitchSin);
+		double translatedZ = worldZ - camera.z;
+		double right = (localX - camera.x) * camera.yawCos + (localY - camera.y) * camera.yawSin;
+		double forward = camera.forward(localX, localY);
+		double vertical = translatedZ * camera.pitchCos - forward * camera.pitchSin;
+		double depth = forward * camera.pitchCos + translatedZ * camera.pitchSin;
 		double scale = camera.scale;
 		if (!Double.isFinite(depth) || depth < MIN_CANVAS_PROJECTION_DEPTH
 			|| !Double.isFinite(scale) || scale <= 0.0d)
@@ -399,18 +400,18 @@ public final class SceneProjection
 			return null;
 		}
 
-		double canvasX = camera.viewportX + (camera.width / 2.0d)
-			+ ((cameraRight * scale) / depth);
-		double canvasY = camera.viewportY + (camera.height / 2.0d)
-			+ ((cameraVertical * scale) / depth);
+		double canvasX = camera.centerX()
+			+ ((right * scale) / depth);
+		double canvasY = camera.centerY()
+			+ ((vertical * scale) / depth);
 		// Differentiate the perspective divide with respect to world-up. Removing
 		// the common scale/depth factor gives (right*sin(pitch)/depth, forward/depth)
 		// for unit-length trig values. Retain the CPU table's rounding below.
 		// Unlike a base-to-model-top delta, this never depends on animated height.
 		return Double.isFinite(canvasX) && Double.isFinite(canvasY)
 			? new CanvasPoint(canvasX, canvasY, depth,
-				cameraRight * pitchSin / depth,
-				cameraForward * (pitchCos * pitchCos + pitchSin * pitchSin) / depth)
+				right * camera.pitchSin / depth,
+				forward * camera.pitchMagnitudeSquared() / depth)
 			: null;
 	}
 

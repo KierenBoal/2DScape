@@ -33,7 +33,7 @@ final class NpcSnapChangelog
 		new Release("1.3.3", "Performance improvements;Render order stability improved"),
 		new Release("1.3.5", "Backface culling improvements;Fixes to interaction highlights;Less sprite flickering"),
 		new Release("1.3.6", "Flying NPC fixes;Sprites now respect screen fades"),
-		new Release("1.3.8", "Faster rendering;Flying NPC and flicker fixes;Shared placement and depth code"));
+		new Release("1.3.8", "Faster rendering;Flying NPC and flicker fixes;Streamlined diagnostics and stacks"));
 
 	static final String CURRENT_VERSION = RELEASES.get(RELEASES.size() - 1).version;
 

@@ -4,25 +4,22 @@ import lombok.RequiredArgsConstructor;
 
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.rendering.ProjectileGeometry;
+import com.kierenboal.npcsnap.targeting.ObjectClassifier.ClassificationDecision;
+import com.kierenboal.npcsnap.targeting.ObjectClassifier.TileObjectKind;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.Objects;
 import net.runelite.api.Actor;
 import net.runelite.api.ActorSpotAnim;
 import net.runelite.api.Client;
-import net.runelite.api.DecorativeObject;
 import net.runelite.api.DynamicObject;
-import net.runelite.api.GameObject;
 import net.runelite.api.GraphicsObject;
-import net.runelite.api.GroundObject;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.Projectile;
 import net.runelite.api.Renderable;
 import net.runelite.api.TileItem;
 import net.runelite.api.TileObject;
-import net.runelite.api.WallObject;
 import net.runelite.api.coords.LocalPoint;
 import org.slf4j.Logger;
 
@@ -46,16 +43,20 @@ public final class ClassificationDebug
 			return ObjectClassification.UNKNOWN;
 		}
 
-		ObjectClassifier.ClassificationDecision decision = classifyObservedTileObjectDecision(observed);
-		logObservedTileObjectClassification(observed, decision);
-		ObjectClassification classifiedType = decision.classification;
-		if (classifiedType == ObjectClassification.UNKNOWN)
+		ClassificationDecision decision = ObjectClassifier.classifyObservation(observed);
+		if (log.isDebugEnabled() && observed.tileObject != null && decision != observed.lastLoggedDecision)
 		{
-			return observed.classifiedType;
+			observed.lastLoggedDecision = decision;
+			if (config.debugLogClassifications())
+			{
+				logDecision(observed.tileObject, decision, observedRenderableTypes(observed));
+			}
 		}
-
-		observed.classifiedType = classifiedType;
-		return classifiedType;
+		if (decision.classification != ObjectClassification.UNKNOWN)
+		{
+			observed.classifiedType = decision.classification;
+		}
+		return observed.classifiedType;
 	}
 
 	public void logDecision(Object source)
@@ -75,7 +76,7 @@ public final class ClassificationDebug
 		}
 	}
 
-	private void logDecision(Object source, ObjectClassifier.ClassificationDecision decision, String extraTypes)
+	private void logDecision(Object source, ClassificationDecision decision, String extraTypes)
 	{
 		String message = classificationDebugMessage(source, decision, extraTypes);
 		String previousMessage = previousMessages.put(source, message);
@@ -87,51 +88,7 @@ public final class ClassificationDebug
 		log.debug(message);
 	}
 
-	private ObjectClassifier.ClassificationDecision classifyObservedTileObjectDecision(ObjectObservation observed)
-	{
-		if (observed == null || observed.tileObject == null)
-		{
-			return ObjectClassifier.ClassificationDecision.of(ObjectClassification.UNKNOWN, "observed == null || observed.tileObject == null");
-		}
-
-		boolean hasEffectLikePart = observedHasEffectLikePart(observed);
-		TileObject tileObject = observed.tileObject;
-		if (tileObject instanceof GameObject || tileObject instanceof DecorativeObject
-			|| tileObject instanceof WallObject || tileObject instanceof GroundObject)
-		{
-			String wrapper = classificationDebugApiType(tileObject);
-			ObjectClassification fallback = tileObject instanceof GameObject
-				? ObjectClassification.OBJECT : ObjectClassification.UNKNOWN;
-			return ObjectClassifier.ClassificationDecision.of(hasEffectLikePart ? ObjectClassification.EFFECT : fallback,
-				"observed " + wrapper + (hasEffectLikePart ? " has effect-like part" : " has no effect-like part"));
-		}
-		return ObjectClassifier.ClassificationDecision.of(ObjectClassification.UNKNOWN, "observed tileObject wrapper not handled");
-	}
-
-	private boolean observedHasEffectLikePart(ObjectObservation observed)
-	{
-		if (observed == null || observed.parts == null)
-		{
-			return false;
-		}
-
-		for (RenderablePart part : observed.parts)
-		{
-			if (part == null || part.renderable == null)
-			{
-				continue;
-			}
-
-			if (ObjectClassifier.isEffectRenderable(part.renderable))
-			{
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	private String classificationDebugMessage(Object source, ObjectClassifier.ClassificationDecision decision, String extraTypes)
+	private String classificationDebugMessage(Object source, ClassificationDecision decision, String extraTypes)
 	{
 		String type = classificationDebugApiType(source);
 		String implType = source.getClass().getSimpleName();
@@ -181,29 +138,10 @@ public final class ClassificationDebug
 			return "TileItem";
 		}
 
-		if (source instanceof GameObject)
-		{
-			return "GameObject";
-		}
-
-		if (source instanceof DecorativeObject)
-		{
-			return "DecorativeObject";
-		}
-
-		if (source instanceof WallObject)
-		{
-			return "WallObject";
-		}
-
-		if (source instanceof GroundObject)
-		{
-			return "GroundObject";
-		}
-
 		if (source instanceof TileObject)
 		{
-			return "TileObject";
+			TileObjectKind kind = ObjectClassifier.tileObjectKind((TileObject) source);
+			return kind == null ? "TileObject" : kind.label;
 		}
 
 		if (source instanceof DynamicObject)
@@ -262,15 +200,9 @@ public final class ClassificationDebug
 
 	private String classificationDebugName(Object source)
 	{
-		if (source instanceof Player)
+		if (source instanceof Player || source instanceof NPC)
 		{
-			String name = ((Player) source).getName();
-			return name != null && !name.isEmpty() ? name : "-";
-		}
-
-		if (source instanceof NPC)
-		{
-			String name = ((NPC) source).getName();
+			String name = ((Actor) source).getName();
 			return name != null && !name.isEmpty() ? name : "-";
 		}
 
@@ -333,31 +265,9 @@ public final class ClassificationDebug
 		return "-";
 	}
 
-	private void logObservedTileObjectClassification(ObjectObservation observed, ObjectClassifier.ClassificationDecision decision)
-	{
-		if (!log.isDebugEnabled() || observed == null || observed.tileObject == null || decision == null)
-		{
-			return;
-		}
-
-		if (decision.classification == observed.lastLoggedClassification
-			&& Objects.equals(decision.reason, observed.lastLoggedClassificationReason))
-		{
-			return;
-		}
-
-		observed.lastLoggedClassification = decision.classification;
-		observed.lastLoggedClassificationReason = decision.reason;
-
-		if (config.debugLogClassifications())
-		{
-			logDecision(observed.tileObject, decision, observedRenderableTypes(observed));
-		}
-	}
-
 	private String observedRenderableTypes(ObjectObservation observed)
 	{
-		if (observed == null || observed.parts == null || observed.parts.isEmpty())
+		if (observed.parts == null || observed.parts.isEmpty())
 		{
 			return "-";
 		}

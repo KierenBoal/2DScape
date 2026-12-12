@@ -33,39 +33,28 @@ public final class ExportPaths
 
 	public static Filepath unique(Filepath candidate)
 	{
-		if (!candidate.exists())
-		{
-			return candidate;
-		}
-		Filepath parent = candidate.getParent();
-		for (int suffix = 2; ; suffix++)
-		{
-			Filepath next = parent.joinSegment(candidate.getFileName() + "_" + suffix);
-			if (!next.exists())
-			{
-				return next;
-			}
-		}
+		return unique(candidate, false);
 	}
 
 	public static Filepath uniquePng(Filepath candidate)
 	{
-		if (!candidate.exists())
+		return unique(candidate, true);
+	}
+
+	private static Filepath unique(Filepath candidate, boolean png)
+	{
+		if (!candidate.exists()) return candidate;
+		String base = candidate.getFileName();
+		String extension = png ? ".png" : "";
+		if (png && base.toLowerCase().endsWith(extension))
 		{
-			return candidate;
+			base = base.substring(0, base.length() - extension.length());
 		}
-		String filename = candidate.getFileName();
-		String base = filename.toLowerCase().endsWith(".png")
-			? filename.substring(0, filename.length() - 4)
-			: filename;
 		Filepath parent = candidate.getParent();
 		for (int suffix = 2; ; suffix++)
 		{
-			Filepath next = parent.joinSegment(base + "_" + suffix + ".png");
-			if (!next.exists())
-			{
-				return next;
-			}
+			Filepath next = parent.joinSegment(base + "_" + suffix + extension);
+			if (!next.exists()) return next;
 		}
 	}
 }

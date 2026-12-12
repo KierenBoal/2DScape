@@ -90,13 +90,11 @@ public final class OcclusionDebugSampler
 				OcclusionMask.SampleDebug sample = occlusionMask.debugAt(
 					canvasX, canvasY, draw.occlusionIgnoredTileObject, draw.supportingGround);
 				float bias = occlusionMask.occlusionDepthBias();
-				double margin = point.depth - (sample.depth + bias);
 				boolean enabled = depthSurface.supportsWorldOcclusion();
 				int transmittance = enabled
 					? occlusionMask.transmittanceAt(canvasX, canvasY, point.depth, draw.occlusionIgnoredTileObject, draw.supportingGround) : 255;
-				samples.add(format(
-					draw, canvasX, canvasY, sourceX, sourceY, sourceAlpha, point,
-					sample.depth, sample.source, bias, margin, transmittance, enabled) + " " + sample.terrainSummary());
+				samples.add(format(draw, canvasX, canvasY, sourceX, sourceY, sourceAlpha,
+					point, sample, bias, transmittance, enabled));
 			}
 		}
 	}
@@ -114,10 +112,8 @@ public final class OcclusionDebugSampler
 		int sourceY,
 		int sourceAlpha,
 		DepthSurface.DebugPoint point,
-		float worldDepth,
-		String worldSource,
+		OcclusionMask.SampleDebug sample,
 		float bias,
-		double worldDepthMargin,
 		int transmittance,
 		boolean worldOcclusionEnabled)
 	{
@@ -129,9 +125,9 @@ public final class OcclusionDebugSampler
 			target, canvasX, canvasY, sourceX, sourceY, sourceAlpha, draw.bounds, draw.sourceBounds,
 			draw.modelHeight, worldOcclusionEnabled,
 			point.localX, point.localY, decimal(point.height), decimal(point.horizontalOffset),
-			decimal(point.verticalOffset), decimal(point.depth), decimal(worldDepth),
-			worldSource == null ? "-" : worldSource, decimal(bias), decimal(worldDepthMargin), transmittance, transmittance == 0,
-			draw.surfaceOcclusionRow, canvasY >= draw.surfaceOcclusionRow);
+			decimal(point.verticalOffset), decimal(point.depth), decimal(sample.depth),
+			sample.source == null ? "-" : sample.source, decimal(bias), decimal(point.depth - (sample.depth + bias)), transmittance, transmittance == 0,
+			draw.surfaceOcclusionRow, canvasY >= draw.surfaceOcclusionRow) + " " + sample.terrainSummary();
 	}
 
 	private static String decimal(double value)

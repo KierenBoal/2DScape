@@ -13,6 +13,7 @@ public final class RenderMetrics
 {
 	private static final long SNAPSHOT_INTERVAL_NANOS = 500_000_000L;
 	private final MetricNode root = new MetricNode("Overall");
+	private final List<MetricNode> nodes = new ArrayList<>();
 	private final List<MetricNode> stack = new ArrayList<>();
 	private final LongSupplier nanoTime;
 	private List<MetricRow> publishedRows = Collections.emptyList();
@@ -28,37 +29,35 @@ public final class RenderMetrics
 	public RenderMetrics(LongSupplier nanoTime)
 	{
 		this.nanoTime = nanoTime;
+		nodes.add(root);
 	}
 
 	public void beginFrame(boolean enabled)
 	{
 		if (!enabled && !this.enabled) return;
 		long now = nanoTime.getAsLong();
-		if (!enabled)
+		if (!enabled || !this.enabled || intervalStartNanos < 0L)
 		{
-			this.enabled = false;
-			rootStartNanos = -1L;
-			intervalStartNanos = -1L;
-			publishedRows = Collections.emptyList();
-			stack.clear();
-			resetCurrent(root);
-			resetInterval(root);
-			return;
-		}
-
-		if (!this.enabled || intervalStartNanos < 0L)
-		{
-			intervalStartNanos = now;
-			resetInterval(root);
+			intervalStartNanos = enabled ? now : -1L;
+			resetInterval();
 			publishedRows = Collections.emptyList();
 		}
 
-		this.enabled = true;
+		this.enabled = enabled;
 		stack.clear();
-		resetCurrent(root);
-		root.touched = true;
-		rootStartNanos = now;
-		stack.add(root);
+		for (int i = 0; i < nodes.size(); i++)
+		{
+			MetricNode node = nodes.get(i);
+			node.currentNanos = 0L;
+			node.startNanos = 0L;
+			node.touched = false;
+		}
+		rootStartNanos = enabled ? now : -1L;
+		if (enabled)
+		{
+			root.touched = true;
+			stack.add(root);
+		}
 	}
 
 	public Timer time(String name)
@@ -69,7 +68,7 @@ public final class RenderMetrics
 		}
 
 		MetricNode parent = stack.get(stack.size() - 1);
-		MetricNode node = parent.child(name);
+		MetricNode node = child(parent, name);
 		node.touched = true;
 		node.startNanos = nanoTime.getAsLong();
 		stack.add(node);
@@ -86,11 +85,13 @@ public final class RenderMetrics
 
 		long now = nanoTime.getAsLong();
 		root.currentNanos = Math.max(0L, now - rootStartNanos);
-		recordFrame(root);
+		recordFrame();
 		if (now - intervalStartNanos >= SNAPSHOT_INTERVAL_NANOS)
 		{
-			publishedRows = buildRows(Integer.MAX_VALUE);
-			resetInterval(root);
+			List<MetricRow> rows = new ArrayList<>();
+			appendRows(root, 0, rows);
+			publishedRows = rows;
+			resetInterval();
 			intervalStartNanos = now;
 		}
 		stack.clear();
@@ -135,87 +136,59 @@ public final class RenderMetrics
 		stack.remove(node);
 	}
 
-	private void resetCurrent(MetricNode node)
+	private void resetInterval()
 	{
-		node.currentNanos = 0L;
-		node.startNanos = 0L;
-		node.touched = false;
-		for (MetricNode child : node.children)
+		for (int i = 0; i < nodes.size(); i++)
 		{
-			resetCurrent(child);
+			MetricNode node = nodes.get(i);
+			node.sampleCount = 0;
+			node.sampleTotalNanos = 0L;
+			node.sampleMinNanos = Long.MAX_VALUE;
+			node.sampleMaxNanos = 0L;
 		}
 	}
 
-	private void resetInterval(MetricNode node)
+	private void recordFrame()
 	{
-		node.sampleCount = 0;
-		node.sampleTotalNanos = 0L;
-		node.sampleMinNanos = Long.MAX_VALUE;
-		node.sampleMaxNanos = 0L;
-		for (MetricNode child : node.children)
+		for (int i = 0; i < nodes.size(); i++)
 		{
-			resetInterval(child);
-		}
-	}
-
-	private void recordFrame(MetricNode node)
-	{
-		if (node.touched)
-		{
+			MetricNode node = nodes.get(i);
+			if (!node.touched) continue;
 			node.sampleCount++;
 			node.sampleTotalNanos += node.currentNanos;
 			node.sampleMinNanos = Math.min(node.sampleMinNanos, node.currentNanos);
 			node.sampleMaxNanos = Math.max(node.sampleMaxNanos, node.currentNanos);
 		}
-
-		for (MetricNode child : node.children)
-		{
-			recordFrame(child);
-		}
 	}
 
-	private List<MetricRow> buildRows(int maxRows)
+	private MetricNode child(MetricNode parent, String name)
 	{
-		List<MetricRow> rows = new ArrayList<>();
-		appendRows(root, 0, maxRows, rows);
-		return rows;
+		for (MetricNode child : parent.children)
+		{
+			if (child.name.equals(name)) return child;
+		}
+		MetricNode child = new MetricNode(name);
+		parent.children.add(child);
+		nodes.add(child);
+		return child;
 	}
 
-	private void appendRows(MetricNode node, int depth, int maxRows, List<MetricRow> rows)
+	private void appendRows(MetricNode node, int depth, List<MetricRow> rows)
 	{
-		if (node.sampleCount <= 0 || rows.size() >= maxRows)
-		{
-			return;
-		}
-
-		MetricRow row = MetricRow.from(node, depth);
-		if (depth == 0 || row.percentOfOverall >= 1.0d)
-		{
-			rows.add(row);
-		}
-		if (rows.size() >= maxRows)
-		{
-			return;
-		}
+		if (node.sampleCount <= 0) return;
+		MetricRow row = MetricRow.from(node, depth, root);
+		if (depth == 0 || row.percentOfOverall >= 1.0d) rows.add(row);
+		if (node.children.isEmpty()) return;
 
 		List<MetricNode> children = new ArrayList<>();
 		for (MetricNode child : node.children)
 		{
-			if (child.sampleCount > 0)
-			{
-				children.add(child);
-			}
+			if (child.sampleCount > 0) children.add(child);
 		}
-		children.sort(Comparator
-			.comparingDouble(MetricNode::sampleAverageNanos).reversed()
-			.thenComparing(child -> child.name));
+		children.sort(Comparator.comparingDouble(MetricNode::sampleAverageNanos).reversed().thenComparing(child -> child.name));
 		for (MetricNode child : children)
 		{
-			appendRows(child, depth + 1, maxRows, rows);
-			if (rows.size() >= maxRows)
-			{
-				return;
-			}
+			appendRows(child, depth + 1, rows);
 		}
 	}
 
@@ -244,10 +217,10 @@ public final class RenderMetrics
 		public final double percentOfOverall;
 		public final Color color;
 
-		private static MetricRow from(MetricNode node, int depth)
+		private static MetricRow from(MetricNode node, int depth, MetricNode root)
 		{
-			double overallAverage = node.root().sampleAverageNanos();
-			double percentOfOverall = overallAverage > 0.0d ? (node.sampleTotalNanos * 100.0d) / node.root().sampleTotalNanos : 0.0d;
+			double overallAverage = root.sampleAverageNanos();
+			double percentOfOverall = overallAverage > 0.0d ? (node.sampleTotalNanos * 100.0d) / root.sampleTotalNanos : 0.0d;
 			return new MetricRow(
 				node.name,
 				depth,
@@ -282,7 +255,6 @@ public final class RenderMetrics
 	private static final class MetricNode
 	{
 		private final String name;
-		private final MetricNode parent;
 		private final List<MetricNode> children = new ArrayList<>();
 		private long currentNanos;
 		private long startNanos;
@@ -292,41 +264,10 @@ public final class RenderMetrics
 		private long sampleMaxNanos;
 		private boolean touched;
 
-		private MetricNode(String name)
-		{
-			this(name, null);
-		}
-
-		private MetricNode child(String name)
-		{
-			for (MetricNode child : children)
-			{
-				if (child.name.equals(name))
-				{
-					return child;
-				}
-			}
-
-			MetricNode child = new MetricNode(name, this);
-			children.add(child);
-			return child;
-		}
-
-
-
 		private double sampleAverageNanos()
 		{
 			return sampleCount > 0 ? sampleTotalNanos / (double) sampleCount : 0.0d;
 		}
 
-		private MetricNode root()
-		{
-			MetricNode node = this;
-			while (node.parent != null)
-			{
-				node = node.parent;
-			}
-			return node;
-		}
 	}
 }

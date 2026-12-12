@@ -218,15 +218,16 @@ public class NpcSnapDebug
 
 		int x = viewport.x + 8;
 		int y = viewport.y + 8;
-		int width = (padding * 2) + (gap * (columnWidths.length - 1));
-		for (int columnWidth : columnWidths)
+		int[] columnX = new int[columnWidths.length];
+		int nextX = x + padding;
+		for (int column = 0; column < columnWidths.length; column++)
 		{
-			width += columnWidth;
+			columnX[column] = nextX;
+			nextX += columnWidths[column] + gap;
 		}
-		int height = (lineHeight * (rows.size() + 1)) + (padding * 2);
+		int height = lineHeight * (rows.size() + 1) + padding * 2;
 		graphics.setColor(TEXT_BACKGROUND);
-		graphics.fillRect(x, y, width, height);
-		int[] columnX = metricColumnPositions(x + padding, columnWidths, gap);
+		graphics.fillRect(x, y, nextX - x + padding - gap, height);
 		int headerY = y + padding + metrics.getAscent();
 		graphics.setColor(METRIC_VALUE_FOREGROUND);
 		for (int column = 0; column < METRIC_HEADERS.length; column++)
@@ -261,9 +262,7 @@ public class NpcSnapDebug
 		int padding = 5;
 		int x = viewport.x + 8;
 		int y = viewport.y + 8;
-		graphics.setColor(TEXT_BACKGROUND);
-		graphics.fillRect(x, y, metrics.stringWidth(text) + padding * 2, metrics.getHeight() + padding * 2);
-		graphics.setColor(TEXT_FOREGROUND);
+		textBox(graphics, x + padding, y + padding, metrics.stringWidth(text), metrics.getHeight(), padding);
 		graphics.drawString(text, x + padding, y + padding + metrics.getAscent());
 	}
 
@@ -283,26 +282,7 @@ public class NpcSnapDebug
 
 	private String indentedMetricName(RenderMetrics.MetricRow row)
 	{
-		int spaces = Math.max(0, row.depth) * 2;
-		StringBuilder builder = new StringBuilder(spaces + row.name.length());
-		for (int i = 0; i < spaces; i++)
-		{
-			builder.append(' ');
-		}
-		builder.append(row.name);
-		return builder.toString();
-	}
-
-	private int[] metricColumnPositions(int firstColumnX, int[] columnWidths, int gap)
-	{
-		int[] columnX = new int[columnWidths.length];
-		int x = firstColumnX;
-		for (int column = 0; column < columnWidths.length; column++)
-		{
-			columnX[column] = x;
-			x += columnWidths[column] + gap;
-		}
-		return columnX;
+		return " ".repeat(Math.max(0, row.depth) * 2) + row.name;
 	}
 
 	private boolean[] highestTotalTimeRows(List<RenderMetrics.MetricRow> rows)
@@ -340,34 +320,17 @@ public class NpcSnapDebug
 	private Color frameRedrawColor(RenderDebug renderDebug)
 	{
 		int seed = renderDebug.redrawColorSeed;
-		
-		int pattern = Math.floorMod(seed, 7);
-		
-		int red = 0;
-		int green = 0;
-		int blue = 0;
-		
-		switch (pattern)
+		int first = brightColorChannel(seed, 0);
+		int second = brightColorChannel(seed, 8);
+		switch (Math.floorMod(seed, 7))
 		{
-			case 0: red = brightColorChannel(seed, 0); break;
-			case 1: green = brightColorChannel(seed, 8); break;
-			case 2: blue = brightColorChannel(seed, 16); break;
-			case 3:
-				red = brightColorChannel(seed, 0);
-				green = brightColorChannel(seed, 8);
-				break;
-			case 4:
-			case 6:
-				red = brightColorChannel(seed, 0);
-				blue = brightColorChannel(seed, 8);
-				break;
-			case 5:
-				green = brightColorChannel(seed, 0);
-				blue = brightColorChannel(seed, 8);
-				break;
+			case 0: return new Color(first, 0, 0);
+			case 1: return new Color(0, second, 0);
+			case 2: return new Color(0, 0, brightColorChannel(seed, 16));
+			case 3: return new Color(first, second, 0);
+			case 5: return new Color(0, first, second);
+			default: return new Color(first, 0, second);
 		}
-
-		return new Color(red, green, blue, 255);
 	}
 
 	private static int brightColorChannel(int seed, int shift)
@@ -394,6 +357,13 @@ public class NpcSnapDebug
 		return low + (int) Math.round((high - low) * ratio);
 	}
 
+	private static void textBox(Graphics2D graphics, int x, int y, int width, int height, int padding)
+	{
+		graphics.setColor(TEXT_BACKGROUND);
+		graphics.fillRect(x - padding, y - padding, width + padding * 2, height + padding * 2);
+		graphics.setColor(TEXT_FOREGROUND);
+	}
+
 	private void drawCenteredText(Graphics2D graphics, String text, int centerX, int centerY)
 	{
 		Font font = graphics.getFont().deriveFont(Font.BOLD, 12.0f);
@@ -406,9 +376,7 @@ public class NpcSnapDebug
 		int x = centerX - (width / 2);
 		int y = centerY - (height / 2);
 
-		graphics.setColor(TEXT_BACKGROUND);
-		graphics.fillRect(x - padding, y - padding, width + (padding * 2), height + (padding * 2));
-		graphics.setColor(TEXT_FOREGROUND);
+		textBox(graphics, x, y, width, height, padding);
 		graphics.drawString(text, x, y + metrics.getAscent());
 		graphics.setFont(oldFont);
 	}
@@ -480,7 +448,7 @@ public class NpcSnapDebug
 
 	private void drawCenteredTextBlock(Graphics2D graphics, String[] lines, int centerX, int topY, Font font)
 	{
-		if (lines == null || lines.length == 0)
+		if (lines.length == 0)
 		{
 			return;
 		}
@@ -493,28 +461,16 @@ public class NpcSnapDebug
 		int maxWidth = 0;
 		for (String line : lines)
 		{
-			if (line != null)
-			{
-				maxWidth = Math.max(maxWidth, metrics.stringWidth(line));
-			}
+			maxWidth = Math.max(maxWidth, metrics.stringWidth(line));
 		}
 
 		int totalHeight = lineHeight * lines.length;
-		int x = centerX - (maxWidth / 2);
-		int y = topY;
-		graphics.setColor(TEXT_BACKGROUND);
-		graphics.fillRect(x - padding, y - padding, maxWidth + (padding * 2), totalHeight + (padding * 2));
-		graphics.setColor(TEXT_FOREGROUND);
+		textBox(graphics, centerX - maxWidth / 2, topY, maxWidth, totalHeight, padding);
 		for (int i = 0; i < lines.length; i++)
 		{
 			String line = lines[i];
-			if (line == null)
-			{
-				continue;
-			}
-
 			int lineX = centerX - (metrics.stringWidth(line) / 2);
-			int lineY = y + (i * lineHeight) + metrics.getAscent();
+			int lineY = topY + i * lineHeight + metrics.getAscent();
 			graphics.drawString(line, lineX, lineY);
 		}
 		graphics.setFont(oldFont);

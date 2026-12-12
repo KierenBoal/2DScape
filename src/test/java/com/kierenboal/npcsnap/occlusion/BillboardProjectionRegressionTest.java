@@ -27,6 +27,7 @@ import net.runelite.api.Renderable;
 import net.runelite.api.WorldEntity;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
+import net.runelite.client.plugins.gpu.GpuPlugin;
 import org.junit.Test;
 
 import static com.kierenboal.npcsnap.TestProxies.*;
@@ -65,6 +66,54 @@ public class BillboardProjectionRegressionTest
 						}
 					}
 				}
+			}
+		}
+	}
+
+	@Test
+	public void rawCameraCoordinatesKeepRendererPrecisionBehindTheNearPlane()
+	{
+		for (boolean gpu : new boolean[] {false, true})
+		{
+			Client client = proxy(Client.class, method("isGpu", gpu),
+				method("getCameraX", -2), method("getCameraY", 5), method("getCameraZ", -3),
+				method("getCameraFpX", -2.25f), method("getCameraFpY", 5.5f), method("getCameraFpZ", -3.125f),
+				method("getCameraYaw", 4096), method("getCameraPitch", 2048),
+				method("getCameraFpYaw", .125f), method("getCameraFpPitch", -.375f));
+			SceneProjection projection = new SceneProjection(client);
+			projection.beginRender();
+			double[] cameraPoint = {Double.NaN, Double.NaN, Double.NaN};
+			projection.cameraSpace(-16.75, 40.75, 20.75, cameraPoint);
+
+			// The CPU truncates the input and uses fixed-point angles. The GPU retains float precision.
+			double[] expected = gpu ? new double[] {-9.992083f, 35.68838f, 25.481874f}
+				: new double[] {35, 6, 26};
+			assertArrayEquals(expected, cameraPoint, 0d);
+			assertEquals(SceneProjection.INVALID_CAMERA_POINT, projection.projectCameraSpaceCoordinates(cameraPoint));
+		}
+	}
+
+	@Test
+	public void nativeGpuMeshAndPackedSpritesKeepTheirOwnNearPlanes()
+	{
+		Client client = proxy(Client.class, method("isGpu", true), method("getDrawCallbacks", new GpuPlugin()),
+			method("getScale", 512), method("getViewportWidth", 801), method("getViewportHeight", 601));
+		SceneProjection projection = new SceneProjection(client);
+		SceneProjection.CanvasProjection sprites = projection.snapshotCanvasProjection();
+		projection.beginRender();
+		double[] cameraPoint = new double[3];
+
+		for (int distance : new int[] {49, 50, 99, 100})
+		{
+			projection.cameraSpace(0, distance, 0, cameraPoint);
+			assertArrayEquals(new double[] {0, 0, distance}, cameraPoint, 0d);
+			long packedSprite = sprites.project(0, distance, 0);
+			long packedMesh = projection.projectCameraSpaceCoordinates(cameraPoint);
+			assertEquals(distance < 50, packedSprite == SceneProjection.INVALID_CAMERA_POINT);
+			assertEquals(distance < 100, packedMesh == SceneProjection.INVALID_CAMERA_POINT);
+			if (distance == 100)
+			{
+				assertEquals(packedSprite, packedMesh);
 			}
 		}
 	}

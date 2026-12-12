@@ -23,10 +23,9 @@ final class SceneryFaceBoundsTree
 		root = build(0, faceCount);
 	}
 
-	boolean rootMatches(float minX, float maxX, float minY, float maxY, float minZ, float maxZ)
+	boolean rootMatches(SceneryBounds bounds)
 	{
-		return root != null && root.valid && root.minX == minX && root.maxX == maxX
-			&& root.minY == minY && root.maxY == maxY && root.minZ == minZ && root.maxZ == maxZ;
+		return root != null && root.valid && root.sameBounds(bounds);
 	}
 
 	void markVisible(Predicate<Node> intersects, boolean[] visible, boolean rootAccepted)
@@ -75,14 +74,10 @@ final class SceneryFaceBoundsTree
 	private void include(Node node, int vertex)
 	{
 		if (vertex < 0 || vertex >= x.length || vertex >= y.length || vertex >= z.length
-			|| !Float.isFinite(x[vertex]) || !Float.isFinite(y[vertex]) || !Float.isFinite(z[vertex]))
+			|| !node.include(x[vertex], y[vertex], z[vertex]))
 		{
 			node.valid = false;
-			return;
 		}
-		node.minX = Math.min(node.minX, x[vertex]); node.maxX = Math.max(node.maxX, x[vertex]);
-		node.minY = Math.min(node.minY, y[vertex]); node.maxY = Math.max(node.maxY, y[vertex]);
-		node.minZ = Math.min(node.minZ, z[vertex]); node.maxZ = Math.max(node.maxZ, z[vertex]);
 	}
 
 	private float centroid(int face, int axis)
@@ -115,11 +110,9 @@ final class SceneryFaceBoundsTree
 		}
 	}
 
-	static final class Node
+	static final class Node extends SceneryBounds
 	{
 		final int from, to;
-		float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY, minZ = Float.POSITIVE_INFINITY;
-		float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
 		boolean valid = true;
 		Node left, right;
 		Node(int from, int to) { this.from = from; this.to = to; }
