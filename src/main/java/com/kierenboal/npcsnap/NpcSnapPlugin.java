@@ -443,9 +443,9 @@ public class NpcSnapPlugin extends Plugin
 		{
 			changelogLoginTicksRemaining--;
 		}
-		if (!loggedIn || changelogLoginTicksRemaining == 0)
+		if (loggedIn && changelogLoginTicksRemaining == 0)
 		{
-			changelog.check(loggedIn, developerMode,
+			changelog.check(config.showChangelogs(), developerMode,
 				() -> configManager.getConfiguration(CONFIG_GROUP, NpcSnapChangelog.LAST_SEEN_VERSION_KEY),
 				message -> client.addChatMessage(ChatMessageType.GAMEMESSAGE,
 					ColorUtil.wrapWithColorTag("2DScape", Color.RED), ColorUtil.wrapWithColorTag(message, Color.RED), null),
@@ -799,6 +799,11 @@ public class NpcSnapPlugin extends Plugin
 		String group = configChanged.getGroup();
 		if (!CONFIG_GROUP.equals(group)) return;
 		String key = configChanged.getKey();
+		if ("showChangelogs".equals(key))
+		{
+			changelog.requestCheck();
+			return;
+		}
 		if (OVERRIDE_INTERACT_HIGHLIGHT_KEY.equals(key) || "applyToNpcs".equals(key) || "applyToPlayers".equals(key)
 			|| "applyToGroundItems".equals(key) || "applyToObjects".equals(key) || "useInteractionHighlight".equals(key))
 		{

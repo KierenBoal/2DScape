@@ -19,6 +19,8 @@ final class ConfigChangeHandler
 		}
 
 		if ("shadowType".equals(key)
+			|| "useRetroMageProjectiles".equals(key)
+			|| "useRetroRangeProjectiles".equals(key)
 			|| "enableAnimationFrameSnapping".equals(key)
 			|| "animationFrameCount".equals(key)
 			|| "enableActorWorldPlaneProjection".equals(key))

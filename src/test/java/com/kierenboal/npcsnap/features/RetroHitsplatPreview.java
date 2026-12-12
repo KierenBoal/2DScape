@@ -31,7 +31,11 @@ public final class RetroHitsplatPreview
 		new Row("Disease", "Disease_hitsplat", HitsplatID.DISEASE),
 		new Row("Disease blocked", "Disease_hitsplat", HitsplatID.DISEASE_BLOCKED),
 		new Row("Heal", "Heal_hitsplat", HitsplatID.HEAL),
-		new Row("Prayer drain", "Prayer_drain_hitsplat", HitsplatID.PRAYER_DRAIN),
+		new Row("Prayer drain", "Prayer_drain_hitsplat", RetroHitsplatRenderer.PRAYER, HitsplatID.PRAYER_DRAIN, RetroHitsplatRenderer.PRAYER_MAX),
+		new Row("Dodge", "Dodge_hitsplat", RetroHitsplatRenderer.DODGE, RetroHitsplatRenderer.DODGE_OTHER, -1),
+		new Row("Warmth", "Warmth_damage_hitsplat", RetroHitsplatRenderer.WARMTH, RetroHitsplatRenderer.WARMTH_OTHER, -1),
+		new Row("Ship", "Ship_hitsplat", RetroHitsplatRenderer.SHIP, RetroHitsplatRenderer.SHIP_OTHER, RetroHitsplatRenderer.SHIP_MAX),
+		new Row("Corrosion", "Corrosion_hitsplat", RetroHitsplatRenderer.CORROSION),
 		new Row("Corruption", "Corruption_hitsplat", HitsplatID.CORRUPTION),
 		new Row("Bleed", "Bleed_hitsplat", HitsplatID.BLEED),
 		new Row("Burn", "Burn_hitsplat", HitsplatID.BURN),
@@ -115,7 +119,7 @@ public final class RetroHitsplatPreview
 				}
 				if (row.tinted >= 0)
 				{
-					pair(g, wiki(wikiDirectory, row.file + "_(tinted).png"), render(row.tinted, amount, 32), 535, y);
+					pair(g, wiki(wikiDirectory, (row.type == RetroHitsplatRenderer.WARMTH ? "Warmth_hitsplat" : row.file) + "_(tinted).png"), render(row.tinted, amount, 32), 535, y);
 				}
 				if (row.max >= 0)
 				{
@@ -215,7 +219,7 @@ public final class RetroHitsplatPreview
 		Graphics2D g = image.createGraphics();
 		try
 		{
-			g.setFont(FontManager.getRunescapeSmallFont());
+			g.setFont(FontManager.getRunescapeFont());
 			boolean unknown = RetroHitsplatRenderer.style(type, amount) == RetroHitsplatRenderer.Style.UNKNOWN;
 			int height = unknown
 				? Math.max(30, g.getFontMetrics().stringWidth(Integer.toString(amount)) + 22) : 30;
@@ -226,9 +230,9 @@ public final class RetroHitsplatPreview
 				g.dispose();
 				image = new BufferedImage(canvasWidth, height, BufferedImage.TYPE_INT_ARGB);
 				g = image.createGraphics();
-				g.setFont(FontManager.getRunescapeSmallFont());
+				g.setFont(FontManager.getRunescapeFont());
 			}
-			RetroHitsplatRenderer.draw(g, type, amount, canvasWidth / 2, height / 2 + 5);
+			RetroHitsplatRenderer.draw(g, type, amount, canvasWidth / 2, height / 2 + 8);
 		}
 		finally
 		{

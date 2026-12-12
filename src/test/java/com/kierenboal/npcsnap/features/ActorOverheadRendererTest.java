@@ -22,6 +22,7 @@ import net.runelite.api.HeadIcon;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.SpritePixels;
+import net.runelite.api.WorldType;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -36,7 +37,7 @@ public class ActorOverheadRendererTest
 	{
 		java.awt.Polygon star = RetroHitsplatRenderer.classicStar(10, 20, 20, 20);
 		assertEquals(new Rectangle(10, 20, 20, 20), star.getBounds());
-		assertEquals(20, star.npoints);
+		assertEquals(12, star.npoints);
 		assertTrue(hasReflexVertex(star));
 		assertTrue(star.contains(new Rectangle(14, 25, 12, 10)));
 	}
@@ -223,7 +224,7 @@ public class ActorOverheadRendererTest
 	}
 
 	@Test
-	public void shortHitsplatsLastTwoTicksWithoutShorteningLongerNativeLifetimes()
+	public void hitsplatsRespectShortAndLongNativeLifetimes()
 	{
 		ActorOverheadRenderer renderer = new ActorOverheadRenderer(TestProxies.proxy(Client.class,
 			TestProxies.method("getGameCycle", 100)), config(true));
@@ -233,11 +234,79 @@ public class ActorOverheadRendererTest
 			TestProxies.method("getDisappearsOnGameCycle", 130)));
 		renderer.recordHitsplat(longHit, TestProxies.proxy(Hitsplat.class,
 			TestProxies.method("getDisappearsOnGameCycle", 200)));
-		assertEquals(1, renderer.trackedHitsplatCount(shortHit, 130));
-		assertEquals(1, renderer.trackedHitsplatCount(shortHit, 159));
-		assertEquals(0, renderer.trackedHitsplatCount(shortHit, 160));
+		assertEquals(1, renderer.trackedHitsplatCount(shortHit, 129));
+		assertEquals(0, renderer.trackedHitsplatCount(shortHit, 130));
 		assertEquals(1, renderer.trackedHitsplatCount(longHit, 199));
 		assertEquals(0, renderer.trackedHitsplatCount(longHit, 200));
+	}
+
+	@Test
+	public void fourSlotsRejectOverflowAndReuseExpiredPositionsWithoutShifting()
+	{
+		java.util.concurrent.atomic.AtomicInteger cycle = new java.util.concurrent.atomic.AtomicInteger(10);
+		ActorOverheadRenderer renderer = new ActorOverheadRenderer(TestProxies.proxy(Client.class,
+			TestProxies.methodSupplier("getGameCycle", cycle::get)), config(true));
+		NPC actor = TestProxies.proxy(NPC.class);
+		for (int expiry : new int[] {10, 20, 40, 40, 40, 100})
+		{
+			renderer.recordHitsplat(actor, TestProxies.proxy(Hitsplat.class,
+				TestProxies.method("getDisappearsOnGameCycle", expiry)));
+		}
+		assertEquals(4, renderer.trackedHitsplatCount(actor, 10));
+		cycle.set(20);
+		assertEquals(3, renderer.trackedHitsplatCount(actor, 20));
+		renderer.recordHitsplat(actor, TestProxies.proxy(Hitsplat.class,
+			TestProxies.method("getDisappearsOnGameCycle", 30)));
+		assertEquals(4, renderer.trackedHitsplatCount(actor, 20));
+		assertEquals(3, renderer.trackedHitsplatCount(actor, 30));
+		assertEquals(0, renderer.trackedHitsplatCount(actor, 40));
+	}
+
+	@Test
+	public void leagueAddsFourSlotsAndKeepsTheOriginalPositionsWhenOthersExpire()
+	{
+		assertStack(java.util.EnumSet.of(WorldType.MEMBERS), 4);
+		assertStack(java.util.EnumSet.of(WorldType.SEASONAL, WorldType.DEADMAN), 4);
+		assertStack(java.util.EnumSet.of(WorldType.SEASONAL, WorldType.MEMBERS), 8);
+	}
+
+	private static void assertStack(java.util.EnumSet<WorldType> worlds, int limit)
+	{
+		java.util.concurrent.atomic.AtomicInteger cycle = new java.util.concurrent.atomic.AtomicInteger(1);
+		ActorOverheadRenderer renderer = new ActorOverheadRenderer(TestProxies.proxy(Client.class,
+			TestProxies.method("getWorldType", worlds), TestProxies.methodSupplier("getGameCycle", cycle::get)), config(true));
+		NPC actor = TestProxies.proxy(NPC.class);
+		RenderRequest request = new RenderRequest(actor, null, null, 0, 0, 0, 0,
+			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, null, false);
+		Rectangle bounds = new Rectangle(90, 20, 20, 90);
+		PreparedDraw draw = new PreparedDraw(request,
+			new RenderResult(DrawGeometry.rectangular(bounds), null, bounds), 0, null);
+		int[] amounts = {19, 9, 4, 5, 26, 37, 48, 53, 99};
+		int[] x = {100, 100, 85, 115, 70, 130, 85, 115};
+		int[] y = {73, 53, 63, 63, 73, 73, 43, 43};
+		for (int i = 0; i < amounts.length; i++)
+		{
+			renderer.recordHitsplat(actor, TestProxies.proxy(Hitsplat.class,
+				TestProxies.method("getHitsplatType", HitsplatID.DAMAGE_ME),
+				TestProxies.method("getAmount", amounts[i]),
+				TestProxies.method("getDisappearsOnGameCycle", i < 2 ? 31 : 51)));
+		}
+		for (int start : new int[] {0, 2})
+		{
+			cycle.set(start == 0 ? 1 : 31);
+			assertEquals(limit - start, renderer.trackedHitsplatCount(actor, cycle.get()));
+			BufferedImage expected = new BufferedImage(200, 140, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D g = expected.createGraphics();
+			g.setFont(net.runelite.client.ui.FontManager.getRunescapeFont());
+			for (int i = start; i < limit; i++)
+			{
+				RetroHitsplatRenderer.draw(g, HitsplatID.DAMAGE_ME, amounts[i], x[i], y[i]);
+			}
+			g.dispose();
+			assertArrayEquals(expected.getRGB(0, 0, 200, 140, null, 0, 200),
+				renderOverheads(renderer, draw).getRGB(0, 0, 200, 140, null, 0, 200));
+		}
+		assertEquals(0, renderer.trackedHitsplatCount(actor, 51));
 	}
 
 	@Test
@@ -282,15 +351,23 @@ public class ActorOverheadRendererTest
 		Graphics2D g = expected.createGraphics();
 		try
 		{
-			g.setFont(net.runelite.client.ui.FontManager.getRunescapeSmallFont());
-			RetroHitsplatRenderer.draw(g, HitsplatID.POISON, 0, 100, 50);
+			g.setFont(net.runelite.client.ui.FontManager.getRunescapeFont());
+			RetroHitsplatRenderer.draw(g, HitsplatID.POISON, 0, 100, 73);
 		}
 		finally
 		{
 			g.dispose();
 		}
 		assertArrayEquals(expected.getRGB(0, 0, 200, 140, null, 0, 200), actual.getRGB(0, 0, 200, 140, null, 0, 200));
+		// The second slot stays above centre after the first expires.
+		renderer.recordHitsplat(actor, TestProxies.proxy(Hitsplat.class,
+			TestProxies.method("getHitsplatType", HitsplatID.HEAL),
+			TestProxies.method("getDisappearsOnGameCycle", 110)));
 		cycle.set(100);
+		BufferedImage survivor = renderOverheads(renderer, draw);
+		assertEquals(0, survivor.getRGB(94, 65));
+		assertEquals(RetroHitsplatRenderer.fill(HitsplatID.HEAL, 0).getRGB(), survivor.getRGB(94, 45));
+		cycle.set(110);
 		BufferedImage expired = renderOverheads(renderer, draw);
 		assertArrayEquals(new int[200 * 140], expired.getRGB(0, 0, 200, 140, null, 0, 200));
 	}

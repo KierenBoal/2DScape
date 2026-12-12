@@ -23,10 +23,15 @@ import net.runelite.api.HitsplatID;
 /** Flat vector demakes of native hitsplats. No game sprites or textures are required. */
 public final class RetroHitsplatRenderer
 {
+	// Unnamed in RuneLite 1.13.10. OSRS build 243, config group 32, matched to sprite group 8.
+	static final int DODGE = 8, DODGE_OTHER = 9;
+	static final int PRAYER = 59, PRAYER_MAX = 61;
+	static final int WARMTH = 75, WARMTH_OTHER = 76, CORROSION = 78;
+	static final int SHIP = 79, SHIP_OTHER = 80, SHIP_MAX = 81;
+
 	private static final Color GOLD = new Color(0xFFD65A);
 	private static final Color TINTED_DAMAGE_BORDER = new Color(0x752B28);
 	private static final Color TINTED_BLOCK_BORDER = new Color(0x252F72);
-	private static final Color BURN_CENTER = new Color(0xBA0000);
 	private static final Stroke OUTLINE = new BasicStroke(1, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL);
 	private static final Stroke TRIM_BACKING = new BasicStroke(3, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL);
 	private static final Map<Integer, UnknownStyle> UNKNOWN_STYLES = new HashMap<>();
@@ -44,35 +49,35 @@ public final class RetroHitsplatRenderer
 
 	enum Style
 	{
-		DAMAGE(0xE51B17, 0xE51B17, null), BLOCK(0x3155D9, 0x3155D9, null),
-		SHIELD(0x0DAB93, 0x08737D, polygon(1, 1, 19, 1, 19, 12, 16, 17, 10, 20, 4, 17, 1, 12)),
-		ARMOUR(0xBD4B00, 0xA72400, polygon(5, 2, 8, 0, 12, 0, 15, 2, 20, 4, 18, 9, 15, 7,
-			15, 16, 12, 20, 8, 20, 5, 16, 5, 7, 2, 9, 0, 4)),
+		DAMAGE(0xFF0000, 0xFF0000, null), BLOCK(0x8484FF, 0x8484FF, null),
+		SHIELD(0x0DAB93, 0x08737D, polygon(1,1, 19,1, 19,12, 16,16, 10,20, 4,16, 1,12)),
+		ARMOUR(0xBD4B00, 0xA72400, polygon(0,4, 6,0, 10,3, 14,0, 20,4, 18,10, 16,8, 16,18, 10,20, 4,18, 4,8, 2,10)),
 		CHARGE(0xBCBD00, 0x666600, arrow(true)), UNCHARGE(0x9A9A9A, 0x343826, arrow(false)),
 		ALT_CHARGE(0x086758, 0x086758, arrow(true)), ALT_UNCHARGE(0x05454B, 0x05454B, arrow(false)),
-		POISE(0xBCBD00, 0x6E6C00, poise()),
-		POISON(0x00C000, 0x00C000, burst(12, 0.68)), VENOM(0x40957E, 0x40957E, burst(12, 0.68)),
-		DISEASE(0xFCB712, 0xFCB712, burst(10, 0.64)),
-		HEAL(0x9813AA, 0x9813AA, polygon(6, 0, 14, 0, 14, 6, 20, 6, 20, 14, 14, 14,
-			14, 20, 6, 20, 6, 14, 0, 14, 0, 6, 6, 6)),
+		POISE(0xBCBD00, 0x6E6C00, polygon(0,0, 5,5, 14,3, 18,7, 20,20, 15,15, 6,17, 2,13)),
+		POISON(0x00C000, 0x00C000, burst(8)), VENOM(0x40957E, 0x40957E, burst(8)),
+		DISEASE(0xFCB712, 0xFCB712, burst(6)),
+		HEAL(0x9813AA, 0x9813AA, polygon(5,0, 15,0, 15,5, 20,5, 20,15, 15,15, 15,20, 5,20, 5,15, 0,15, 0,5, 5,5)),
 		PRAYER(0x6D4AB2, 0x453369, arrow(false)),
-		CORRUPTION(0x9030FF, 0x9030FF, polygon(3, 0, 8, 5, 12, 5, 17, 0, 20, 3, 15, 8, 15, 12,
-			20, 17, 17, 20, 12, 15, 8, 15, 3, 20, 0, 17, 5, 12, 5, 8, 0, 3)),
-		BLEED(0xF30000, 0xF30000, burst(10, 0.68)), BURN(0xF88100, 0xF88100, burst(8, 0.46)),
+		CORRUPTION(0x9030FF, 0x9030FF, polygon(0,0, 10,5, 20,0, 15,10, 20,20, 10,15, 0,20, 5,10)),
+		BLEED(0xDB001C, 0xDB001C, polygon(10,0, 18,10, 18,15, 13,20, 7,20, 2,15, 2,10)),
+		BURN(0xF88100, 0xF88100, polygon(0,5, 6,8, 10,0, 14,8, 20,5, 17,16, 10,20, 3,16)),
 		SANITY(0x89626D, 0x89626D, brain()), SANITY_RESTORE(0x9813AA, 0x9813AA, brain()),
-		DOOM(0x343826, 0x343826, skull()),
-		UNKNOWN(0xFFFFFF, 0xFFFFFF, new Ellipse2D.Double(0, 0, 20, 20));
+		DOOM(0x343826, 0x343826, polygon(0,0, 5,5, 7,2, 13,2, 15,5, 20,0, 18,12, 15,15, 15,20, 5,20, 5,15, 2,12)),
+		DODGE(0x356E2F, 0x1B3327, polygon(0,20, 6,14, 4,7, 8,3, 20,0, 14,6, 16,13, 12,17)),
+		WARMTH(0x3A92F5, 0x0307AD, burst(10)),
+		CORROSION(0xB4BA00, 0xB4BA00, polygon(0,0, 6,4, 14,4, 20,0, 18,15, 10,20, 2,15)),
+		SHIP(0xBE5B19, 0x744227, burst(8)),
+		UNKNOWN(0xFFFFFF, 0xFFFFFF, null);
 
 		final Color fill;
 		final Color tintedFill;
-		final Color detail;
 		final Shape shape;
 
 		Style(int fill, int tintedFill, Shape shape)
 		{
 			this.fill = new Color(fill);
 			this.tintedFill = new Color(tintedFill);
-			this.detail = this.fill.darker();
 			this.shape = shape;
 		}
 	}
@@ -98,7 +103,11 @@ public final class RetroHitsplatRenderer
 			case HitsplatID.VENOM: return Style.VENOM;
 			case HitsplatID.DISEASE: case HitsplatID.DISEASE_BLOCKED: return Style.DISEASE;
 			case HitsplatID.HEAL: return Style.HEAL;
-			case HitsplatID.PRAYER_DRAIN: return Style.PRAYER;
+			case PRAYER: case HitsplatID.PRAYER_DRAIN: case PRAYER_MAX: return Style.PRAYER;
+			case DODGE: case DODGE_OTHER: return Style.DODGE;
+			case WARMTH: case WARMTH_OTHER: return Style.WARMTH;
+			case CORROSION: return Style.CORROSION;
+			case SHIP: case SHIP_OTHER: case SHIP_MAX: return Style.SHIP;
 			case HitsplatID.CORRUPTION: return Style.CORRUPTION;
 			case HitsplatID.BLEED: return Style.BLEED;
 			case HitsplatID.BURN: return Style.BURN;
@@ -116,7 +125,8 @@ public final class RetroHitsplatRenderer
 			case HitsplatID.BLOCK_OTHER: case HitsplatID.DAMAGE_OTHER:
 			case HitsplatID.DAMAGE_OTHER_CYAN: case HitsplatID.DAMAGE_OTHER_ORANGE:
 			case HitsplatID.DAMAGE_OTHER_YELLOW: case HitsplatID.DAMAGE_OTHER_WHITE:
-			case HitsplatID.DAMAGE_OTHER_POISE: return true;
+			case DODGE_OTHER: case WARMTH_OTHER: case SHIP_OTHER:
+			case HitsplatID.PRAYER_DRAIN: case HitsplatID.DAMAGE_OTHER_POISE: return true;
 			default: return false;
 		}
 	}
@@ -125,6 +135,7 @@ public final class RetroHitsplatRenderer
 	{
 		switch (type)
 		{
+			case PRAYER_MAX: case SHIP_MAX:
 			case HitsplatID.DAMAGE_MAX_ME: case HitsplatID.DAMAGE_MAX_ME_CYAN:
 			case HitsplatID.DAMAGE_MAX_ME_ORANGE: case HitsplatID.DAMAGE_MAX_ME_YELLOW:
 			case HitsplatID.DAMAGE_MAX_ME_WHITE: case HitsplatID.DAMAGE_MAX_ME_POISE: return true;
@@ -238,13 +249,13 @@ public final class RetroHitsplatRenderer
 			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
 			FontMetrics metrics = g.getFontMetrics();
 			String text = Integer.toString(amount);
-			int width = Math.max(20, metrics.stringWidth(text) + 12);
-			int x = centerX - width / 2, y = baselineY - 15;
 			Style style = style(type, amount);
-			boolean classic = style == Style.DAMAGE || style == Style.BLOCK;
+			int textWidth = metrics.stringWidth(text);
+			int width = style == Style.UNKNOWN ? Math.max(20, textWidth + 12) : Math.max(20, textWidth + 8);
+			int x = centerX - width / 2, y = baselineY - 18;
 			Shape shape = style == Style.UNKNOWN
-				? unknownGeometry(type, centerX, baselineY - 5, width)
-				: classic ? classicStar(x, y, width, 20)
+				? unknownGeometry(type, centerX, baselineY - 8, width)
+				: style.shape == null ? classicStar(x, y, width, 20)
 				: new AffineTransform(width / 20.0, 0, 0, 1, x, y).createTransformedShape(style.shape);
 			g.setStroke(maxHit(type) ? TRIM_BACKING : OUTLINE);
 			g.setColor(Color.BLACK);
@@ -254,11 +265,7 @@ public final class RetroHitsplatRenderer
 			g.setStroke(OUTLINE);
 			g.setColor(border(type, amount));
 			g.draw(shape);
-			if (!classic && style != Style.UNKNOWN)
-			{
-				details(g, style, x, y, width);
-			}
-			int textX = centerX - metrics.stringWidth(text) / 2;
+			int textX = centerX - textWidth / 2;
 			g.setColor(Color.BLACK);
 			g.drawString(text, textX + 1, baselineY + 1);
 			g.setColor(Color.WHITE);
@@ -267,33 +274,6 @@ public final class RetroHitsplatRenderer
 		finally
 		{
 			g.dispose();
-		}
-	}
-
-	private static void details(Graphics2D g, Style style, int x, int y, int width)
-	{
-		g.setColor(style.detail);
-		if (style == Style.SHIELD)
-		{
-			g.drawLine(x + 2, y + 5, x + width - 2, y + 5);
-			g.drawLine(x + width / 2, y + 2, x + width / 2, y + 18);
-		}
-		else if (style == Style.SANITY || style == Style.SANITY_RESTORE)
-		{
-			g.drawLine(x + width / 2, y + 2, x + width / 2, y + 18);
-			g.drawPolyline(new int[] {x + width / 4, x + width / 3, x + width / 4}, new int[] {y + 4, y + 8, y + 16}, 3);
-			g.drawPolyline(new int[] {x + 3 * width / 4, x + 2 * width / 3, x + 3 * width / 4}, new int[] {y + 4, y + 8, y + 16}, 3);
-		}
-		else if (style == Style.DOOM)
-		{
-			g.setColor(Color.BLACK);
-			g.fillRect(x + width / 4, y + 6, Math.max(2, width / 5), 3);
-			g.fillRect(x + 3 * width / 5, y + 6, Math.max(2, width / 5), 3);
-		}
-		else if (style == Style.BURN)
-		{
-			g.setColor(BURN_CENTER);
-			g.fillOval(x + width / 4, y + 5, width / 2, 10);
 		}
 	}
 
@@ -311,17 +291,17 @@ public final class RetroHitsplatRenderer
 
 	private static Shape arrow(boolean up)
 	{
-		Shape down = polygon(0, 0, 5, 3, 5, 12, 0, 12, 10, 20, 20, 12, 15, 12, 15, 3, 20, 0, 10, 4);
+		Shape down = polygon(4,0, 10,3, 16,0, 16,13, 20,13, 10,20, 0,13, 4,13);
 		return up ? new AffineTransform(1, 0, 0, -1, 0, 20).createTransformedShape(down) : down;
 	}
 
-	private static Shape burst(int points, double innerRadius)
+	private static Shape burst(int points)
 	{
 		Path2D.Double path = new Path2D.Double();
 		for (int i = 0; i < points * 2; i++)
 		{
 			double angle = -Math.PI / 2 + i * Math.PI / points;
-			double radius = (i % 2 == 0 ? 1 : innerRadius) * 10;
+			double radius = i % 2 == 0 ? 10 : 6;
 			double x = 10 + Math.cos(angle) * radius, y = 10 + Math.sin(angle) * radius;
 			if (i == 0) { path.moveTo(x, y); } else { path.lineTo(x, y); }
 		}
@@ -331,54 +311,17 @@ public final class RetroHitsplatRenderer
 
 	private static Shape brain()
 	{
-		Path2D.Double path = new Path2D.Double();
-		path.moveTo(10, 1);
-		path.curveTo(6, -1, 3, 3, 3, 5);
-		path.curveTo(-1, 6, -1, 12, 3, 14);
-		path.curveTo(3, 18, 7, 21, 10, 19);
-		path.curveTo(13, 21, 17, 18, 17, 14);
-		path.curveTo(21, 12, 21, 6, 17, 5);
-		path.curveTo(17, 3, 14, -1, 10, 1);
-		path.closePath();
-		return path;
-	}
-
-	private static Shape poise()
-	{
-		Path2D.Double path = new Path2D.Double();
-		path.moveTo(1, 0);
-		path.curveTo(3, 2, 3, 6, 5, 8);
-		path.curveTo(8, 4, 14, 4, 17, 8);
-		path.curveTo(19, 10, 17, 14, 19, 18);
-		path.lineTo(20, 20);
-		path.curveTo(14, 18, 19, 14, 16, 12);
-		path.curveTo(12, 16, 5, 16, 3, 12);
-		path.curveTo(1, 10, 3, 5, 1, 0);
-		path.closePath();
-		return path;
-	}
-
-	private static Shape skull()
-	{
-		return polygon(1, 2, 4, 5, 4, 2, 8, 0, 12, 0, 16, 2, 16, 5, 19, 2, 20, 7,
-			17, 10, 16, 14, 14, 16, 14, 20, 6, 20, 6, 16, 4, 14, 3, 10, 0, 7);
+		return polygon(0,7, 6,0, 10,3, 14,0, 20,7, 20,13, 14,20, 10,17, 6,20, 0,13);
 	}
 
 	static Polygon classicStar(int x, int y, int width, int height)
 	{
 		int right = x + width, bottom = y + height;
 		int midX = x + width / 2, midY = y + height / 2;
-		int bodyHalfWidth = Math.max(6, (width * 3) / 10), bodyHalfHeight = Math.max(5, height / 4);
-		int spikeHalfWidth = Math.max(2, width / 10), spikeHalfHeight = Math.max(2, height / 10);
-		int bodyLeft = midX - bodyHalfWidth, bodyRight = midX + bodyHalfWidth;
-		int bodyTop = midY - bodyHalfHeight, bodyBottom = midY + bodyHalfHeight;
+		int top = y + height / 4, low = bottom - height / 4;
+		int left = x + width / 6, inner = right - width / 6;
 		return new Polygon(
-			new int[] {midX - spikeHalfWidth, midX, midX + spikeHalfWidth,
-				bodyRight, right - 2, bodyRight, right, bodyRight, right - 2,
-				bodyRight, midX + spikeHalfWidth, midX, midX - spikeHalfWidth,
-				bodyLeft, x + 2, bodyLeft, x, bodyLeft, x + 2, bodyLeft},
-			new int[] {bodyTop, y, bodyTop, bodyTop, y + 2, midY - spikeHalfHeight, midY,
-				midY + spikeHalfHeight, bottom - 2, bodyBottom, bodyBottom, bottom, bodyBottom,
-				bodyBottom, bottom - 2, midY + spikeHalfHeight, midY, midY - spikeHalfHeight, y + 2, bodyTop}, 20);
+			new int[] {midX, midX + 4, right, inner, right, midX + 4, midX, midX - 4, x, left, x, midX - 4},
+			new int[] {y, top, top, midY, low, low, bottom, low, low, midY, top, top}, 12);
 	}
 }

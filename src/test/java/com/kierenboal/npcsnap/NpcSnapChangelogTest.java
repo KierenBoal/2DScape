@@ -93,12 +93,14 @@ public class NpcSnapChangelogTest
 	}
 
 	@Test
-	public void waitsForLoginAndAvoidsRepeatsAcrossTicksLoginsAndRestarts()
+	public void waitsForOptInAndAvoidsRepeatsAcrossTicksLoginsAndRestarts()
 	{
 		Memory memory = new Memory(null);
 		NpcSnapChangelog changelog = changelog();
-		memory.check(changelog, false);
+		memory.check(changelog, new NpcSnapConfig() {}.showChangelogs());
+		changelog.check(false, true, () -> memory.version, memory.messages::add, v -> memory.version = v);
 		assertTrue(memory.events.isEmpty());
+		assertTrue(memory.messages.isEmpty());
 		memory.check(changelog, true);
 		memory.check(changelog, true);
 		assertEquals(expectedAnnounceEvents(ALL_MISSED_MESSAGES), memory.events);
@@ -204,9 +206,9 @@ public class NpcSnapChangelogTest
 			this.version = version;
 		}
 
-		private void check(NpcSnapChangelog changelog, boolean loggedIn)
+		private void check(NpcSnapChangelog changelog, boolean enabled)
 		{
-			changelog.check(loggedIn, false, () -> {
+			changelog.check(enabled, false, () -> {
 				events.add("read");
 				return version;
 			}, message -> {

@@ -119,7 +119,39 @@ notice and report. When a real new ID appears, record its ID/context, consult an
 updated locally saved wiki page, and add its proper vector demake through this
 workflow. Existing named types remain unchanged.
 
-Retro hitsplats persist for **at least two game ticks (1.2 seconds)** from their
-recorded event. A longer native expiry is preserved. Hiding an actor does not
-restart the timer, and disabling retro overheads or clearing an actor still
-clears its tracked hitsplats.
+## Timing and stacking
+
+The [OSRS Wiki Slice and Dice animation](https://oldschool.runescape.wiki/w/Dragon_claws)
+shows four stable positions. Relative to the first hit, the next three centres
+are (0, -20), (-15, -10) and (15, -10) in canvas pixels. Draw in slot order,
+so the side hits cover the edges of the first pair. Expiring hits leave gaps.
+
+Leagues worlds (seasonal excluding Deadman) get eight slots, consistent with
+[Leagues VI player reports](https://www.reddit.com/r/2007scape/comments/1syhd4j/less_stated_leagues_vi_features_appreciation/).
+The extra positions are estimated at (-30, 0), (30, 0), (-15, -30) and (15, -30).
+Other worlds keep four slots.
+
+Hits expire on RuneLite's `getDisappearsOnGameCycle()`
+(usually [one to two game ticks](https://oldschool.runescape.wiki/w/Hitsplat)).
+[HitsplatApplied](https://static.runelite.net/runelite-api/apidocs/net/runelite/api/events/HitsplatApplied.html)
+also fires for hits that cannot be shown. Ignore overflow while all slots
+are occupied. Hiding an actor does not restart the timer. Disabling retro
+overheads or clearing an actor clears its hitsplats.
+
+## Additional IDs
+
+The RuneLite 1.13.10 constants omit some variants. These mappings were checked
+against [OpenRS2 cache 2796](https://archive.openrs2.org/caches/runescape/2796)
+(OSRS build 243), archive 2 group 32, resolving variants to archive 8 sprites
+and comparing silhouettes and colours with the OSRS wiki.
+
+| Type | Hit IDs | Sprite groups |
+| --- | --- | --- |
+| Dodge, tinted | 8, 9 | 3405, 3512 |
+| Prayer drain, tinted, max | 59, 60, 61 | 4561, 4562, 4563 |
+| Warmth, tinted | 75, 76 | 4768, 4769 |
+| Corrosion | 78 | 4770 |
+| Ship damage, tinted, max | 79, 80, 81 | 6829, 6830, 6831 |
+
+Prefer named RuneLite constants as they become available. The preview uses
+`Warmth_damage_hitsplat.png` and `Warmth_hitsplat_(tinted).png` for warmth.

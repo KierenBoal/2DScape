@@ -15,18 +15,17 @@ import java.awt.Point;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
-import net.runelite.api.Constants;
 import net.runelite.api.HeadIcon;
 import net.runelite.api.Hitsplat;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.SpritePixels;
+import net.runelite.api.WorldType;
 import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.ui.FontManager;
 
@@ -36,14 +35,13 @@ public final class ActorOverheadRenderer
 	private static final int ELEMENT_GAP = 2;
 	private static final int HEALTH_WIDTH = 30;
 	private static final int HEALTH_HEIGHT = 5;
-	private static final int MIN_HITSPLAT_CYCLES = 2 * Constants.GAME_TICK_LENGTH / Constants.CLIENT_TICK_LENGTH;
-	private static final int[] HITSPLAT_OFFSETS_X = {0, -20, 20, 0};
-	private static final int[] HITSPLAT_OFFSETS_Y = {0, 16, 16, 32};
+	private static final int[] HITSPLAT_OFFSETS_X = {0, 0, -15, 15, -30, 30, -15, 15};
+	private static final int[] HITSPLAT_OFFSETS_Y = {0, -20, -10, -10, 0, 0, -30, -30};
 	private static final Color CHAT_SHADOW = Color.BLACK;
 	private final Client client;
 	private final NpcSnapConfig config;
 	private final RetroChatRenderer chatRenderer = new RetroChatRenderer();
-	private final Map<Actor, List<TrackedHitsplat>> hitsplats = new IdentityHashMap<>();
+	private final Map<Actor, HitsplatSlots> hitsplats = new IdentityHashMap<>();
 	private final Map<Actor, AnchorState> anchors = new IdentityHashMap<>();
 	private final Map<Long, BufferedImage> sprites = new java.util.HashMap<>();
 	private final List<BufferedImage> drawIcons = new ArrayList<>();
@@ -123,9 +121,11 @@ public final class ActorOverheadRenderer
 		{
 			return;
 		}
-		hitsplats.computeIfAbsent(actor, ignored -> new ArrayList<>()).add(new TrackedHitsplat(
-			hitsplat.getHitsplatType(), hitsplat.getAmount(), Math.max(hitsplat.getDisappearsOnGameCycle(),
-				client.getGameCycle() + MIN_HITSPLAT_CYCLES)));
+		int cycle = client.getGameCycle();
+		if (hitsplat.getDisappearsOnGameCycle() > cycle)
+		{
+			hitsplats.computeIfAbsent(actor, ignored -> new HitsplatSlots(client.getWorldType())).add(hitsplat, cycle);
+		}
 	}
 
 	public void clear(Actor actor)
@@ -249,20 +249,21 @@ public final class ActorOverheadRenderer
 
 	private void drawHitsplats(Graphics2D graphics, Actor actor, Rectangle billboard, Point anchor)
 	{
-		List<TrackedHitsplat> active = hitsplats.get(actor);
-		if (active == null || active.isEmpty())
+		HitsplatSlots active = hitsplats.get(actor);
+		if (active == null)
 		{
 			return;
 		}
-		Font font = FontManager.getRunescapeSmallFont();
+		Font font = FontManager.getRunescapeFont();
 		graphics.setFont(font);
 		int centerX = anchor.x;
-		int centerY = anchor.y + Math.max(12, billboard.height / 3);
-		for (int i = 0; i < active.size(); i++)
+		int centerY = anchor.y + Math.max(12, billboard.height / 2) + 8;
+		for (int i = 0; i < active.slots.length; i++)
 		{
-			TrackedHitsplat hitsplat = active.get(i);
+			TrackedHitsplat hitsplat = active.slots[i];
+			if (hitsplat == null) continue;
 			RetroHitsplatRenderer.draw(graphics, hitsplat.type, hitsplat.amount,
-				centerX + hitsplatOffsetX(i), centerY + hitsplatOffsetY(i));
+				centerX + HITSPLAT_OFFSETS_X[i], centerY + HITSPLAT_OFFSETS_Y[i]);
 		}
 	}
 
@@ -294,23 +295,13 @@ public final class ActorOverheadRenderer
 
 	private void expireHitsplats(int gameCycle)
 	{
-		Iterator<Map.Entry<Actor, List<TrackedHitsplat>>> iterator = hitsplats.entrySet().iterator();
-		while (iterator.hasNext())
-		{
-			List<TrackedHitsplat> actorHitsplats = iterator.next().getValue();
-			actorHitsplats.removeIf(hitsplat -> hitsplat.expiresOnCycle <= gameCycle);
-			if (actorHitsplats.isEmpty())
-			{
-				iterator.remove();
-			}
-		}
+		hitsplats.values().removeIf(active -> active.expire(gameCycle) == 0);
 	}
 
 	int trackedHitsplatCount(Actor actor, int gameCycle)
 	{
-		expireHitsplats(gameCycle);
-		List<TrackedHitsplat> active = hitsplats.get(actor);
-		return active == null ? 0 : active.size();
+		HitsplatSlots active = hitsplats.get(actor);
+		return active == null ? 0 : active.expire(gameCycle);
 	}
 
 	Point resolveAnchor(Actor actor, Rectangle billboard)
@@ -383,14 +374,38 @@ public final class ActorOverheadRenderer
 		}
 	}
 
-	private static int hitsplatOffsetX(int index)
+	private static final class HitsplatSlots
 	{
-		return HITSPLAT_OFFSETS_X[index % 4];
-	}
+		private final TrackedHitsplat[] slots;
+		private int next;
 
-	private static int hitsplatOffsetY(int index)
-	{
-		return HITSPLAT_OFFSETS_Y[index % 4];
+		HitsplatSlots(Set<WorldType> world)
+		{
+			boolean league = world != null && world.contains(WorldType.SEASONAL) && !world.contains(WorldType.DEADMAN);
+			slots = new TrackedHitsplat[league ? HITSPLAT_OFFSETS_X.length : 4];
+		}
+
+		int expire(int cycle)
+		{
+			int count = 0;
+			for (int i = 0; i < slots.length; i++)
+			{
+				if (slots[i] == null) continue;
+				if (slots[i].expiresOnCycle <= cycle) slots[i] = null;
+				else count++;
+			}
+			return count;
+		}
+
+		void add(Hitsplat hit, int cycle)
+		{
+			int count = expire(cycle);
+			if (count == slots.length) return;
+			if (count == 0) next = 0;
+			while (slots[next] != null) next = (next + 1) % slots.length;
+			slots[next] = new TrackedHitsplat(hit.getHitsplatType(), hit.getAmount(), hit.getDisappearsOnGameCycle());
+			next = (next + 1) % slots.length;
+		}
 	}
 
 	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)

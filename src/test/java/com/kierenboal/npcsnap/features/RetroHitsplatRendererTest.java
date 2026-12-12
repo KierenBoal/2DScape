@@ -13,10 +13,28 @@ import static org.junit.Assert.*;
 public class RetroHitsplatRendererTest
 {
 	@Test
+	public void additionalWikiTypesHaveTheirOwnStylesAndVariants()
+	{
+		assertEquals(RetroHitsplatRenderer.Style.CORROSION, RetroHitsplatRenderer.style(RetroHitsplatRenderer.CORROSION, 1));
+		for (int[] pair : new int[][] {
+			{RetroHitsplatRenderer.WARMTH, RetroHitsplatRenderer.WARMTH_OTHER},
+			{RetroHitsplatRenderer.DODGE, RetroHitsplatRenderer.DODGE_OTHER},
+			{RetroHitsplatRenderer.SHIP, RetroHitsplatRenderer.SHIP_OTHER},
+			{RetroHitsplatRenderer.PRAYER, HitsplatID.PRAYER_DRAIN}})
+		{
+			assertNotEquals(RetroHitsplatRenderer.Style.UNKNOWN, RetroHitsplatRenderer.style(pair[0], 0));
+			assertEquals(RetroHitsplatRenderer.style(pair[0], 0), RetroHitsplatRenderer.style(pair[1], 0));
+			assertNotEquals(RetroHitsplatRenderer.fill(pair[0], 0), RetroHitsplatRenderer.fill(pair[1], 0));
+		}
+		assertTrue(RetroHitsplatRenderer.maxHit(RetroHitsplatRenderer.SHIP_MAX));
+		assertTrue(RetroHitsplatRenderer.maxHit(RetroHitsplatRenderer.PRAYER_MAX));
+	}
+
+	@Test
 	public void nativeTypeOverridesAmountIncludingSpecialistZeros()
 	{
-		assertEquals(new Color(0x3155D9), RetroHitsplatRenderer.fill(HitsplatID.BLOCK_ME, 12));
-		assertEquals(new Color(0xE51B17), RetroHitsplatRenderer.fill(HitsplatID.DAMAGE_ME, 0));
+		assertEquals(new Color(0x8484FF), RetroHitsplatRenderer.fill(HitsplatID.BLOCK_ME, 12));
+		assertEquals(new Color(0xFF0000), RetroHitsplatRenderer.fill(HitsplatID.DAMAGE_ME, 0));
 		assertEquals(new Color(0x00C000), RetroHitsplatRenderer.fill(HitsplatID.POISON, 0));
 		assertEquals(new Color(0x40957E), RetroHitsplatRenderer.fill(HitsplatID.VENOM, 0));
 		assertEquals(new Color(0xFCB712), RetroHitsplatRenderer.fill(HitsplatID.DISEASE_BLOCKED, 0));
@@ -138,7 +156,10 @@ public class RetroHitsplatRendererTest
 			HitsplatID.DAMAGE_MAX_ME_POISE, HitsplatID.CYAN_UP, HitsplatID.CYAN_DOWN, HitsplatID.POISON,
 			HitsplatID.VENOM, HitsplatID.DISEASE, HitsplatID.DISEASE_BLOCKED, HitsplatID.HEAL,
 			HitsplatID.PRAYER_DRAIN, HitsplatID.CORRUPTION, HitsplatID.BLEED, HitsplatID.BURN,
-			HitsplatID.SANITY_DRAIN, HitsplatID.SANITY_RESTORE, HitsplatID.DOOM, 1001, 1002, 1003, 1004};
+			HitsplatID.SANITY_DRAIN, HitsplatID.SANITY_RESTORE, HitsplatID.DOOM, RetroHitsplatRenderer.DODGE, RetroHitsplatRenderer.DODGE_OTHER,
+			RetroHitsplatRenderer.WARMTH, RetroHitsplatRenderer.WARMTH_OTHER, RetroHitsplatRenderer.CORROSION,
+			RetroHitsplatRenderer.SHIP, RetroHitsplatRenderer.SHIP_OTHER, RetroHitsplatRenderer.SHIP_MAX,
+			RetroHitsplatRenderer.PRAYER, RetroHitsplatRenderer.PRAYER_MAX, 1001, 1002, 1003, 1004};
 		for (int type : types)
 		{
 			for (int amount : new int[] {0, 8, 1234, Integer.MAX_VALUE})

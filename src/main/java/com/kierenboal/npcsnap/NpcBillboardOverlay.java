@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import com.kierenboal.npcsnap.features.TrackedGroundItem;
 import com.kierenboal.npcsnap.features.GroundItemTracker;
 import com.kierenboal.npcsnap.features.ActorOverheadRenderer;
+import com.kierenboal.npcsnap.features.RetroProjectile;
 import com.kierenboal.npcsnap.features.SkillingThoughtBubbleOverlay;
 import com.kierenboal.npcsnap.export.ExportAngles;
 import com.kierenboal.npcsnap.export.ExportAnimationFrames;
@@ -3056,6 +3057,25 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			return renderable instanceof Actor ? drawCachedBillboard(request, cached, now, null) : null;
 		if (plan == null || plan.isCompleted())
 			return drawCachedBillboard(request, cached, now, null);
+
+		if (renderable instanceof Projectile)
+		{
+			RetroProjectile orb = RetroProjectile.resolve((Projectile) renderable, config);
+			if (orb != null)
+			{
+				if (cached == null || cached.image != orb.image)
+				{
+					int size = orb.image.getWidth();
+					Rectangle bounds = new Rectangle(-size / 2, -size / 2, size, size);
+					SpriteCacheKey key = buildCacheKey(request, outlinePadding(plan.qualityScale), plan.qualityScale, 0, now);
+					cached = new CachedBillboard(key, bounds, bounds, new SpriteCapture(orb.image, null),
+						now, ModelBounds.sample(model, true), 0);
+					billboardCache.put(renderable, cached);
+				}
+				plan.partSucceeded(renderable);
+				return drawCachedBillboard(request, cached, now, null);
+			}
+		}
 
 		float lowestY = spriteVertices.transform(model, vertexCount, request.relativeYaw, request.relativePitch, 0, 0);
 		float bodyBottom = renderable instanceof NPC ? SpriteGeometry.airborneBodyBottom(model) : Float.NaN;

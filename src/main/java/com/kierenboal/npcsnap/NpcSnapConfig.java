@@ -169,6 +169,12 @@ public interface NpcSnapConfig extends Config
 		return false;
 	}
 
+	@ConfigItem(keyName = "showChangelogs", name = "Show changelogs", description = "Show unread 2DScape release notes in chat after login.", position = 3)
+	default boolean showChangelogs()
+	{
+		return false;
+	}
+
 	@Range(min = 1, max = 256)
 	@ConfigItem(keyName = "BillboardColorBands", name = "Color bands", description = "How many shades sprites can use. Lower numbers give a more retro look.", section = renderingSection, position = 1)
 	default int billboardColorBands()
@@ -343,6 +349,18 @@ public interface NpcSnapConfig extends Config
 
 	@ConfigItem(keyName = "useRetroOverheads", name = "Use retro HP bar, overhead chat, hitsplats and prayers", description = "Replace RuneLite's complete actor overhead pass with the retro HP bar, overhead chat, hitsplats, and prayers.", section = retroSection, position = 11)
 	default boolean useRetroOverheads()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "useRetroMageProjectiles", name = "Use retro mage projectiles", description = "Show player Magic attacks as blue orbs. Requires Apply to projectiles.", section = retroSection, position = 12)
+	default boolean useRetroMageProjectiles()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "useRetroRangeProjectiles", name = "Use retro range projectiles", description = "Show player Ranged attacks as green orbs. Requires Apply to projectiles.", section = retroSection, position = 13)
+	default boolean useRetroRangeProjectiles()
 	{
 		return false;
 	}
