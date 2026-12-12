@@ -56,6 +56,11 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	private final Object observedTileObjectsLock = new Object();
 	private final Map<Renderable, SpriteTarget> activeRenderableTargets = new IdentityHashMap<>();
 	private final SpriteVisibility visibility = new SpriteVisibility();
+	private final Set<TileObject> selectedTiles = IdentitySets.create();
+	private final Set<Renderable> failedCaptures = IdentitySets.create();
+	private final Set<TileObject> failedTiles = IdentitySets.create();
+	private volatile Set<TileObject> evaluatedTiles = Collections.emptySet();
+	private volatile Set<SceneryCategory> wantedScenery = Collections.emptySet();
 	private final FrameRenderableTracker<Renderable> sceneRenderables = new FrameRenderableTracker<>();
 	private final FrameRenderableTracker<TileObject> suppressedTileObjects = new FrameRenderableTracker<>();
 	private final StaticScenerySprites staticScenery = new StaticScenerySprites();
@@ -175,27 +180,18 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			preparedDraws.removeIf(draw ->
 			{
 				GroundItemPile pile = groundPiles.get(draw.request.renderable);
-				return pile != null && !drawableGroundPiles.contains(pile);
+				// A successful retry must wait until the native fallback is hidden again.
+				return (pile != null && !drawableGroundPiles.contains(pile))
+					|| (draw.occlusionIgnoredTileObject != null
+						? !visibility.activeTileObjects.contains(draw.occlusionIgnoredTileObject)
+						: !visibility.shouldHideRenderable(draw.request.renderable, true));
 			});
-			Set<TileObject> drawableScenery = IdentitySets.create();
-			for (PreparedDraw draw : preparedDraws)
-			{
-				if (draw.occlusionIgnoredTileObject != null && draw.image != null && draw.bounds != null && !draw.bounds.isEmpty())
-				{
-					drawableScenery.add(draw.occlusionIgnoredTileObject);
-				}
-			}
 			if (modelCompatibility != null)
 			{
-				drawableScenery.removeIf(modelCompatibility::replaces);
-				// Warm the sprite cache while the original stand-ins are still drawing.
 				preparedDraws.removeIf(draw -> modelCompatibility.isStandIn(draw.request.renderable)
 					&& !modelCompatibility.suppressesStandIns(draw.occlusionIgnoredTileObject));
 			}
-			try (Timer timer = performanceMetrics.time("Update static scenery"))
-			{
-				staticScenery.update(drawableScenery, client.getDrawCallbacks());
-			}
+
 			preparedDraws.removeIf(draw -> staticScenery.manages(draw.occlusionIgnoredTileObject)
 				&& !staticScenery.isReplaced(draw.occlusionIgnoredTileObject)
                 && (modelCompatibility == null || !modelCompatibility.replaces(draw.occlusionIgnoredTileObject)));
@@ -239,7 +235,11 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		this.active = active;
 		if (active && client.getLocalPlayer() != null)
 			interactionState.onLocalPlayerInteractionChanged(client.getLocalPlayer().getInteracting(), client.getTickCount());
-		if (!active) frameBuffer.clearHighlight();
+		if (!active)
+		{
+			frameBuffer.clearHighlight();
+			clearActiveState();
+		}
 		if (!active && worldViewVisibility != null)
 		{
 			worldViewVisibility.clear();
@@ -296,6 +296,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		billboardCache.remove(item);
 		activeRenderableTargets.remove(item);
 		visibility.activeBillboards.remove(item);
+		visibility.suppressedRenderables.remove(item);
+		failedCaptures.remove(item);
 	}
 
 	private void clearActiveState()
@@ -315,6 +317,11 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	{
 		frameGroundAnchors.clear();
 		visibility.clearSnapshots();
+		sceneRenderables.clear();
+		evaluatedTiles = Collections.emptySet();
+		selectedTiles.clear();
+		failedCaptures.clear();
+		failedTiles.clear();
 	}
 
 	private void clearRenderQueue()
@@ -350,6 +357,9 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			visibleTileObjects.clear();
 		}
 		visibility.clearActiveTileObjects();
+		evaluatedTiles = Collections.emptySet();
+		selectedTiles.clear();
+		failedTiles.clear();
 	}
 
 	void clearTextureCache()
@@ -371,6 +381,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		shadowCandidates.clear();
 		shadowScratch.clear();
 		billboardCache.clear();
+		failedCaptures.clear();
+		failedTiles.clear();
 		crowdActors.clear();
 		clearResizeObservations();
 	}
@@ -463,6 +475,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			worldOcclusionCollector.resetFrame();
 			occlusionWorldView = null;
 			occlusionDebugSampler.clear();
+			wantedScenery = SceneryCategories.enabled(config);
 			sceneRenderables.advanceFrame();
 			suppressedTileObjects.advanceFrame();
 			actorDrawOrderTracker.advanceFrame();
@@ -470,6 +483,10 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			{
 				visibleTileObjects.clear();
 				visibleTileObjects.putAll(observedTileObjects);
+				// Static GPU placements have their own upload decisions. Only snapshot
+				// objects observed by the ordinary draw callback.
+				evaluatedTiles = observedTileObjects.isEmpty() ? Collections.emptySet()
+					: IdentitySets.copyOf(observedTileObjects.keySet());
 				observedTileObjects.clear();
 			}
 			visibility.clearSelections();
@@ -483,9 +500,20 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		try (Timer ignored = performanceMetrics.time("Prepare frame"))
 		{
 			ensureActiveBillboardsCurrent(worldView);
-			if (modelCompatibility != null && ObjectClassifier.isEnabled(ObjectClassification.OBJECT, config))
+			if (modelCompatibility != null)
 			{
-				modelCompatibility.publishSuppression(visibility.activeTileObjects, billboardCache::contains);
+				// The selected owner controls all its stand-ins, including during capture.
+				modelCompatibility.publishSuppression(wantedScenery.isEmpty()
+					? Collections.emptySet() : visibility.activeTileObjects, part -> true);
+			}
+			if (gpuScenery && !wantedScenery.isEmpty())
+			{
+				try (Timer timer = performanceMetrics.time("Update static scenery"))
+				{
+					Set<TileObject> replacements = IdentitySets.copyOf(visibility.activeTileObjects);
+					if (modelCompatibility != null) replacements.removeIf(modelCompatibility::replaces);
+					staticScenery.update(replacements, client.getDrawCallbacks());
+				}
 			}
 		}
 		finally
@@ -873,6 +901,16 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		}
 	}
 
+	void observeSpawnedTile(Tile tile, TileObject object)
+	{
+		// Prime the category on the client thread before the first worker draw.
+		if (object != null && !wantedScenery.isEmpty() && client.isClientThread())
+		{
+			sceneryCategories.categoryOf(object);
+		}
+		observeOcclusionTile(tile, object);
+	}
+
 	void observeOcclusionTile(Tile tile, TileObject object)
 	{
 		if (object != null) worldOcclusionCollector.observeTileChange(tile, object);
@@ -897,7 +935,16 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			return false;
 		}
 
-		return visibility.shouldHideRenderable(renderable, client.isClientThread());
+		if (visibility.shouldHideRenderable(renderable, client.isClientThread())) return true;
+		// Selection uses the previous scene traversal. Keep recording this traversal
+		// even when the first native draw is vetoed, so rejection lasts just one pass.
+		if (sceneRenderables.containsPrevious(renderable)) return false;
+		if (renderable instanceof NPC) return config.applyToNpcs();
+		if (renderable instanceof Player) return config.applyToPlayers();
+		if (renderable instanceof Projectile) return config.applyToProjectiles();
+		if (renderable instanceof GraphicsObject || renderable instanceof ActorSpotAnim)
+			return config.applyToGraphicsObjects();
+		return renderable instanceof TileItem && config.applyToGroundItems();
 	}
 
 	@Override
@@ -940,8 +987,14 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		}
 
 		boolean clientThread = client.isClientThread();
-		return visibility.hasActiveTileObject(tileObject, clientThread)
-			&& (!clientThread || tileObjectHasCachedBillboard(tileObject));
+		if (visibility.hasActiveTileObject(tileObject, clientThread)) return true;
+		if (wantedScenery.isEmpty() || evaluatedTiles.contains(tileObject)) return false;
+		synchronized (observedTileObjectsLock)
+		{
+			if (!observedTileObjects.containsKey(tileObject)) return false;
+		}
+		return wantedScenery.contains(clientThread ? sceneryCategories.categoryOf(tileObject)
+			: sceneryCategories.cachedCategoryOf(tileObject));
 	}
 
 	private final Map<Actor, RenderRequest> actorPresentations = new IdentityHashMap<>();
@@ -1025,6 +1078,12 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			if (distant.containsKey(target.renderable)) continue;
 			long start = !distant.isEmpty() && target.renderable instanceof Actor ? crowdNanoTime() : 0;
 			renderTarget(target, i + 1, draws);
+			// Only an attempted capture can fail. Queue delays keep the native model hidden.
+			if (frameUpdatePlans.containsKey(target.targetKey) && !targetHasCachedBillboard(target))
+			{
+				if (target.tileObject != null) failedTiles.add(target.tileObject);
+				else failedCaptures.add(target.renderable);
+			}
 			if (start != 0) spent += crowdNanoTime() - start;
 		}
 		if (distant.isEmpty()) return;
@@ -1087,6 +1146,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				if (plan.isCompleted()) entry.signature = signature;
 			}
 		}
+		if (capture && cached == null && !billboardCache.contains(actor)) failedCaptures.add(actor);
 		if (result == null && cached != null)
 			result = drawCachedBillboard(request, cached, System.currentTimeMillis(), actorPreviewGeometry.get(actor));
 		if (result != null)
@@ -1385,7 +1445,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	{
 		ensureActiveBillboardsCurrent(worldView);
 
-		List<SpriteTarget> visibleTargets = new ArrayList<>(activeRenderableTargets.size() + visibility.activeTileObjects.size());
+		List<SpriteTarget> visibleTargets = new ArrayList<>(activeRenderableTargets.size() + selectedTiles.size());
 		for (SpriteTarget target : activeRenderableTargets.values())
 		{
 			Actor owner = targetOwnerActor(target);
@@ -1395,7 +1455,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			}
 		}
 
-		for (TileObject tileObject : visibility.activeTileObjects)
+		for (TileObject tileObject : selectedTiles)
 		{
 			SpriteTarget target = buildActiveTarget(worldView, tileObject);
 			if (target != null)
@@ -1629,6 +1689,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 
 		activeRenderableTargets.clear();
 		visibility.clearSelections();
+		selectedTiles.clear();
 		activeBillboardsGameCycle = gameCycle;
 		frameUpdatePlans.clear();
 		if (client.getGameState() != GameState.LOGGED_IN || worldView == null)
@@ -1680,7 +1741,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		}
 		occlusionWorldView = worldView;
 		markSuppressedStackedActors(collected);
-
+		failedCaptures.retainAll(activeRenderableTargets.keySet());
+		failedTiles.retainAll(selectedTiles);
 		updateActiveSnapshots();
 	}
 
@@ -1691,11 +1753,19 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			activeRenderableTargets.put(target.renderable, target);
 			if (billboardCache.contains(target.renderable))
 			{
+				failedCaptures.remove(target.renderable);
 				visibility.activeBillboards.add(target.renderable);
+			}
+			else if (!failedCaptures.contains(target.renderable))
+			{
+				visibility.suppressedRenderables.add(target.renderable);
 			}
 		}
 		else if (target.tileObject != null)
 		{
+			selectedTiles.add(target.tileObject);
+			if (failedTiles.contains(target.tileObject) && !targetHasCachedTileObjectBillboard(target)) return;
+			failedTiles.remove(target.tileObject);
 			visibility.activeTileObjects.add(target.tileObject);
 			addActiveTileObjectBillboardParts(target);
 		}
@@ -1704,12 +1774,18 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	private void selectGroundPile(GroundItemPile pile)
 	{
 		boolean ready = pile.members.stream().allMatch(target -> billboardCache.contains(target.renderable));
+		boolean fallback = !ready && pile.members.stream().anyMatch(target -> failedCaptures.contains(target.renderable));
 		for (SpriteTarget target : pile.members)
 		{
 			activeRenderableTargets.put(target.renderable, target);
 			if (ready)
 			{
+				failedCaptures.remove(target.renderable);
 				visibility.activeBillboards.add(target.renderable);
+			}
+			else if (!fallback)
+			{
+				visibility.suppressedRenderables.add(target.renderable);
 			}
 		}
 		if (ready)
@@ -1789,7 +1865,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			}
 
 			Actor topActor = collected.topActorsByTile.get(entry.getKey());
-			if (topActor == null || !activeRenderableTargets.containsKey(topActor) || !billboardCache.contains(topActor))
+			if (topActor == null || !activeRenderableTargets.containsKey(topActor) || !visibility.shouldHideRenderable(topActor, true))
 			{
 				continue;
 			}
@@ -2088,7 +2164,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 
 		if (ObjectClassifier.isEnabled(ObjectClassification.OBJECT, config) || ObjectClassifier.isEnabled(ObjectClassification.EFFECT, config))
 		{
-			Set<SceneryCategory> wantedScenery = SceneryCategories.enabled(config);
+
 			if (ObjectClassifier.isEnabled(ObjectClassification.OBJECT, config))
 			{
 				// The filter's answers hold until the ticked categories or a transformed object's form change.
@@ -2388,24 +2464,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			billboardCache::contains);
 	}
 
-	private boolean tileObjectHasCachedBillboard(TileObject tileObject)
-	{
-		ObjectObservation observed = visibleTileObjects.get(tileObject);
-		if (observed == null)
-		{
-			return false;
-		}
 
-		for (RenderablePart part : observed.parts)
-		{
-			if (part.renderable != null && billboardCache.contains(part.renderable))
-			{
-				return true;
-			}
-		}
-
-		return false;
-	}
 
 	private boolean needsBillboardRedraw(SpriteTarget target, double qualityScale)
 	{

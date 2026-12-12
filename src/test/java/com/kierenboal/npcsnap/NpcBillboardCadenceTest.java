@@ -363,6 +363,93 @@ public class NpcBillboardCadenceTest
 	}
 
 	@Test
+	public void firstDrawStaysHiddenThroughColdSelectionAndCapture()
+	{
+		for (TargetType type : new TargetType[] {TargetType.NPC, TargetType.PLAYER,
+			TargetType.PROJECTILE, TargetType.GRAPHICS_OBJECT, TargetType.GROUND_ITEM})
+		{
+			Fixture f = new Fixture(type, 2, true);
+			f.overlay.beginFrame();
+			f.overlay.prepareFrame(f.view);
+			f.overlay.noteSceneRenderable(f.renderable);
+			assertTrue(type.name(), f.overlay.shouldHideRenderable(f.renderable));
+			assertFalse(f.overlay.shouldHideActor2d(f.renderable));
+			f.overlay.beginFrame();
+			f.overlay.prepareFrame(f.view);
+			assertTrue(type.name(), f.overlay.shouldHideRenderable(f.renderable));
+			assertTrue(type.name(), f.frame(1) > 0);
+			assertTrue(type.name(), f.overlay.shouldHideRenderable(f.renderable));
+			f.frame(2);
+			assertTrue(type.name(), f.overlay.shouldHideRenderable(f.renderable));
+		}
+	}
+
+	@Test
+	public void disabledCategoriesAndRejectedActorsDrawNatively()
+	{
+		Fixture f = new Fixture(TargetType.NPC, 50, false);
+		f.overlay.beginFrame();
+		f.overlay.prepareFrame(f.view);
+		assertFalse(f.overlay.shouldHideRenderable(f.client.getLocalPlayer()));
+		assertFalse(f.overlay.shouldHideRenderable(proxy(GraphicsObject.class)));
+		assertFalse(f.overlay.shouldHideRenderable(proxy(Projectile.class)));
+		assertFalse(f.overlay.shouldHideRenderable(proxy(TileItem.class)));
+		NPC unlisted = proxy(NPC.class);
+		f.overlay.noteSceneRenderable(unlisted);
+		assertTrue(f.overlay.shouldHideRenderable(unlisted));
+		f.overlay.beginFrame();
+		f.overlay.prepareFrame(f.view);
+		assertFalse(f.overlay.shouldHideRenderable(unlisted));
+		f.overlay.beginFrame();
+		f.overlay.prepareFrame(f.view);
+		f.overlay.noteSceneRenderable(unlisted);
+		assertTrue(f.overlay.shouldHideRenderable(unlisted));
+	}
+
+	@Test
+	public void queuedActorsStayHiddenUntilDisabled()
+	{
+		Fixture f = new Fixture(TargetType.NPC, 50, false);
+		f.drawBudget = 1;
+		NPC farther = f.addCrowdActor(new LocalPoint(512, 1280));
+		assertEquals(1, f.frame(0));
+		assertTrue(f.overlay.shouldHideRenderable(f.renderable));
+		assertTrue(f.overlay.shouldHideRenderable(farther));
+		f.npcsEnabled = false;
+		f.frame(1);
+		assertFalse(f.overlay.shouldHideRenderable(f.renderable));
+		assertFalse(f.overlay.shouldHideRenderable(farther));
+		assertFalse(f.overlay.shouldHideRenderable(proxy(NPC.class)));
+	}
+
+	@Test
+	public void selectedSceneryIsHiddenBeforeCapture()
+	{
+		Fixture f = new Fixture(TargetType.TILE_OBJECT, 50, false);
+		f.overlay.beginFrame();
+		f.overlay.prepareFrame(f.view);
+		f.overlay.observeTileObject(f.object);
+		assertTrue(f.overlay.shouldHideTileObject(f.object));
+		f.overlay.beginFrame();
+		f.overlay.prepareFrame(f.view);
+		assertTrue(f.overlay.shouldHideTileObject(f.object));
+	}
+
+	@Test
+	public void failedInitialCaptureUsesNativeUntilRetryIsReady()
+	{
+		Fixture f = new Fixture(TargetType.NPC, 50, false);
+		f.faceCount.set(0);
+		f.frame(0);
+		assertTrue(f.overlay.shouldHideRenderable(f.renderable));
+		f.faceCount.set(1);
+		f.frame(1);
+		assertFalse(f.overlay.shouldHideRenderable(f.renderable));
+		f.frame(2);
+		assertTrue(f.overlay.shouldHideRenderable(f.renderable));
+	}
+
+	@Test
 	public void groundPileWarmsAndFallsBackAsAUnitAtTheSpriteCap()
 	{
 		Fixture f = new Fixture(TargetType.GROUND_ITEM, 50, false);
@@ -377,8 +464,8 @@ public class NpcBillboardCadenceTest
 
 		f.maxSprites = 2;
 		assertTrue(f.frame(1) > 0);
-		assertFalse(f.overlay.shouldHideRenderable(first));
-		assertFalse(f.overlay.shouldHideRenderable(f.groundSecond));
+		assertTrue(f.overlay.shouldHideRenderable(first));
+		assertTrue(f.overlay.shouldHideRenderable(f.groundSecond));
 		f.frame(2);
 		assertTrue(f.overlay.shouldHideRenderable(first));
 		assertTrue(f.overlay.shouldHideRenderable(f.groundSecond));
@@ -461,6 +548,8 @@ public class NpcBillboardCadenceTest
 		boolean actorModelAvailable = true;
 		int maxShadows = 32;
 		int maxSprites = 128;
+		int drawBudget = -1;
+		boolean npcsEnabled = true;
 		OcclusionQuality occlusionQuality = OcclusionQuality.OFF;
 		final Tile[][][] sceneTiles = new Tile[1][16][16];
 		final java.util.List<NPC> crowd = new java.util.ArrayList<>();
@@ -564,7 +653,11 @@ public class NpcBillboardCadenceTest
 						? Collections.singleton(renderable).iterator() : Collections.emptyIterator()))));
 			NpcSnapConfig config = new NpcSnapConfig()
 			{
-				@Override public boolean applyToNpcs() { return type == TargetType.NPC; }
+				@Override public boolean applyToNpcs() { return npcsEnabled && type == TargetType.NPC; }
+				@Override public int billboardMaxDrawsPerFrame()
+				{
+					return drawBudget < 0 ? NpcSnapConfig.super.billboardMaxDrawsPerFrame() : drawBudget;
+				}
 				@Override public boolean applyToPlayers() { return type == TargetType.PLAYER; }
 				@Override public boolean applyToObjects() { return type == TargetType.TILE_OBJECT; }
 				@Override public boolean worldObjectOther() { return true; }

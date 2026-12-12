@@ -86,6 +86,14 @@ public final class SceneryCategories
 
 	public SceneryCategory categoryOf(TileObject object)
 	{
+		SceneryCategory cached = cachedCategoryOf(object);
+		if (cached != null) return cached;
+		return loadCategory(object.getId());
+	}
+
+	/** Renderer workers must never load definitions from the client. */
+	public SceneryCategory cachedCategoryOf(TileObject object)
+	{
 		if (object == null || (object.getHash() & NO_CLICKBOX) != 0)
 		{
 			return SceneryCategory.EXCLUDED;
@@ -107,6 +115,13 @@ public final class SceneryCategories
 			}
 		}
 
+		return null;
+	}
+
+	private SceneryCategory loadCategory(int id)
+	{
+		Integer form;
+		SceneryCategory known;
 		ObjectComposition definition = client.getObjectDefinition(id);
 		if (definition == null || definition.getImpostorIds() == null)
 		{

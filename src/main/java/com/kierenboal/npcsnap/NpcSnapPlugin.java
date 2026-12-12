@@ -687,7 +687,7 @@ public class NpcSnapPlugin extends Plugin
 		if (!active) return;
         modelCompatibility.track(event.getGameObject());
 		billboardOverlay.addStaticScenery(event.getGameObject());
-		billboardOverlay.observeOcclusionTile(event.getTile(), event.getGameObject());
+		billboardOverlay.observeSpawnedTile(event.getTile(), event.getGameObject());
 	}
 
 	@Subscribe
@@ -704,7 +704,7 @@ public class NpcSnapPlugin extends Plugin
 	public void onGroundObjectSpawned(GroundObjectSpawned event)
 	{
 		if (!active) return;
-		billboardOverlay.observeOcclusionTile(event.getTile(), event.getGroundObject());
+		billboardOverlay.observeSpawnedTile(event.getTile(), event.getGroundObject());
 	}
 
 	@Subscribe
@@ -719,7 +719,7 @@ public class NpcSnapPlugin extends Plugin
 	public void onWallObjectSpawned(WallObjectSpawned event)
 	{
 		if (!active) return;
-		billboardOverlay.observeOcclusionTile(event.getTile(), event.getWallObject());
+		billboardOverlay.observeSpawnedTile(event.getTile(), event.getWallObject());
 	}
 
 	@Subscribe
@@ -735,7 +735,7 @@ public class NpcSnapPlugin extends Plugin
 	{
 		if (!active) return;
         modelCompatibility.track(event.getDecorativeObject());
-		billboardOverlay.observeOcclusionTile(event.getTile(), event.getDecorativeObject());
+		billboardOverlay.observeSpawnedTile(event.getTile(), event.getDecorativeObject());
 	}
 
 	@Subscribe

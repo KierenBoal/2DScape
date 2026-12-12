@@ -29,6 +29,15 @@ public final class FrameRenderableTracker<T>
 		}
 	}
 
+	public void clear()
+	{
+		synchronized (lock)
+		{
+			current.clear();
+			previous.clear();
+		}
+	}
+
 	public void advanceFrame()
 	{
 		synchronized (lock)
