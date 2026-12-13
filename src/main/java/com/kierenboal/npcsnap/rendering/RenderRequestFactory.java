@@ -15,6 +15,7 @@ import net.runelite.api.coords.LocalPoint;
 public final class RenderRequestFactory
 {
 	public com.kierenboal.npcsnap.compatibility.RetroModelCompatibility compatibility;
+	public java.util.function.Function<Projectile, ProjectilePosition> flightPosition = projectile -> null;
 	private final Client client;
 	private final NpcSnapConfig config;
 	private final SpriteOrientation orientationCalculator;
@@ -132,6 +133,22 @@ public final class RenderRequestFactory
 		if (!topLevel && location == null) return null;
 		Model model = spot.getModel();
 		int frame = spot.getFrame();
+		boolean thrown = actor instanceof Player && EffectGeometry.thrownLaunch(spot.getId());
+		// Keep flat effects at the feet on the ground plane. A small raised model
+		// (such as a spark or arrow) still follows the body.
+		if (!EffectGeometry.isGroundContactEffect(spot)
+			&& (thrown || spot.getHeight() > 0 || !isLowProfile(spot, model)))
+		{
+			LocalPoint locationPoint = topLevel ? point : location.mainPoint;
+			int yaw = orientationCalculator.relativeActorBodyYaw(actor,
+				WorldViewCoordinates.toMainWorldOrientation(client.getTopLevelWorldView(), actor), locationPoint);
+			int pitch = config.enableActorWorldPlaneProjection() ? 0 : orientationCalculator.relativePitch(actor);
+			int lift = EffectGeometry.attachmentLift(model, spot.getHeight(), thrown ? actor.getModelHeight() : 0);
+			RenderRequest attached = new RenderRequest(spot, model, locationPoint, topLevel ? view.getPlane() : 0,
+				actor.getAnimationHeightOffset(), yaw, pitch, spot.getId(), frame, -1, -1, -1,
+				VerticalAnchor.ACTOR_ATTACHED, false).attachedTo(actor, lift, yaw, pitch);
+			return topLevel ? attached : attached.atSceneLocation(client, location);
+		}
 		RenderRequest request = buildEffect(spot, model, topLevel ? point : location.mainPoint,
 			topLevel ? view.getPlane() : 0, EffectGeometry.actorSpotVerticalOffset(spot),
 			orientationCalculator.relativeYaw(actor), spot.getId(), frame,
@@ -142,6 +159,15 @@ public final class RenderRequestFactory
 	public RenderRequest buildProjectile(Projectile projectile)
 	{
 		int frame = projectile.getAnimationFrame();
+		ProjectilePosition position = flightPosition.apply(projectile);
+		if (position != null)
+		{
+			LocalPoint point = position.localPoint();
+			int floor = projectile.getFloor();
+			int offset = (int) Math.round(Perspective.getTileHeight(client, point, floor) - position.z);
+			return buildEffect(projectile, projectile.getModel(), point, floor, offset,
+				orientationCalculator.relativeYaw(projectile), projectile.getId(), frame, VerticalAnchor.BOTTOM);
+		}
 		return buildEffect(projectile, projectile.getModel(), ProjectileGeometry.localPoint(projectile),
 			projectile.getFloor(), ProjectileGeometry.verticalOffset(client, projectile),
 			orientationCalculator.relativeYaw(projectile), projectile.getId(), frame, VerticalAnchor.BOTTOM);

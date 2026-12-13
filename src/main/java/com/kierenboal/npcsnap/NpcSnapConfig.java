@@ -12,31 +12,31 @@ import net.runelite.client.config.Range;
 @ConfigGroup("npc-snap")
 public interface NpcSnapConfig extends Config
 {
-	@ConfigSection(name = "Frame rate & rotation", description = "Make movement and turning look more like an older game.", position = 2, closedByDefault = false)
+	@ConfigSection(name = "Frame rate & rotation", description = "Make movement and turning look more like an older game.", position = 4, closedByDefault = false)
 	String snappingSection = "snappingSection";
 
-	@ConfigSection(name = "Render Targets", description = "Choose which things use the sprite look.", position = 3, closedByDefault = true)
+	@ConfigSection(name = "Render Targets", description = "Choose which things use the sprite look.", position = 5, closedByDefault = true)
 	String targetsSection = "targetsSection";
 
-	@ConfigSection(name = "World Object Render Targets", description = "Choose which kinds of world object use the sprite look. Needs Apply to world objects.", position = 4, closedByDefault = true)
+	@ConfigSection(name = "World Object Render Targets", description = "Choose which kinds of world object use the sprite look. Needs Apply to world objects.", position = 6, closedByDefault = true)
 	String worldObjectsSection = "worldObjectsSection";
 
-	@ConfigSection(name = "Rendering config", description = "Choose how the sprite look is drawn.", position = 5, closedByDefault = true)
+	@ConfigSection(name = "Rendering config", description = "Choose how the sprite look is drawn.", position = 7, closedByDefault = true)
 	String renderingSection = "renderingSection";
 
-	@ConfigSection(name = "Shadow and highlights", description = "Change the edges, shadows, and highlights on sprites.", position = 6, closedByDefault = true)
+	@ConfigSection(name = "Shadow and highlights", description = "Change the edges, shadows, and highlights on sprites.", position = 8, closedByDefault = true)
 	String spriteSection = "spriteSection";
 
-	@ConfigSection(name = "Interaction outline", description = "Configure hover and interaction outlines for sprites.", position = 7, closedByDefault = true)
+	@ConfigSection(name = "Interaction outline", description = "Configure hover and interaction outlines for sprites.", position = 9, closedByDefault = true)
 	String spriteInteractionOutlineSection = "spriteInteractionOutlineSection";
 
-	@ConfigSection(name = "Retro", description = "Add extra old-school visual effects to the game and interface.", position = 8, closedByDefault = true)
+	@ConfigSection(name = "Retro", description = "Add extra old-school visual effects to the game and interface.", position = 10, closedByDefault = true)
 	String retroSection = "retroSection";
 
-	@ConfigSection(name = "Debug visuals", description = "Visual information for finding problems with the plugin.", position = 9, closedByDefault = true)
+	@ConfigSection(name = "Debug visuals", description = "Visual information for finding problems with the plugin.", position = 11, closedByDefault = true)
 	String debugSection = "debugSection";
 
-	@ConfigSection(name = "Debug logging", description = "Log extra information for finding problems with the plugin.", position = 10, closedByDefault = true)
+	@ConfigSection(name = "Debug logging", description = "Log extra information for finding problems with the plugin.", position = 12, closedByDefault = true)
 	String debugLoggingSection = "debugLoggingSection";
 
 	@Range(min = 0, max = 100)
@@ -353,13 +353,13 @@ public interface NpcSnapConfig extends Config
 		return false;
 	}
 
-	@ConfigItem(keyName = "useRetroMageProjectiles", name = "Use retro mage projectiles", description = "Show player Magic attacks as blue orbs. Requires Apply to projectiles.", section = retroSection, position = 12)
+	@ConfigItem(keyName = "useRetroMageProjectiles", name = "Use retro mage projectiles", description = "Show player Magic attacks as blue stars. Requires Apply to projectiles.", section = retroSection, position = 12)
 	default boolean useRetroMageProjectiles()
 	{
 		return false;
 	}
 
-	@ConfigItem(keyName = "useRetroRangeProjectiles", name = "Use retro range projectiles", description = "Show player Ranged attacks as green orbs. Requires Apply to projectiles.", section = retroSection, position = 13)
+	@ConfigItem(keyName = "useRetroRangeProjectiles", name = "Use retro range projectiles", description = "Show player Ranged attacks as green stars. Requires Apply to projectiles.", section = retroSection, position = 13)
 	default boolean useRetroRangeProjectiles()
 	{
 		return false;

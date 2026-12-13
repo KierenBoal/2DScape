@@ -25,6 +25,8 @@ class CaptureTrackingOverlay extends NpcBillboardOverlay
 	}
 
 	final Map<Actor, Frames> frames = new IdentityHashMap<>();
+	CachedBillboard lastBody;
+	CachedBillboard lastAttachment;
 	boolean tracking = true;
 
 	CaptureTrackingOverlay(Client client, NpcSnapConfig config, NpcSnapDebug debug)
@@ -38,8 +40,10 @@ class CaptureTrackingOverlay extends NpcBillboardOverlay
 	{
 		if (tracking && cached != null && request.renderable instanceof Actor)
 		{
+			lastBody = cached;
 			frames.put((Actor) request.renderable, new Frames(request.animationFrame, cached.key.animationFrame));
 		}
+		if (tracking && cached != null && request.attachmentOwner != null) lastAttachment = cached;
 		return super.drawCachedBillboard(request, cached, touchMillis, geometry);
 	}
 }

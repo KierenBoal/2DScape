@@ -41,7 +41,7 @@ public final class SpriteOrientation
 		return snappedYaw(cameraYaw() + projectileYaw(projectile));
 	}
 
-	/** Body-only correction: spot animations and exported angles retain their existing yaw. */
+	/** Actor bodies and their attached effects share the same viewing bearing. */
 	public int relativeActorBodyYaw(Actor actor, int actorOrientation, LocalPoint mainWorldLocation)
 	{
 		int yaw = actorBodyRawYaw(actorOrientation, mainWorldLocation);

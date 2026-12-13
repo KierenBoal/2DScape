@@ -244,11 +244,11 @@ public final class SceneProjection
 			WorldViewCoordinates.ResolvedLocation location = WorldViewCoordinates.resolve(client, actor);
 			return location == null ? Double.NEGATIVE_INFINITY
 				: cameraDistance(location.mainPoint.getX(), location.mainPoint.getY(), location.height
-					- EffectGeometry.actorSpotVerticalOffset(spot) - spot.getModelHeight() / 2d);
+					- EffectGeometry.spotCenterOffset(actor, spot));
 		}
 		LocalPoint point = actor.getLocalLocation();
 		return point == null ? Double.NEGATIVE_INFINITY : cameraDistance(point, view.getPlane(),
-			EffectGeometry.actorSpotVerticalOffset(spot) + spot.getModelHeight() / 2d);
+			EffectGeometry.spotCenterOffset(actor, spot));
 	}
 
 	public double depth(ObjectObservation observed)

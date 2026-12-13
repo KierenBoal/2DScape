@@ -68,8 +68,10 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	private volatile boolean gpuScenery;
 	private final UpdateQueue updateQueue = new UpdateQueue();
 	private final ClassificationDebug classificationDebug;
+	final RetroProjectileTracker retroProjectiles;
 	private final Map<TargetKey, FrameUpdatePlan> frameUpdatePlans = new HashMap<>();
 	private final Map<TargetKey, UpdateSnapshot> frameSnapshots = new HashMap<>();
+	private final Set<TargetKey> attachedEffects = new HashSet<>();
 	private final Map<Actor, ActorFrameObservation> frameActorObservations = new IdentityHashMap<>();
 	private final Map<Actor, ActorGroundAnchor> frameGroundAnchors = new IdentityHashMap<>();
 	private boolean groundAnchorsActive;
@@ -129,6 +131,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			client, config, requestFactory, this::projectedModelCanvasBounds,
 			this::isRenderedCenterInFront, this::isRenderedVertexInFront);
 		this.classificationDebug = new ClassificationDebug(client, config, log);
+		this.retroProjectiles = new RetroProjectileTracker(client, config);
+		this.requestFactory.flightPosition = retroProjectiles::position;
 		this.actorOverheadRenderer = new ActorOverheadRenderer(client, config);
 		setLayer(OverlayLayer.ABOVE_SCENE);
 		setPosition(OverlayPosition.DYNAMIC);
@@ -173,6 +177,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			interactionState.update(client, groundItemTracker.entries());
 			frameUpdatePlans.clear();
 			frameSnapshots.clear();
+			attachedEffects.clear();
 			frameActorObservations.clear();
 			compositeResizes.clear();
 			List<PreparedDraw> preparedDraws = new ArrayList<>(visibleTargets.size());
@@ -238,6 +243,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		if (!active)
 		{
 			frameBuffer.clearHighlight();
+			retroProjectiles.clear();
 			clearActiveState();
 		}
 		if (!active && worldViewVisibility != null)
@@ -336,6 +342,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	{
 		actorResizeObservations.clear();
 		frameSnapshots.clear();
+		attachedEffects.clear();
 		compositeResizes.clear();
 	}
 
@@ -1023,6 +1030,19 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 
 	private RenderRequest frameRequest(SpriteTarget target)
 	{
+		if (target.type == TargetType.ACTOR_SPOT_ANIM)
+		{
+			RenderRequest effect = requestFactory.build(target);
+			if (effect == null || effect.attachmentOwner == null) return effect;
+			SpriteTarget owner = activeRenderableTargets.get(effect.attachmentOwner);
+			if (owner == null) return effect;
+			FrameUpdatePlan update = frameUpdatePlans.get(owner.targetKey);
+			if (update != null && !update.isCompleted()) return effect;
+			CachedBillboard held = billboardCache.get(effect.attachmentOwner);
+			if (held == null || (held.key.relativeYaw == effect.relativeYaw && held.key.relativePitch == effect.relativePitch))
+				return effect;
+			return effect.attachedTo(effect.attachmentOwner, effect.attachmentLift, held.key.relativeYaw, held.key.relativePitch);
+		}
 		if (!(target.renderable instanceof Actor)) return requestFactory.build(target);
 		Actor actor = (Actor) target.renderable;
 		RenderRequest presentation = actorPresentations.computeIfAbsent(actor, requestFactory::buildActorPresentation);
@@ -1917,6 +1937,17 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			boolean stateChange = updateState.hasCaptureException(snapshot,
 				settings.limitFrames ? settings.resizePercent : 0);
 			boolean hasCached = targetHasCachedBillboard(target);
+			if (hasCached && target.type == TargetType.ACTOR_SPOT_ANIM && attachedEffects.contains(key))
+			{
+				// A cast captured while the owner was held can differ from its scheduled view.
+				CachedBillboard effect = billboardCache.get(target.renderable);
+				if (effect != null && 31 * effect.key.relativeYaw + effect.key.relativePitch != snapshot.viewHash)
+				{
+					// Give the last slot to the owner instead of recapturing the same held angles.
+					if (scheduled + 1 == maxDraws && waitingForBody(target.parentActor, effect, snapshot.viewHash)) continue;
+					stateChange = true;
+				}
+			}
 			boolean bypassCadence = forceActorResizeRedraw
 				|| stateChange || !hasCached;
 			if (!bypassCadence && !updateState.isReady(gameCycle, true))
@@ -1959,6 +1990,16 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				hasCached, settings.resizePercent, localPlayer, priorityActor);
 			state.observe(snapshot);
 		}, config.debugShowFrameRedraws());
+	}
+
+	private boolean waitingForBody(Actor actor, CachedBillboard effect, int view)
+	{
+		SpriteTarget owner = activeRenderableTargets.get(actor);
+		if (owner == null || frameUpdatePlans.containsKey(owner.targetKey)) return false;
+		UpdateSnapshot next = frameSnapshots.get(owner.targetKey);
+		CachedBillboard body = billboardCache.get(actor);
+		return next != null && next.viewHash == view && body != null
+			&& body.key.relativeYaw == effect.key.relativeYaw && body.key.relativePitch == effect.key.relativePitch;
 	}
 
 	private double computeUpdatePriorityScore(
@@ -2032,6 +2073,10 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		boolean npcs = config.applyToNpcs();
 		boolean players = config.applyToPlayers();
 		boolean effects = config.applyToGraphicsObjects();
+		boolean retro = config.applyToProjectiles() && (config.useRetroRangeProjectiles() || config.useRetroMageProjectiles());
+		Player shooter = retro ? localPlayer : null;
+		OccupiedTileKey shooterTile = shooter == null ? null : occupiedTileKey(shooter);
+		boolean stackedShooter = false;
 		List<Actor> actors = new ArrayList<>();
 		if (npcs || effects)
 		{
@@ -2046,6 +2091,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		for (Actor actor : actors)
 		{
 			OccupiedTileKey tile = occupiedTileKey(actor);
+			if (shooterTile != null && actor != shooter && shooterTile.equals(tile)) stackedShooter = true;
 			if (effects) noteActorOccupancy(effectOccupancy, tile, actor);
 			boolean isNpc = actor instanceof NPC;
 			if (isNpc ? !npcs : !players)
@@ -2096,17 +2142,42 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 
 		if (ObjectClassifier.isEnabled(ObjectClassification.PROJECTILE, config))
 		{
+			List<Projectile> activeProjectiles = new ArrayList<>();
+			Set<Projectile> includedProjectiles = Collections.newSetFromMap(new IdentityHashMap<>());
 			for (Projectile projectile : client.getProjectiles())
 			{
-				if (projectile != null && billboardCache.contains(projectile)
-					&& targetEligibility.projectileInWorld(localPlayerLocation, projectile))
+				if (projectile != null && includedProjectiles.add(projectile)) activeProjectiles.add(projectile);
+			}
+			retroProjectiles.addExtendedProjectiles(activeProjectiles, includedProjectiles);
+			for (Projectile projectile : activeProjectiles)
+			{
+				if (retro) retroProjectiles.observe(projectile, stackedShooter);
+				RetroProjectile style = retro ? retroProjectiles.resolve(projectile) : null;
+				ProjectilePosition position = retroProjectiles.updatePosition(projectile, style);
+				LocalPoint point = position == null ? ProjectileGeometry.localPoint(projectile) : position.localPoint();
+				boolean inWorld = style != null
+					? targetEligibility.hasEligibleLocation(localPlayerLocation, point, projectile.getFloor())
+					: billboardCache.contains(projectile) && targetEligibility.projectileInWorld(localPlayerLocation, projectile);
+				if (inWorld && billboardCache.contains(projectile))
 				{
 					// Keep its 3D model hidden while the sprite is clipped by the viewport.
 					visibility.suppressedRenderables.add(projectile);
 				}
-				if (projectile == null
-					|| !wasSceneRenderableDrawnLastFrame(projectile)
-					|| !targetEligibility.projectile(localPlayerLocation, projectile, viewport))
+				boolean drawn = style == null ? wasSceneRenderableDrawnLastFrame(projectile)
+					: client.getGameCycle() >= projectile.getStartCycle()
+						&& client.getGameCycle() <= retroProjectiles.displayEndCycle(projectile, style);
+				boolean eligible;
+				if (style != null)
+				{
+					// Invisible travel graphics may have neither a native model nor a scene draw.
+					Rectangle bounds = drawn && inWorld ? projectileBounds(projectile, style.bounds()) : null;
+					eligible = bounds != null && bounds.intersects(viewport);
+					if (drawn && inWorld && !eligible && position != null)
+						visibility.suppressedRenderables.add(projectile);
+				}
+				else eligible = drawn && targetEligibility.projectile(localPlayerLocation, projectile, viewport);
+				if (retro) retroProjectiles.trace(projectile, !drawn ? "awaiting scene" : eligible ? "eligible" : "culled");
+				if (!eligible)
 				{
 					continue;
 				}
@@ -2115,8 +2186,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 					TargetType.PROJECTILE,
 					ObjectClassification.PROJECTILE,
 					projectile,
-					depthCalculator.depth(projectile),
-					ProjectileGeometry.localPoint(projectile),
+					position == null ? depthCalculator.depth(projectile) : depthCalculator.cameraDistance(position.x, position.y, position.z),
+					point,
 					projectile.getFloor()
 				));
 				classificationDebug.logDecision(projectile);
@@ -2509,6 +2580,12 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		{
 			return true;
 		}
+		if (renderable instanceof Projectile)
+		{
+			RetroProjectile star = retroProjectiles.resolve((Projectile) renderable);
+			if (star != null) return cached.image != star.image;
+			if (cached.image == RetroProjectile.RANGE.image || cached.image == RetroProjectile.MAGE.image) return true;
+		}
 
 		long nowMillis = System.currentTimeMillis();
 		if (cached.isRedrawExpired(nowMillis))
@@ -2611,7 +2688,9 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		return frameSnapshots.computeIfAbsent(target.targetKey, ignored ->
 		{
 			if (isCompositeObjectTarget(target)) return buildTileObjectHeuristicSnapshot(target, settings);
-			RenderRequest request = frameRequest(target);
+			// Schedule against the live pose. Only bind to a held body after the budget is assigned.
+			RenderRequest request = target.type == TargetType.ACTOR_SPOT_ANIM ? requestFactory.build(target) : frameRequest(target);
+			if (request != null && request.attachmentOwner != null) attachedEffects.add(target.targetKey);
 			return request != null ? captureSnapshot(request, target.getDepth(), settings.limitFrames, settings, hasCached)
 				: UpdateSnapshot.forDepth(target.getDepth());
 		});
@@ -2938,30 +3017,34 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		Model model = request.model;
 		long now = System.currentTimeMillis();
 		CachedBillboard cached = billboardCache.get(renderable);
+		if (renderable instanceof Projectile)
+		{
+			RetroProjectile star = retroProjectiles.resolve((Projectile) renderable);
+			if (star != null)
+			{
+				if (cached == null || cached.image != star.image)
+				{
+					Rectangle bounds = star.bounds();
+					double quality = plan == null ? renderQualityScale() : plan.qualityScale;
+					SpriteCacheKey key = buildCacheKey(request, outlinePadding(quality), quality, 0, now);
+					cached = new CachedBillboard(key, bounds, bounds, new SpriteCapture(star.image, null),
+						now, ModelBounds.sample(model, true), 0);
+					billboardCache.put(renderable, cached);
+				}
+				if (plan != null && !plan.isCompleted()) plan.partSucceeded(renderable);
+				RenderResult result = drawCachedBillboard(request, cached, now, null);
+				retroProjectiles.trace((Projectile) renderable, result == null ? "star clipped" : star.name());
+				return result;
+			}
+			retroProjectiles.trace((Projectile) renderable, "ordinary sprite");
+			if (cached != null && (cached.image == RetroProjectile.RANGE.image || cached.image == RetroProjectile.MAGE.image))
+				cached = null;
+		}
 		int vertexCount = model == null ? 0 : model.getVerticesCount();
 		if (vertexCount <= 0)
 			return renderable instanceof Actor ? drawCachedBillboard(request, cached, now, null) : null;
 		if (plan == null || plan.isCompleted())
 			return drawCachedBillboard(request, cached, now, null);
-
-		if (renderable instanceof Projectile)
-		{
-			RetroProjectile orb = RetroProjectile.resolve((Projectile) renderable, config);
-			if (orb != null)
-			{
-				if (cached == null || cached.image != orb.image)
-				{
-					int size = orb.image.getWidth();
-					Rectangle bounds = new Rectangle(-size / 2, -size / 2, size, size);
-					SpriteCacheKey key = buildCacheKey(request, outlinePadding(plan.qualityScale), plan.qualityScale, 0, now);
-					cached = new CachedBillboard(key, bounds, bounds, new SpriteCapture(orb.image, null),
-						now, ModelBounds.sample(model, true), 0);
-					billboardCache.put(renderable, cached);
-				}
-				plan.partSucceeded(renderable);
-				return drawCachedBillboard(request, cached, now, null);
-			}
-		}
 
 		float lowestY = spriteVertices.transform(model, vertexCount, request.relativeYaw, request.relativePitch, 0, 0);
 		float bodyBottom = renderable instanceof NPC ? SpriteGeometry.airborneBodyBottom(model) : Float.NaN;
@@ -3147,12 +3230,33 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			SpriteBrightness.effectiveLightBoostPercent(client, config, request.model));
 	}
 
+	private Rectangle projectileBounds(Projectile projectile, Rectangle bounds)
+	{
+		ProjectilePosition position = retroProjectiles.position(projectile);
+		if (position == null) return ProjectileGeometry.drawBounds(depthCalculator, projectile, bounds, client.getScale());
+		return SpriteGeometry.projectedDrawBounds(bounds,
+			depthCalculator.projectCanvasPoint(position.x, position.y, position.z), client.getScale());
+	}
+
 	DrawGeometry buildDrawGeometry(RenderRequest request, Renderable renderable,
 		Rectangle billboardBounds, Rectangle contentBounds, float lowestY, int capturedPitch)
 	{
 		boolean actor = renderable instanceof Actor;
-		boolean worldPlane = actor && config.enableActorWorldPlaneProjection();
-		double actorHeight = actor && request.localPoint != null ? actorWorldHeight((Actor) renderable, request) : Double.NaN;
+		Actor owner = actor ? (Actor) renderable : request.attachmentOwner;
+		boolean worldPlane = owner != null && config.enableActorWorldPlaneProjection();
+		double actorHeight = owner != null && request.localPoint != null ? actorWorldHeight(owner, request) : Double.NaN;
+		if (request.attachmentOwner != null)
+		{
+			// Move both bounds in actor space. The world plane supplies its own pitch.
+			int lift = worldPlane ? request.attachmentLift : EffectGeometry.projectedLift(request.attachmentLift, capturedPitch);
+			if (lift != 0)
+			{
+				billboardBounds = new Rectangle(billboardBounds);
+				contentBounds = new Rectangle(contentBounds);
+				billboardBounds.translate(0, -lift);
+				contentBounds.translate(0, -lift);
+			}
+		}
 		CanvasPoint flightGround = null;
 		if (renderable instanceof NPC && Float.isFinite(lowestY))
 		{
@@ -3176,13 +3280,13 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		// mutable model height. Effects retain their specialized anchors below.
 		boolean modelOrigin = !(renderable instanceof Projectile)
 			&& !(renderable instanceof ActorSpotAnim) && !(renderable instanceof GraphicsObject);
-		CanvasPoint base = actor && request.localPoint != null
+		CanvasPoint base = owner != null && request.localPoint != null
 			? depthCalculator.projectCanvasPoint(request.localPoint.getX(), request.localPoint.getY(), actorHeight)
 			: modelOrigin ? depthCalculator.projectCanvasPoint(request.localPoint, request.plane, request.verticalOffset) : null;
 		double canvasScale = client.getScale();
 		Rectangle drawRect = renderable instanceof Projectile
-			? ProjectileGeometry.drawBounds(depthCalculator, (Projectile) renderable, billboardBounds, client.getScale())
-			: modelOrigin
+			? projectileBounds((Projectile) renderable, billboardBounds)
+			: modelOrigin || owner != null
 				? SpriteGeometry.projectedDrawBounds(billboardBounds, base, canvasScale)
 				: buildLegacyDrawRect(request, renderable, billboardBounds);
 		if (drawRect == null)
@@ -3202,7 +3306,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		}
 
 		DrawGeometry geometry;
-		if (actor && base != null)
+		if (owner != null && base != null)
 		{
 			double slope = SpriteGeometry.projectionShearSlope(base.verticalRight, base.verticalUp);
 			if (flightGround != null)

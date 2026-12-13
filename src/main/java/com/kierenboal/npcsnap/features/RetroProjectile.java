@@ -3,9 +3,8 @@ package com.kierenboal.npcsnap.features;
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
-import net.runelite.api.Player;
-import net.runelite.api.Projectile;
 
 import static net.runelite.api.gameval.SpotanimID.*;
 
@@ -13,24 +12,43 @@ public enum RetroProjectile
 {
 	MAGE(Color.BLUE), RANGE(Color.GREEN);
 
-	public final BufferedImage image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+	private static final int SIZE = 32;
+	public final BufferedImage image = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
 
 	RetroProjectile(Color color)
 	{
-		Graphics2D g = image.createGraphics();
+		BufferedImage sprite = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = sprite.createGraphics();
 		g.setColor(color);
-		g.fillOval(0, 0, 16, 16);
+		g.fillOval(4, 4, 8, 8);
+		g.drawLine(1, 8, 14, 8);
+		g.drawLine(8, 2, 8, 14);
+		g.drawLine(3, 3, 13, 13);
+		g.drawLine(3, 13, 13, 3);
+		g.dispose();
+
+		g = image.createGraphics();
+		g.drawImage(sprite, 0, 0, SIZE, SIZE, null);
 		g.dispose();
 	}
 
-	public static RetroProjectile resolve(Projectile projectile, NpcSnapConfig config)
+	public Rectangle bounds()
 	{
-		if (!config.applyToProjectiles() || (!config.useRetroMageProjectiles() && !config.useRetroRangeProjectiles())
-			|| !(projectile.getSourceActor() instanceof Player)) return null;
+		return new Rectangle(-SIZE / 2, -SIZE / 2, SIZE, SIZE);
+	}
 
+	static RetroProjectile enabled(RetroProjectile style, NpcSnapConfig config)
+	{
+		if (style == null || !config.applyToProjectiles()) return null;
+		return (style == MAGE ? config.useRetroMageProjectiles() : config.useRetroRangeProjectiles()) ? style : null;
+	}
+
+	static RetroProjectile travel(int id)
+	{
 		// Only travel graphics. Spells without an airborne phase keep their native effects.
-		switch (projectile.getId())
+		switch (id)
 		{
+			case STARTERSPELL_TRAVEL:
 			case WINDSTRIKE_TRAVEL: case WATERSTRIKE_TRAVEL: case EARTHSTRIKE_TRAVEL: case FIRESTRIKE_TRAVEL:
 			case WINDBOLT_TRAVEL: case WATERBOLT_TRAVEL: case EARTHBOLT_TRAVEL: case FIREBOLT_TRAVEL:
 			case FIREBLAST_TRAVEL: case WINDBLAST_TRAVEL: case WATERBLAST_TRAVEL: case EARTHBLAST_TRAVEL:
@@ -50,7 +68,7 @@ public enum RetroProjectile
 			case SPELLS_THAMMARON01_TRAVEL01: case VFX_WARPED_SCEPTRE_PROJECTILE_PROJECTILE:
 			case SPELLS_RATBONE01_TRAVEL01: case VFX_AYAK_NORMAL_PROJECTILE:
 			case VFX_LITHIC_SCEPTRE_PROJANIM_01:
-				return config.useRetroMageProjectiles() ? MAGE : null;
+				return MAGE;
 
 			case ADAMANT_ARROW_TRAVEL: case ADAMANT_DART_TRAVEL: case ADAMANT_JAVELIN_TRAVEL:
 			case ADAMANT_TAXE_TRAVEL: case ADAMANT_TKNIFE_TRAVEL: case AMETHYST_ARROW_TRAVEL:
@@ -90,8 +108,8 @@ public enum RetroProjectile
 			case WILD_CAVE_BOW_ARROW_TRAVEL: case WILD_CAVE_BOW_ARROW_TRAVEL02: case ARROW_GLOW_PURPLE_TRAVEL:
 			case ARROW_GLOW_ORANGE_TRAVEL: case ARROW_VENATOR01_TRAVEL01: case ARROW_VENATOR01_TRAVEL01_NOGLOW:
 			case HUNTER_SPEAR_TRAVEL: case VFX_ATLATL_PROJECTILE_01: case VFX_SCORCHING_BOW_PROJECTILE:
-			case ROSEWOOD_BLOWPIPE_SPECIAL_TRAVEL:
-				return config.useRetroRangeProjectiles() ? RANGE : null;
+			case WASP_DART_TRAVEL: case KILLER_WASP_DART_TRAVEL: case ROSEWOOD_BLOWPIPE_SPECIAL_TRAVEL:
+				return RANGE;
 			default:
 				return null;
 		}

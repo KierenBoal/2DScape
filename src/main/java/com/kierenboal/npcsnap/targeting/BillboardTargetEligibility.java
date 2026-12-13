@@ -54,8 +54,8 @@ public final class BillboardTargetEligibility
 		}
 
 		Renderable renderable = spot != null ? spot : actor;
-		int offset = spot != null ? EffectGeometry.actorSpotVerticalOffset(spot) : actor.getAnimationHeightOffset();
-		int centerOffset = offset + renderable.getModelHeight() / 2;
+		int centerOffset = spot != null ? (int) EffectGeometry.spotCenterOffset(actor, spot)
+			: actor.getAnimationHeightOffset() + actor.getModelHeight() / 2;
 		Point center = projectCenter(anchor, plane, centerOffset, location);
 		if (isInside(viewport, center)) return true;
 
@@ -168,7 +168,7 @@ public final class BillboardTargetEligibility
 			: Perspective.localToCanvas(client, point.getX(), point.getY(), (int) Math.round(location.height) - offset);
 	}
 
-	private boolean hasEligibleLocation(LocalPoint player, LocalPoint target, int targetPlane)
+	public boolean hasEligibleLocation(LocalPoint player, LocalPoint target, int targetPlane)
 	{
 		return player != null
 			&& target != null

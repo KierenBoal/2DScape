@@ -2,6 +2,7 @@ package com.kierenboal.npcsnap.rendering;
 
 import com.kierenboal.npcsnap.targeting.WorldViewCoordinates.ResolvedLocation;
 import lombok.With;
+import net.runelite.api.Actor;
 import net.runelite.api.Model;
 import net.runelite.api.Renderable;
 import net.runelite.api.coords.LocalPoint;
@@ -26,6 +27,15 @@ public final class RenderRequest
 	public final VerticalAnchor verticalAnchor;
 	public final ResolvedLocation sceneLocation;
 	public final double resolvedWorldHeight;
+	public final Actor attachmentOwner;
+	public final int attachmentLift;
+
+	public RenderRequest attachedTo(Actor owner, int lift, int yaw, int pitch)
+	{
+		return new RenderRequest(renderable, model, localPoint, plane, verticalOffset, yaw, pitch, lowProfile,
+			animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
+			VerticalAnchor.ACTOR_ATTACHED, sceneLocation, resolvedWorldHeight, owner, lift);
+	}
 
 	public RenderRequest atSceneLocation(net.runelite.api.Client client,
 		ResolvedLocation location)
@@ -39,7 +49,7 @@ public final class RenderRequest
 		return new RenderRequest(renderable, model, location.mainPoint, mainPlane,
 			verticalOffset + (int) Math.round(terrain - location.height), relativeYaw, relativePitch, lowProfile,
 			animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
-			verticalAnchor, location, location.height - verticalOffset);
+			verticalAnchor, location, location.height - verticalOffset, attachmentOwner, attachmentLift);
 	}
 
 	public RenderRequest(
@@ -61,6 +71,6 @@ public final class RenderRequest
 	{
 		this(renderable, model, localPoint, plane, verticalOffset, relativeYaw, relativePitch, lowProfile,
 			animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
-			verticalAnchor, null, Double.NaN);
+			verticalAnchor, null, Double.NaN, null, 0);
 	}
 }

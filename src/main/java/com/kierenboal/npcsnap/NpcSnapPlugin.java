@@ -397,6 +397,19 @@ public class NpcSnapPlugin extends Plugin
 	}
 
 	@Subscribe
+	public void onProjectileMoved(ProjectileMoved event)
+	{
+		if (active) billboardOverlay.retroProjectiles.moved(event.getProjectile());
+	}
+
+	@Subscribe
+	public void onAnimationChanged(AnimationChanged event)
+	{
+		if (active && event.getActor() == client.getLocalPlayer())
+			billboardOverlay.retroProjectiles.onLocalAnimation();
+	}
+
+	@Subscribe
 	public void onGameTick(GameTick gameTick)
 	{
 		reconcileSafetyState();
@@ -405,6 +418,7 @@ public class NpcSnapPlugin extends Plugin
 			return;
 		}
 
+		billboardOverlay.retroProjectiles.tick();
 		boolean loggedIn = client.getGameState() == GameState.LOGGED_IN;
 		if (loggedIn && changelogLoginTicksRemaining > 0)
 		{
@@ -439,6 +453,7 @@ public class NpcSnapPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged gameStateChanged)
 	{
+		billboardOverlay.retroProjectiles.clear();
 		screenFade.reset();
 		clearGroundItemState();
 		if (gameStateChanged.getGameState() == GameState.LOGGED_IN)

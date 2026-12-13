@@ -36,8 +36,8 @@ final class NpcSnapChangelog
 		new Release("1.3.8", "Faster rendering;Flying NPC and flicker fixes"),
 		new Release("1.3.9", "Optional changelogs"),
 		new Release("1.4.0", "Retro range/mage projectiles"),
-		new Release("1.4.1", "Reworked retro hitsplats"),
-		new Release("1.4.1", "Fixed pop-in"));
+		new Release("1.4.1", "Reworked hitsplats;Fixed pop-in"),
+		new Release("1.4.2", "Effects align better (fixes issues with ranged weapons and teleports);Retro range/mage improvements"));
 
 	static final String CURRENT_VERSION = RELEASES.get(RELEASES.size() - 1).version;
 

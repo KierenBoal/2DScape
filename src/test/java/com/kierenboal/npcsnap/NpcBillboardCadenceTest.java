@@ -17,6 +17,7 @@ import net.runelite.api.Actor;
 import net.runelite.api.ActorSpotAnim;
 import net.runelite.api.Animation;
 import net.runelite.api.Client;
+import net.runelite.api.Constants;
 import net.runelite.api.Deque;
 import net.runelite.api.DynamicObject;
 import net.runelite.api.GameObject;
@@ -171,6 +172,71 @@ public class NpcBillboardCadenceTest
 		CaptureTrackingOverlay.Frames refreshed = f.overlay.frames.get(f.renderable);
 		assertEquals(25 % 7, refreshed.animationFrame);
 		assertEquals(refreshed.animationFrame, refreshed.forcedAnimationFrame);
+	}
+
+	@Test
+	public void newCastUsesTheDisplayedBodyWhenTheDrawBudgetHoldsThePlayer()
+	{
+		assertCastCatchesUp(4);
+		assertCastCatchesUp(1);
+	}
+
+	private void assertCastCatchesUp(int budget)
+	{
+		Fixture f = new Fixture(TargetType.PLAYER, 1, true);
+		f.drawBudget = 1;
+		f.frame(0);
+		assertNotNull(f.overlay.lastBody);
+		f.showCast = true;
+		f.pitch.set(256);
+		f.cameraX.set(560);
+		f.frame(7);
+		assertNotNull(f.overlay.lastAttachment);
+		assertEquals(0, f.overlay.lastBody.key.relativePitch);
+		assertEquals(f.overlay.lastBody.key.relativePitch, f.overlay.lastAttachment.key.relativePitch);
+		assertEquals(f.overlay.lastBody.key.relativeYaw, f.overlay.lastAttachment.key.relativeYaw);
+
+		f.drawBudget = budget;
+		f.frame(8);
+		assertEquals(-256, f.overlay.lastBody.key.relativePitch);
+		if (budget == 1) f.frame(9);
+		assertEquals(f.overlay.lastBody.key.relativePitch, f.overlay.lastAttachment.key.relativePitch);
+		assertEquals(f.overlay.lastBody.key.relativeYaw, f.overlay.lastAttachment.key.relativeYaw);
+	}
+
+	@Test
+	public void heldThrowUsesTheSameProjectionAsTheHandAcrossCameraPitches()
+	{
+		for (boolean plane : new boolean[] {false, true})
+		{
+			for (int pitch : new int[] {1000, 2000, 3000, 4160})
+			{
+				Fixture f = new Fixture(TargetType.PLAYER, 50, false);
+				f.improved = plane;
+				double radians = pitch * Math.PI / 8192;
+				f.cameraY = 1024 - (int) Math.round(1024 * Math.cos(radians));
+				f.cameraZ = -(int) Math.round(1024 * Math.sin(radians));
+				f.pitch.set(pitch);
+				f.frame(0);
+				Actor actor = (Actor) f.renderable;
+				ActorSpotAnim spot = actor.getSpotAnims().iterator().next();
+				int captured = plane ? 0 : -pitch;
+				RenderRequest launch = new RenderRequest(spot, spot.getModel(), actor.getLocalLocation(),
+					0, 0, 0, captured, 7, 0, -1, -1, -1, VerticalAnchor.ACTOR_ATTACHED, false)
+					.attachedTo(actor, 100, 0, captured);
+				RenderRequest body = new RenderRequest(actor, actor.getModel(), actor.getLocalLocation(),
+					0, 0, 0, captured, 7, 0, -1, -1, -1, VerticalAnchor.BOTTOM, false);
+				Rectangle weapon = new Rectangle(-8, -8, 16, 16);
+				Rectangle hand = new Rectangle(weapon);
+				hand.translate(0, -(int) Math.round(100 * (plane ? 1 : Math.cos(radians))));
+				DrawGeometry expected = f.overlay.buildDrawGeometry(body, actor, hand, hand, Float.NaN, captured);
+				DrawGeometry actual = f.overlay.buildDrawGeometry(launch, spot, weapon, weapon, Float.NaN, captured);
+				assertNotNull(expected);
+				assertNotNull(actual);
+				assertEquals(expected.bounds, actual.bounds);
+				assertEquals(-8, weapon.y);
+			}
+		}
 	}
 
 	@Test
@@ -340,6 +406,60 @@ public class NpcBillboardCadenceTest
 		assertEquals(captures, f.frame(1));
 		int[] lit = f.canvas.getRGB(0, 0, width, height, null, 0, width);
 		assertTrue(java.util.Arrays.stream(lit).anyMatch(pixel -> (pixel & 0xffffff) == 0xff00ff));
+	}
+
+	@Test
+	public void localKnifeWithoutSourceDrawsGreenEvenWithAnOrdinarySpriteCached()
+	{
+		Fixture f = new Fixture(TargetType.PROJECTILE, 1, true);
+		f.identity.set(net.runelite.api.gameval.SpotanimID.RUNE_TKNIFE_TRAVEL);
+		f.frame(0);
+		assertTrue(f.faceReads.get() > 0);
+		f.retroRange = true;
+		f.frame(1);
+		assertEquals(java.awt.Color.GREEN.getRGB(), f.canvas.getRGB(160, 120));
+	}
+
+	@Test
+	public void entangleWithoutANativeModelStillDrawsBlue()
+	{
+		Fixture f = new Fixture(TargetType.PROJECTILE, 50, false);
+		f.identity.set(net.runelite.api.gameval.SpotanimID.ENTANGLE_TRAVEL);
+		f.retroMage = true;
+		f.actorModelAvailable = false;
+		f.frame(1);
+		assertEquals(java.awt.Color.BLUE.getRGB(), f.canvas.getRGB(160, 120));
+		assertNull(f.overlay.retroProjectiles.position((Projectile) f.renderable));
+	}
+
+	@Test
+	public void eachRetroStyleFollowsMovingActorsHalfwayThroughExtendedFlightOnlyWhileEnabled()
+	{
+		assertLinearFlight(net.runelite.api.gameval.SpotanimID.RUNE_TKNIFE_TRAVEL, false, java.awt.Color.GREEN.getRGB());
+		assertLinearFlight(net.runelite.api.gameval.SpotanimID.ENTANGLE_TRAVEL, true, java.awt.Color.BLUE.getRGB());
+	}
+
+	private void assertLinearFlight(int id, boolean magic, int color)
+	{
+		Fixture f = new Fixture(TargetType.PROJECTILE, 50, false);
+		f.identity.set(id);
+		f.retroRange = !magic;
+		f.retroMage = magic;
+		f.shooterHeight = 200;
+		f.frame(0);
+		Projectile shot = (Projectile) f.renderable;
+		assertEquals(-100, f.overlay.retroProjectiles.position(shot).z, 0);
+		f.shooterHeight = 300;
+		f.targetX = 640;
+		int halfwayCycle = (24 + Constants.GAME_TICK_LENGTH / Constants.CLIENT_TICK_LENGTH) / 2;
+		f.frame(halfwayCycle);
+		assertEquals(576, f.overlay.retroProjectiles.position(shot).x, 0);
+		assertEquals(-75, f.overlay.retroProjectiles.position(shot).z, 0);
+		assertEquals(color, f.canvas.getRGB(192, 83));
+		f.retroRange = magic;
+		f.retroMage = !magic;
+		f.frame(halfwayCycle + 1);
+		assertNull(f.overlay.retroProjectiles.position(shot));
 	}
 
 	@Test
@@ -550,6 +670,11 @@ public class NpcBillboardCadenceTest
 		int maxSprites = 128;
 		int drawBudget = -1;
 		boolean npcsEnabled = true;
+		boolean retroRange;
+		boolean retroMage;
+		boolean showCast;
+		int shooterHeight;
+		int targetX = 512;
 		OcclusionQuality occlusionQuality = OcclusionQuality.OFF;
 		final Tile[][][] sceneTiles = new Tile[1][16][16];
 		final java.util.List<NPC> crowd = new java.util.ArrayList<>();
@@ -602,10 +727,12 @@ public class NpcBillboardCadenceTest
 				methodSupplier("getGraphicsObjects", () -> proxy(Deque.class, methodSupplier("iterator", () ->
 					type == TargetType.GRAPHICS_OBJECT ? Collections.singleton(renderable).iterator() : Collections.emptyIterator()))));
 			LocalPoint location = new LocalPoint(512, 1024);
-			ActorSpotAnim spot = proxy(ActorSpotAnim.class, methodSupplier("getId", identity::get),
+			ActorSpotAnim spot = proxy(ActorSpotAnim.class, methodSupplier("getId", () ->
+				showCast ? net.runelite.api.gameval.SpotanimID.FIRESTRIKE_CASTING : identity.get()),
 				methodSupplier("getFrame", () -> cycle.get() % 7), method("getModel", model), method("getModelHeight", 100));
 			TestProxies.MethodResult[] actorMethods = {
-				method("getWorldView", view), method("getLocalLocation", location),
+				method("getWorldView", view), methodSupplier("getLocalLocation", () ->
+					type == TargetType.PROJECTILE ? new LocalPoint(targetX, 1024) : location),
 				methodSupplier("getModel", () -> actorModelAvailable ? model : null),
 				method("getModelHeight", 100), method("getFootprintSize", 1), methodSupplier("getId", identity::get),
 				methodSupplier("getAnimation", identity::get), method("getPoseAnimation", -1),
@@ -614,11 +741,14 @@ public class NpcBillboardCadenceTest
 				method("getSpotAnims", proxy(IterableHashTable.class, methodSupplier("iterator", () -> Collections.singleton(spot).iterator())))
 			};
 			Actor actor = type == TargetType.PLAYER ? proxy(Player.class, actorMethods) : proxy(NPC.class, actorMethods);
+			net.runelite.api.coords.WorldPoint origin = new net.runelite.api.coords.WorldPoint(3204, 3208, 0);
 			Renderable selected;
 			switch (type)
 			{
 				case PROJECTILE:
-					selected = proxy(Projectile.class, methodSupplier("getId", identity::get), method("getModel", model),
+					selected = proxy(Projectile.class, methodSupplier("getId", identity::get),
+						methodSupplier("getModel", () -> actorModelAvailable ? model : null),
+						method("getSourcePoint", origin), method("getTargetActor", actor), method("getEndCycle", 24),
 						method("getModelHeight", 100), method("getX", 512d), method("getY", 1024d), method("getZ", 0d),
 						method("getAnimation", animation), methodSupplier("getAnimationFrame", () -> cycle.get() % 7),
 						methodSupplier("getOrientation", orientation::get)); break;
@@ -639,7 +769,9 @@ public class NpcBillboardCadenceTest
 			object = type == TargetType.TILE_OBJECT ? proxy(GameObject.class, method("getWorldView", view),
 				method("getId", 9), method("getLocalLocation", location), method("getSceneMinLocation", new Point(4, 8)),
 				method("getSceneMaxLocation", new Point(4, 8)), method("getRenderable", renderable)) : null;
-			Player local = proxy(Player.class, method("getWorldView", view), method("getLocalLocation", location));
+			Player local = proxy(Player.class, method("getWorldView", view), method("getLocalLocation", location),
+				methodSupplier("getModelHeight", () -> shooterHeight), method("getFootprintSize", 1),
+				method("getWorldLocation", origin), method("getInteracting", actor));
 			client = proxy(Client.class, method("getTopLevelWorldView", view), method("getWorldView", view),
 				method("getObjectDefinition", proxy(net.runelite.api.ObjectComposition.class,
 					method("getName", "Crate"), method("getOps", proxy(net.runelite.api.EntityOps.class)), method("getActions", new String[] {"Search"}))),
@@ -663,7 +795,9 @@ public class NpcBillboardCadenceTest
 				@Override public boolean worldObjectOther() { return true; }
 				@Override public boolean applyToGroundItems() { return type == TargetType.GROUND_ITEM; }
 				@Override public boolean applyToProjectiles() { return type == TargetType.PROJECTILE; }
-				@Override public boolean applyToGraphicsObjects() { return type == TargetType.GRAPHICS_OBJECT || type == TargetType.ACTOR_SPOT_ANIM; }
+				@Override public boolean useRetroRangeProjectiles() { return retroRange; }
+				@Override public boolean useRetroMageProjectiles() { return retroMage; }
+				@Override public boolean applyToGraphicsObjects() { return showCast || type == TargetType.GRAPHICS_OBJECT || type == TargetType.ACTOR_SPOT_ANIM; }
 				@Override public boolean useRetroOverheads() { return false; }
 				@Override public boolean enableActorWorldPlaneProjection() { return improved; }
 				@Override public SpriteShadowType shadowType() { return shadowType; }

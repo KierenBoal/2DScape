@@ -86,9 +86,10 @@ public class BillboardRenderRequestFactoryTest
 		RenderRequest attached = factory.buildActorSpotAnimation(spot, actor);
 		assertSame(spotModel, attached.model);
 		assertEquals(mainLocation, attached.localPoint);
-		assertEquals(2048, attached.relativeYaw);
+		assertEquals(request.relativeYaw, attached.relativeYaw);
 		assertEquals(3, attached.animationFrame);
-		assertEquals(-24d, attached.resolvedWorldHeight, 0d);
+		assertEquals(request.resolvedWorldHeight, attached.resolvedWorldHeight, 0d);
+		assertEquals(24, attached.attachmentLift);
 	}
 
 	@Test
@@ -213,7 +214,7 @@ public class BillboardRenderRequestFactoryTest
 	}
 
 	@Test
-	public void actorSpotAnimationUsesEffectOriginAndOwnHeightOffset()
+	public void actorSpotAnimationKeepsItsOwnLiftSeparateFromActorHeight()
 	{
 		Model model = TestProxies.proxy(Model.class);
 		LocalPoint point = new LocalPoint(300, 400, worldView(1));
@@ -232,8 +233,67 @@ public class BillboardRenderRequestFactoryTest
 
 		assertSame(point, request.localPoint);
 		assertSame(model, request.model);
-		assertEquals(40, request.verticalOffset);
-		assertEquals(VerticalAnchor.BOTTOM, request.verticalAnchor);
+		assertEquals(24, request.verticalOffset);
+		assertEquals(40, request.attachmentLift);
+		assertSame(actor, request.attachmentOwner);
+		assertEquals(VerticalAnchor.ACTOR_ATTACHED, request.verticalAnchor);
+	}
+
+	@Test
+	public void knifeLaunchSharesActorAnglesAndDoesNotLiftAnAlreadyRaisedModelTwice()
+	{
+		Model model = TestProxies.proxy(Model.class, TestProxies.method("getVerticesCount", 3),
+			TestProxies.method("getVerticesY", new float[] {-160, -170, -180}));
+		Actor actor = TestProxies.proxy(net.runelite.api.Player.class,
+			TestProxies.method("getLocalLocation", new LocalPoint(512, 1024)),
+			TestProxies.method("getWorldView", worldView(1)));
+		ActorSpotAnim spot = TestProxies.proxy(ActorSpotAnim.class,
+			TestProxies.method("getId", SpotanimID.RUNE_TKNIFE_LAUNCH),
+			TestProxies.method("getHeight", 80), TestProxies.method("getModel", model));
+		RenderRequestFactory factory = factory();
+		RenderRequest launch = factory.buildActorSpotAnimation(spot, actor);
+		RenderRequest body = factory.buildActorPresentation(actor);
+		assertEquals(VerticalAnchor.ACTOR_ATTACHED, launch.verticalAnchor);
+		assertEquals(0, launch.attachmentLift);
+		assertEquals(body.relativePitch, launch.relativePitch);
+		assertEquals(body.relativeYaw, launch.relativeYaw);
+		assertEquals(0, launch.verticalOffset);
+		assertEquals(80, EffectGeometry.attachmentLift(TestProxies.proxy(Model.class,
+			TestProxies.method("getVerticesCount", 1), TestProxies.method("getVerticesY", new float[] {0})), 80, 180));
+	}
+
+	@Test
+	public void thrownLaunchUsesRemainingModelLiftAtTheCapturedPitch()
+	{
+		Model model = TestProxies.proxy(Model.class, TestProxies.method("getVerticesCount", 2),
+			TestProxies.method("getVerticesY", new float[] {-100, -60}));
+		assertEquals(40, EffectGeometry.attachmentLift(model, 120, 180));
+		assertEquals(100, EffectGeometry.attachmentLift(model, 250, 180));
+		assertEquals(170, EffectGeometry.attachmentLift(model, 250, 0));
+		for (int id : new int[] {SpotanimID.RUNE_TKNIFE_LAUNCH, SpotanimID.DRAGON_TAXE_LAUNCH, SpotanimID.RUNE_DART_LAUNCH})
+			assertTrue(EffectGeometry.thrownLaunch(id));
+		assertFalse(EffectGeometry.thrownLaunch(SpotanimID.ENTANGLE_IMPACT));
+		for (int pitch : new int[] {1000, 2000, 3000, 4160})
+		{
+			double projected = 120 * Math.cos(pitch * Math.PI / 8192);
+			assertEquals(projected, EffectGeometry.projectedLift(40, -pitch) + 80 * Math.cos(pitch * Math.PI / 8192), 0.51);
+		}
+	}
+
+	@Test
+	public void starInterpolatesWorldCoordinatesAcrossUnevenGround()
+	{
+		ProjectilePosition a = new ProjectilePosition(10, 20, -100);
+		ProjectilePosition b = new ProjectilePosition(210, 420, -180);
+		for (int i = 0; i <= 4; i++)
+		{
+			ProjectilePosition pos = a.towards(b, 100, 120, 100 + i * 5);
+			assertEquals(10 + 50 * i, pos.x, 0);
+			assertEquals(20 + 100 * i, pos.y, 0);
+			assertEquals(-100 - 20 * i, pos.z, 0);
+		}
+		assertNull(a.towards(null, 100, 120, 110));
+		assertNull(a.towards(b, 100, 100, 100));
 	}
 
 	@Test
@@ -360,7 +420,41 @@ public class BillboardRenderRequestFactoryTest
 	}
 
 	@Test
-	public void worldPlaneModeCapturesOnlyActorBodiesAtZeroPitch()
+	public void raisedSpellEffectsFollowSnappedBodyWhileFlatGroundEffectsStayIndependent()
+	{
+		Model model = TestProxies.proxy(Model.class, TestProxies.method("getVerticesCount", 2),
+			TestProxies.method("getVerticesX", new float[] {-60, 60}),
+			TestProxies.method("getVerticesY", new float[] {0, 0}),
+			TestProxies.method("getVerticesZ", new float[] {-60, 60}));
+		Actor actor = TestProxies.proxy(net.runelite.api.Player.class,
+			TestProxies.method("getWorldView", worldView(0)), TestProxies.method("getModelHeight", 150),
+			TestProxies.method("getLocalLocation", new LocalPoint(256, 512)));
+		Client client = TestProxies.proxy(Client.class, TestProxies.method("getCameraPitch", 1200));
+		NpcSnapConfig config = new NpcSnapConfig()
+		{
+			@Override public boolean enableRotationSnapping() { return true; }
+			@Override public boolean enableActorWorldPlaneProjection() { return false; }
+		};
+		RenderRequestFactory factory = new RenderRequestFactory(client, config, new SpriteOrientation(client, config));
+		RenderRequest body = factory.buildActorPresentation(actor);
+		for (int id : new int[] {SpotanimID.FIRESTRIKE_CASTING, SpotanimID.FIRESTRIKE_IMPACT, SpotanimID.RUNE_ARROW_LAUNCH})
+		{
+			RenderRequest effect = factory.buildActorSpotAnimation(TestProxies.proxy(ActorSpotAnim.class,
+				TestProxies.method("getModel", model), TestProxies.method("getHeight", 240),
+				TestProxies.method("getId", id)), actor);
+			assertSame(actor, effect.attachmentOwner);
+			assertEquals(body.relativeYaw, effect.relativeYaw);
+			assertEquals(body.relativePitch, effect.relativePitch);
+			assertEquals(240, effect.attachmentLift);
+		}
+		RenderRequest ground = factory.buildActorSpotAnimation(TestProxies.proxy(ActorSpotAnim.class,
+			TestProxies.method("getModel", model)), actor);
+		assertNull(ground.attachmentOwner);
+		assertTrue(ground.lowProfile);
+	}
+
+	@Test
+	public void worldPlaneModeCapturesBodiesAndAttachedEffectsAtZeroPitch()
 	{
 		java.util.concurrent.atomic.AtomicBoolean enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
 		Client client = TestProxies.proxy(Client.class, TestProxies.method("getCameraPitch", 2048));
@@ -374,9 +468,13 @@ public class BillboardRenderRequestFactoryTest
 		Actor actor = TestProxies.proxy(Actor.class, TestProxies.method("getWorldView", worldView(0)),
 			TestProxies.method("getLocalLocation", new LocalPoint(128, 128)));
 		assertEquals(0, factory.buildActor(actor).relativePitch);
-		assertEquals(-2048, factory.buildActorSpotAnimation(TestProxies.proxy(ActorSpotAnim.class), actor).relativePitch);
+		ActorSpotAnim cast = TestProxies.proxy(ActorSpotAnim.class, TestProxies.method("getId", SpotanimID.ENTANGLE_CASTING));
+		assertEquals(0, factory.buildActorSpotAnimation(cast, actor).relativePitch);
+		assertEquals(-2048, factory.buildActorSpotAnimation(TestProxies.proxy(ActorSpotAnim.class,
+			TestProxies.method("getId", SpotanimID.ENTANGLE_IMPACT)), actor).relativePitch);
 		enabled.set(false);
 		assertEquals(-2048, factory.buildActor(actor).relativePitch);
+		assertEquals(-2048, factory.buildActorSpotAnimation(cast, actor).relativePitch);
 	}
 
 	@Test
