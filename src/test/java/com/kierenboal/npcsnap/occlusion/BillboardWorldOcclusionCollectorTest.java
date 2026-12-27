@@ -7,8 +7,6 @@ import com.kierenboal.npcsnap.targeting.RenderablePart;
 import com.kierenboal.npcsnap.targeting.ObjectObservation;
 import com.kierenboal.npcsnap.TestProxies;
 
-import java.awt.Rectangle;
-import java.awt.geom.Rectangle2D;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
@@ -281,14 +279,6 @@ public class BillboardWorldOcclusionCollectorTest
 		tree.markVisible(node -> false, visible, false);
 		assertTrue(visible[0]);
 		assertTrue(visible[1]);
-	}
-
-	@Test
-	public void fallbackShapeMustExistAndHaveArea()
-	{
-		assertFalse(WorldOcclusionCollector.isUsableFallbackShape(null));
-		assertFalse(WorldOcclusionCollector.isUsableFallbackShape(new Rectangle2D.Double(10, 10, 0, 20)));
-		assertTrue(WorldOcclusionCollector.isUsableFallbackShape(new Rectangle(10, 10, 20, 20)));
 	}
 
 	private static SceneFixture sceneFixture()

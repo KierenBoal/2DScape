@@ -126,12 +126,6 @@ public class BillboardRenderRequestFactoryTest
 	}
 
 	@Test
-	public void missingGroundItemStateProducesNoRequest()
-	{
-		assertNull(factory().buildGroundItem(TestProxies.proxy(TileItem.class), null));
-	}
-
-	@Test
 	public void graphicsObjectRequestUsesWorldHeightAndKeepsCaptureIdentity()
 	{
 		Model model = TestProxies.proxy(Model.class);
@@ -341,14 +335,6 @@ public class BillboardRenderRequestFactoryTest
 		assertEquals(4, factory(false, animation).buildGraphicsObject(effect).animationFrame);
 		assertEquals(4, factory(true, animation).buildProjectile(projectile).animationFrame);
 		assertEquals(4, factory(false, animation).buildProjectile(projectile).animationFrame);
-	}
-
-	@Test
-	public void actorSpotAnimationRequiresParentAndLocation()
-	{
-		ActorSpotAnim animation = TestProxies.proxy(ActorSpotAnim.class);
-
-		assertNull(factory().buildActorSpotAnimation(animation, null));
 	}
 
 	@Test

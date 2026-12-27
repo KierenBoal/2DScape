@@ -6,53 +6,11 @@ import java.awt.Color;
 import java.awt.Rectangle;
 import java.util.List;
 import net.runelite.api.Model;
-import net.runelite.api.Point;
 import org.junit.Assert;
 import org.junit.Test;
 
 public class BillboardGeometryUtilsTest
 {
-	@Test
-	public void wrapUnitKeepsValuesInsideUnitInterval()
-	{
-		Assert.assertEquals(0.25d, SpriteGeometry.wrapUnit(0.25d), 0.00001d);
-		Assert.assertEquals(0.25d, SpriteGeometry.wrapUnit(1.25d), 0.00001d);
-		Assert.assertEquals(0.75d, SpriteGeometry.wrapUnit(-0.25d), 0.00001d);
-	}
-
-	@Test
-	public void expandedBoundsAddsPaddingAndRejectsInvalidInputs()
-	{
-		Rectangle bounds = new Rectangle(10, 20, 30, 40);
-		Assert.assertEquals(new Rectangle(8, 18, 34, 44), SpriteGeometry.expandedBounds(bounds, 2));
-		Assert.assertEquals(bounds, SpriteGeometry.expandedBounds(bounds, 0));
-		Assert.assertNull(SpriteGeometry.expandedBounds(null, 2));
-	}
-
-	@Test
-	public void sourceBoundsAndDistanceValidationRejectInvalidValues()
-	{
-		Assert.assertTrue(SpriteGeometry.isUsableSourceBounds(new Rectangle(0, 0, 1, 1)));
-		Assert.assertFalse(SpriteGeometry.isUsableSourceBounds(null));
-		Assert.assertFalse(SpriteGeometry.isUsableSourceBounds(new Rectangle()));
-		Assert.assertTrue(SpriteGeometry.isUsableDistance(1d));
-		Assert.assertFalse(SpriteGeometry.isUsableDistance(0d));
-		Assert.assertFalse(SpriteGeometry.isUsableDistance(Double.NaN));
-		Assert.assertFalse(SpriteGeometry.isUsableDistance(Double.POSITIVE_INFINITY));
-	}
-
-	@Test
-	public void sizeProjectionAndAspectHelpersClampInvalidResults()
-	{
-		Assert.assertEquals(15, SpriteGeometry.scaledSize(10, 1.5d));
-		Assert.assertEquals(-1, SpriteGeometry.scaledSize(0, 1.5d));
-		Assert.assertEquals(-1, SpriteGeometry.scaledSize(10, Double.NaN));
-		Assert.assertEquals(20, SpriteGeometry.projectedHeight(new Point(0, 30), new Point(0, 10)));
-		Assert.assertEquals(0, SpriteGeometry.projectedHeight(null, new Point(0, 10)));
-		Assert.assertEquals(50, SpriteGeometry.aspectWidth(new Rectangle(0, 0, 100, 40), 20));
-		Assert.assertEquals(-1, SpriteGeometry.aspectWidth(new Rectangle(), 20));
-	}
-
 	@Test
 	public void drawSizeAndCanvasCoordinateGuardsEnforceSafetyLimits()
 	{

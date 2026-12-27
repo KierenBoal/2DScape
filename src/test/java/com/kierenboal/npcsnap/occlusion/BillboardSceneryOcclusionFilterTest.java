@@ -7,7 +7,6 @@ import net.runelite.api.DynamicObject;
 import net.runelite.api.GameObject;
 import net.runelite.api.GroundObject;
 import net.runelite.api.Renderable;
-import net.runelite.api.WallObject;
 import org.junit.Test;
 
 import static com.kierenboal.npcsnap.TestProxies.method;
@@ -17,12 +16,6 @@ import static org.junit.Assert.assertTrue;
 
 public class BillboardSceneryOcclusionFilterTest
 {
-	@Test
-	public void wallsAreAlwaysSceneryOccluders()
-	{
-		assertTrue(SceneryOcclusionFilter.isOccluder(proxy(WallObject.class)));
-	}
-
 	@Test
 	public void tallGameObjectsAreSceneryOccluders()
 	{

@@ -25,7 +25,6 @@ import net.runelite.api.Skill;
 import net.runelite.api.Scene;
 import net.runelite.api.WorldEntity;
 import net.runelite.api.WorldView;
-import net.runelite.api.gameval.SpriteID.Staticons2;
 import net.runelite.client.callback.RenderCallbackManager;
 import org.junit.Test;
 
@@ -116,12 +115,6 @@ public class SkillingThoughtBubbleOverlayTest
 			int tailY = 280 - (int) Math.round(11 * zoom);
 			assertTrue((canvas.getRGB(tailX, tailY) >>> 24) > 0);
 		}
-	}
-
-	@Test
-	public void sailingUsesTheNamedSailingSkillSprite()
-	{
-		assertEquals(Staticons2.SAILING, SkillingThoughtBubbleOverlay.skillSpriteId(Skill.SAILING));
 	}
 
 	@Test

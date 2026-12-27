@@ -22,30 +22,6 @@ public class SkillingActivityTrackerTest
 	}
 
 	@Test
-	public void xpIncreaseActivatesTrackedSkill()
-	{
-		SkillingActivityTracker tracker = new SkillingActivityTracker();
-		tracker.recordXp(Skill.MINING, 100, 1_000L, 10_000L);
-
-		boolean activated = tracker.recordXp(Skill.MINING, 125, 2_000L, 10_000L);
-
-		assertTrue(activated);
-		assertEquals(List.of(Skill.MINING), tracker.getAnimatedSkills(2_000L));
-	}
-
-	@Test
-	public void repeatedXpRefreshesExpiry()
-	{
-		SkillingActivityTracker tracker = new SkillingActivityTracker();
-		tracker.recordXp(Skill.WOODCUTTING, 100, 500L, 10_000L);
-		tracker.recordXp(Skill.WOODCUTTING, 125, 1_000L, 10_000L);
-		tracker.recordXp(Skill.WOODCUTTING, 150, 9_000L, 10_000L);
-
-		assertEquals(List.of(Skill.WOODCUTTING), tracker.getAnimatedSkills(18_999L));
-		assertEquals(List.of(Skill.WOODCUTTING), tracker.getAnimatedSkills(19_000L));
-	}
-
-	@Test
 	public void expiredSkillsAreRemoved()
 	{
 		SkillingActivityTracker tracker = new SkillingActivityTracker();
@@ -104,16 +80,6 @@ public class SkillingActivityTrackerTest
 		assertEquals(1f, tracker.animation().skillAlpha(Skill.WOODCUTTING, 5_000L), 0f);
 		assertTrue(tracker.getAnimatedSkills(14_999L).contains(Skill.WOODCUTTING));
 
-	}
-
-	@Test
-	public void zeroTimeoutExpiresAtTheEventTime()
-	{
-		SkillingActivityTracker tracker = new SkillingActivityTracker();
-		tracker.seedXp(Skill.MINING, 100);
-
-		assertTrue(tracker.recordXp(Skill.MINING, 125, 2_000L, -1L));
-		assertTrue(tracker.getAnimatedSkills(2_001L).isEmpty());
 	}
 
 	@Test

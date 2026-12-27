@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.Constants;
+import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.Projectile;
 import net.runelite.api.Skill;
@@ -28,6 +29,7 @@ import static net.runelite.api.gameval.AnimationID.*;
 public final class RetroProjectileTracker
 {
 	private static final int TICK = Constants.GAME_TICK_LENGTH / Constants.CLIENT_TICK_LENGTH;
+	private static final int VENATOR_RICOCHET_CYCLES = 15;
 	private final Client client;
 	private final NpcSnapConfig config;
 	// Cache the launch decision, including null, independently of the display toggles.
@@ -194,8 +196,16 @@ public final class RetroProjectileTracker
 			case HUMAN_CASTSTUN: case HUMAN_CASTSTUN_STAFF: case HUMAN_CASTCRUMBLEUNDEAD: case HUMAN_CASTCRUMBLEUNDEAD_STAFF:
 			case HUMAN_CASTING_TELE_BLOCK: case HUMAN_CASTING_TELE_BLOCK_STAFF:
 			case HUMAN_CASTIBANBLAST: case HUMAN_CASTENTANGLE: case HUMAN_CASTENTANGLE_STAFF:
+			case TFA_HUMAN_ZORYA_TOME_ATTACK: case TFA_HUMAN_ZORYA_TOME_ATTACK_FEMALE:
+			case TFA_HUMAN_ZORYA_TOME_SPECIAL_ATTACK: case TFA_HUMAN_ZORYA_TOME_SPECIAL_ATTACK_FEMALE:
 				return RetroProjectile.MAGE;
 			case HUMAN_BOW: case HUMAN_CROSSBOW: case HUMAN_THROW:
+			case XBOWS_HUMAN_FIRE_AND_RELOAD: case XBOWS_HUMAN_FIRE_AND_RELOAD_PVN:
+			case BARROWS_REPEATING_CROSSBOW_FIRE:
+			case TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT: case TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT_PVN:
+			case TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_RIGHT: case TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_RIGHT_PVN:
+			case HUMAN_WEAPON_BOW_VENATOR01_SHOOT: case HUMAN_WEAPON_BOW_SCORCHED_01_SPEC:
+			case HUMAN_ATLATL_ATTACK_RANGED_01:
 			case HUMAN_THROW_DART1: case HUMAN_THROW_DART2: case II_HUMAN_DART_THROW:
 			case HUMAN_DRAGON_KNIFE: case HUMAN_DRAGON_KNIFE_P:
 			case HUMAN_SPECIAL01_WEBWEAVER:
@@ -217,7 +227,13 @@ public final class RetroProjectileTracker
 	public void tick()
 	{
 		int cycle = client.getGameCycle();
-		if (!flights.isEmpty()) flights.keySet().removeIf(p -> trackedEndCycle(p) < cycle);
+		if (!flights.isEmpty()) flights.entrySet().removeIf(entry ->
+		{
+			Projectile p = entry.getKey();
+			// Keep the previous hit available when the bounce arrives after the native flight expires.
+			return trackedEndCycle(p) < cycle && (entry.getValue() != RetroProjectile.RANGE
+				|| venatorRicochetId(p.getId()) == -1 || p.getEndCycle() + TICK < cycle);
+		});
 		if (!starts.isEmpty()) starts.keySet().removeIf(p -> trackedEndCycle(p) < cycle);
 		if (!endpoints.isEmpty()) endpoints.keySet().removeIf(p -> trackedEndCycle(p) < cycle);
 		if (!positions.isEmpty()) positions.keySet().removeIf(p -> trackedEndCycle(p) < cycle);
@@ -255,12 +271,21 @@ public final class RetroProjectileTracker
 	{
 		if (flights.containsKey(p)) return;
 		Actor source = p.getSourceActor();
-		RetroProjectile known = RetroProjectile.travel(p.getId());
+		int id = p.getId();
+		RetroProjectile known = RetroProjectile.travel(id);
 		RetroProjectile result = source instanceof Player ? known : null;
 		String reason = source == null ? "unresolved source" : source instanceof Player ? "travel" : "non-player";
-		if (source == null && ambiguous) reason = "stacked source";
+		if (isVenatorRicochet(p, id))
+		{
+			result = RetroProjectile.RANGE;
+			reason = "Venator ricochet";
+			// The native hop starts at the previous target, so it needs no player launch offset.
+			starts.put(p, null);
+		}
+		else if (source == null && ambiguous) reason = "stacked source";
 		else if (result == null && (source == null || source instanceof Player)
-			&& p.getId() != SpotanimID.CANNONBALL_TRAVEL && p.getId() != SpotanimID.TELEGRAB_TRAVEL)
+			&& id != SpotanimID.CANNONBALL_TRAVEL && id != SpotanimID.TELEGRAB_TRAVEL
+			&& id != SpotanimID.NEX_FINALE_ATTACK_PROJ)
 		{
 			Shot shot = match(p, (Player) source);
 			// A manual spell can leave the previous weapon target selected.
@@ -287,6 +312,45 @@ public final class RetroProjectileTracker
 				source == null ? -1 : source.getAnimation(), local == null ? -1 : local.getAnimation(),
 				client.getVarbitValue(VarbitID.COMBAT_WEAPON_CATEGORY), client.getVarpValue(VarPlayerID.COM_MODE),
 				magicGain, RetroProjectile.enabled(result, config), reason);
+		}
+	}
+
+	private boolean isVenatorRicochet(Projectile p, int id)
+	{
+		if ((id != SpotanimID.LEAGUE_5_VENTATOR_PROJ && id != SpotanimID.NEX_FINALE_ATTACK_PROJ)
+			|| !(p.getTargetActor() instanceof NPC)
+			|| p.getEndCycle() - p.getStartCycle() != VENATOR_RICOCHET_CYCLES)
+		{
+			return false;
+		}
+		WorldPoint origin = p.getSourcePoint();
+		if (origin == null) return false;
+
+		// Captured hops start on the previous target's tile in the cycle that shot lands.
+		for (Map.Entry<Projectile, RetroProjectile> entry : flights.entrySet())
+		{
+			Projectile previous = entry.getKey();
+			if (entry.getValue() == RetroProjectile.RANGE && previous.getEndCycle() == p.getStartCycle()
+				&& venatorRicochetId(previous.getId()) == id && origin.equals(previous.getTargetPoint()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static int venatorRicochetId(int previousId)
+	{
+		switch (previousId)
+		{
+			case SpotanimID.LEAGUE_5_VENTATOR_PROJ:
+				return SpotanimID.LEAGUE_5_VENTATOR_PROJ;
+			case SpotanimID.ARROW_VENATOR01_TRAVEL01:
+			case SpotanimID.ARROW_VENATOR01_TRAVEL01_NOGLOW:
+			case SpotanimID.NEX_FINALE_ATTACK_PROJ:
+				return SpotanimID.NEX_FINALE_ATTACK_PROJ;
+			default:
+				return -1;
 		}
 	}
 

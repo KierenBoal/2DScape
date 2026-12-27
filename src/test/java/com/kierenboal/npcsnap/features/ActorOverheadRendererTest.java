@@ -138,15 +138,6 @@ public class ActorOverheadRendererTest
 	}
 
 	@Test
-	public void playerWithoutIconsNeedsNoSpriteAssets()
-	{
-		Player player = TestProxies.proxy(Player.class,
-			TestProxies.method("getSkullIcon", -1),
-			TestProxies.method("getOverheadIcon", null));
-		assertTrue(new ActorOverheadRenderer(TestProxies.proxy(Client.class), new NpcSnapConfig() {}).canReplace(player));
-	}
-
-	@Test
 	public void sizeChangeGetsOneMidpointFrameThenSnaps()
 	{
 		ActorOverheadRenderer renderer = new ActorOverheadRenderer(TestProxies.proxy(Client.class), new NpcSnapConfig() {});

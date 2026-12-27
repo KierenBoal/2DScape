@@ -77,7 +77,25 @@ public final class SpriteColors
 		// unsigned 0 is opaque, while unsigned 255 has no visible opacity.
 		return face >= 0
 			&& ((faceColors3 != null && face < faceColors3.length && faceColors3[face] == -2)
-			|| (transparencies != null && face < transparencies.length && (transparencies[face] & 0xFF) == 255));
+			|| faceTransmittance(face, transparencies) == 255);
+	}
+
+	public static int faceTransmittance(int face, byte[] transparencies)
+	{
+		return transparencies != null && face >= 0 && face < transparencies.length
+			? Byte.toUnsignedInt(transparencies[face]) : 0;
+	}
+
+	public static int combineTransmittance(int faceTransparency, byte modelTransparency)
+	{
+		// Match RuneLite's ModelUploader when applying the model-wide fade.
+		int modelValue = Byte.toUnsignedInt(modelTransparency);
+		if (modelValue == 255)
+		{
+			return 255;
+		}
+		return modelValue > 0 && faceTransparency < 253
+			? faceTransparency + (((253 - faceTransparency) * modelValue) >> 8) : faceTransparency;
 	}
 
 	public static int applyLightBoost(int argb, double lightBoostPercent)

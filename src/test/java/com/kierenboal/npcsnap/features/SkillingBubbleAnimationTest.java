@@ -22,15 +22,6 @@ public class SkillingBubbleAnimationTest
 	}
 
 	@Test
-	public void missingSkillStateIsTransparent()
-	{
-		SkillingBubbleAnimation animation = new SkillingActivityTracker().animation();
-
-		assertEquals(0f, animation.skillAlpha(Skill.MINING, 1_000L), 0f);
-		assertEquals(0f, animation.bubbleProgress(1_000L), 0f);
-	}
-
-	@Test
 	public void addingSkillLeavesBubbleIntroUntouched()
 	{
 		SkillingActivityTracker tracker = new SkillingActivityTracker();

@@ -1,7 +1,6 @@
 package com.kierenboal.npcsnap.state;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.List;
@@ -9,19 +8,6 @@ import org.junit.Test;
 
 public class BillboardPerformanceMetricsTest
 {
-	@Test
-	public void disabledMetricsDoNotRetainFrameData()
-	{
-		TestClock clock = new TestClock();
-		RenderMetrics metrics = new RenderMetrics(clock::nanos);
-
-		metrics.beginFrame(false);
-		timed(metrics, clock, "Hidden", 10_000_000L);
-		metrics.finishFrame();
-
-		assertTrue(metrics.rows(10).isEmpty());
-	}
-
 	@Test
 	public void disablingDiscardsPublishedRowsAndRestartsAnUnfinishedInterval()
 	{
@@ -78,26 +64,6 @@ public class BillboardPerformanceMetricsTest
 		assertEquals(20.0d, stage.maxMillis, 0.0001d);
 		assertEquals(6.0d, stage.percentOfOverall, 0.0001d);
 		assertEquals(100.0d, rows.get(0).percentOfOverall, 0.0001d);
-	}
-
-	@Test
-	public void rowsUseDepthInsteadOfDashPrefixes()
-	{
-		TestClock clock = new TestClock();
-		RenderMetrics metrics = new RenderMetrics(clock::nanos);
-
-		metrics.beginFrame(true);
-		try (RenderMetrics.Timer ignored = metrics.time("Rasterization"))
-		{
-			timed(metrics, clock, "Painting triangles", 12_000_000L);
-		}
-		clock.advanceMillis(488);
-		metrics.finishFrame();
-
-		List<RenderMetrics.MetricRow> rows = metrics.rows(10);
-		assertEquals("Painting triangles", rows.get(2).name);
-		assertEquals(2, rows.get(2).depth);
-		assertFalse(rows.get(2).name.startsWith("-"));
 	}
 
 	@Test

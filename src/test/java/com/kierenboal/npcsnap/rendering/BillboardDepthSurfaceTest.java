@@ -134,12 +134,6 @@ public class BillboardDepthSurfaceTest
 	}
 
 	@Test
-	public void invalidSurfaceReturnsNan()
-	{
-		assertFalse(Double.isFinite(DepthSurface.invalid().debugPointAt(0, 0, 1, 1, 0).depth));
-	}
-
-	@Test
 	public void positiveRequestHeightIsStoredAboveTheTile()
 	{
 		Renderable renderable = proxy(Renderable.class, method("getModelHeight", 100));

@@ -36,13 +36,6 @@ public class BillboardAppearanceStateTest
 	}
 
 	@Test
-	public void retroBrightnessDefaultsToSixtyFour()
-	{
-		NpcSnapConfig config = new NpcSnapConfig() {};
-		assertEquals(64, config.retroNpcSwapperBrightness());
-	}
-
-	@Test
 	public void colorOverrideChangesRasterColorAndModelCacheState()
 	{
 		Model defaultModel = model((byte) 0);

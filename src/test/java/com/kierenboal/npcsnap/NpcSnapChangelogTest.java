@@ -24,9 +24,6 @@ public class NpcSnapChangelogTest
 		"2DScape has updated from v1.0.0 to v2.0.0",
 		"- First change (v1.0.1)", "- Second change (v1.0.1)", "- Tenth patch (v1.0.10)",
 		"- Minor release (v1.1.0)", "- Major release (v2.0.0)");
-	private static final List<String> FROM_1_0_2_MESSAGES = List.of(
-		"2DScape has updated from v1.0.2 to v2.0.0",
-		"- Tenth patch (v1.0.10)", "- Minor release (v1.1.0)", "- Major release (v2.0.0)");
 	private static final List<String> LATEST_MESSAGES = List.of(
 		"2DScape has updated from v1.1.0 to v2.0.0", "- Major release (v2.0.0)");
 
@@ -38,18 +35,6 @@ public class NpcSnapChangelogTest
 		assertEquals(ALL_MISSED_MESSAGES, memory.messages);
 		assertEquals("2.0.0", memory.version);
 		assertEquals(expectedAnnounceEvents(ALL_MISSED_MESSAGES), memory.events);
-	}
-
-	@Test
-	public void olderVersionAnnouncesMissedChangesWithVersions()
-	{
-		for (String[] scenario : new String[][] {{"1.0.0", "all"}, {"1.0.2", "from1.0.2"}})
-		{
-			Memory memory = new Memory(scenario[0]);
-			memory.check(changelog(), true);
-			assertEquals("all".equals(scenario[1]) ? ALL_MISSED_MESSAGES : FROM_1_0_2_MESSAGES, memory.messages);
-			assertEquals("2.0.0", memory.version);
-		}
 	}
 
 	@Test

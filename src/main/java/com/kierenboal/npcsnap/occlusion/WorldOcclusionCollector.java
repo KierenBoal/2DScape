@@ -1291,17 +1291,12 @@ public final class WorldOcclusionCollector
 
 	static int faceTransmittance(int face, byte[] transparencies)
 	{
-		return transparencies != null && face >= 0 && face < transparencies.length ? transparencies[face] & 0xFF : 0;
+		return SpriteColors.faceTransmittance(face, transparencies);
 	}
 
 	static int faceTransmittance(int face, byte[] transparencies, byte modelTransparency)
 	{
-		// Match RuneLite's ModelUploader: model opacity is separate from face opacity.
-		if (modelTransparency == (byte) 255) return 255;
-		int faceTransparency = faceTransmittance(face, transparencies);
-		int modelValue = modelTransparency & 255;
-		return modelValue > 0 && faceTransparency < 253
-			? faceTransparency + (((253 - faceTransparency) * modelValue) >> 8) : faceTransparency;
+		return SpriteColors.combineTransmittance(faceTransmittance(face, transparencies), modelTransparency);
 	}
 
 	static int modelWorldHeight(int baseHeight, float vertexY)

@@ -22,6 +22,14 @@ public class BillboardModelStateHashTest
 		assertNotEquals(ModelStateHash.hash(base), ModelStateHash.hash(changedAlpha));
 	}
 
+	@Test
+	public void hashTracksModelWideTransparency()
+	{
+		Model opaque = TestProxies.proxy(Model.class, TestProxies.method("getTransparency", (byte) 0));
+		Model translucent = TestProxies.proxy(Model.class, TestProxies.method("getTransparency", (byte) 128));
+		assertNotEquals(ModelStateHash.hash(opaque), ModelStateHash.hash(translucent));
+	}
+
 	private static Model model(int vertexCount, int height, float[] vertices, byte[] transparencies)
 	{
 		return TestProxies.proxy(Model.class,

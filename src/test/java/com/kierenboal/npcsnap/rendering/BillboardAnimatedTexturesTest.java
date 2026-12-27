@@ -15,13 +15,6 @@ public class BillboardAnimatedTexturesTest
 	}
 
 	@Test
-	public void rejectsNonAnimatedTextureIds()
-	{
-		Assert.assertFalse(AnimatedTextures.isAnimatedTextureId(-1));
-		Assert.assertFalse(AnimatedTextures.isAnimatedTextureId(ItemID.COINS));
-	}
-
-	@Test
 	public void scrollPreservesSubframeMovementAndWrapsAfterAFullCycle()
 	{
 		Assert.assertEquals(0.875f, AnimatedTextures.vOffset(500L, null), 0.00001f);

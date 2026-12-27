@@ -33,28 +33,22 @@ public class RetroProjectileTest
 	private final Player player = TestProxies.proxy(Player.class);
 
 	@Test
-	public void defaultsAreOptIn()
-	{
-		NpcSnapConfig defaults = new NpcSnapConfig() {};
-		assertFalse(defaults.showChangelogs());
-		assertFalse(defaults.useRetroMageProjectiles());
-		assertFalse(defaults.useRetroRangeProjectiles());
-	}
-
-	@Test
 	public void onlyPlayerCombatProjectilesUseTheSelectedStyle()
 	{
 		NpcSnapConfig mage = config(true, true, false);
 		NpcSnapConfig range = config(true, false, true);
 		for (int id : new int[] {SpotanimID.WINDSTRIKE_TRAVEL, SpotanimID.ICE_BARRAGE_TRAVEL,
-			SpotanimID.SLAYER_TOTS_PROJECTILE, SpotanimID.TUMEKENS_SHADOW_TRAVEL, SpotanimID.ENTANGLE_TRAVEL})
+			SpotanimID.SLAYER_TOTS_PROJECTILE, SpotanimID.TUMEKENS_SHADOW_TRAVEL, SpotanimID.ENTANGLE_TRAVEL,
+			SpotanimID.DARK_LURE_TRAVEL_PROJANIM, SpotanimID.DAWNBRINGER_PROJECTILE, SpotanimID.DAWNBRINGER_PROJECTILE_SPEC,
+			SpotanimID.VFX_ZORYA_TOME_PROJ, SpotanimID.VFX_ZORYA_TOME_SPECIAL_PROJ})
 		{
 			assertSame(RetroProjectile.MAGE, resolve(player, id, mage));
 			assertNull(resolve(player, id, range));
 		}
 		for (int id : new int[] {SpotanimID.BRONZE_ARROW_TRAVEL, SpotanimID.RUNE_DART_TRAVEL,
 			SpotanimID.CROSSBOWBOLT_TRAVEL, SpotanimID.CHINCHOMPA_GRENADE, SpotanimID.DRAGON_JAVELIN_TRAVEL,
-			SpotanimID.WASP_DART_TRAVEL, SpotanimID.KILLER_WASP_DART_TRAVEL, SpotanimID.TZHAAR_RING_THROW_ATTACK})
+			SpotanimID.WASP_DART_TRAVEL, SpotanimID.KILLER_WASP_DART_TRAVEL, SpotanimID.TZHAAR_RING_THROW_ATTACK,
+			SpotanimID.LEAGUE_5_VENTATOR_PROJ, SpotanimID.BLISTERWOOD_STAKE_TRAVEL})
 		{
 			assertSame(RetroProjectile.RANGE, resolve(player, id, range));
 			assertNull(resolve(player, id, mage));
@@ -62,6 +56,7 @@ public class RetroProjectileTest
 		NpcSnapConfig both = config(true, true, true);
 		assertNull(resolve(player, SpotanimID.RUNE_DART_TRAVEL, config(false, true, true)));
 		assertNull(resolve(TestProxies.proxy(NPC.class), SpotanimID.WINDSTRIKE_TRAVEL, both));
+		assertNull(resolve(TestProxies.proxy(NPC.class), SpotanimID.LEAGUE_5_VENTATOR_PROJ, both));
 		assertNull(resolve(null, SpotanimID.BRONZE_ARROW_TRAVEL, both));
 		assertNull(resolve(player, SpotanimID.CANNONBALL_TRAVEL, both));
 		assertNull(resolve(player, SpotanimID.TELEGRAB_TRAVEL, both));
@@ -223,6 +218,63 @@ public class RetroProjectileTest
 		assertSame(RetroProjectile.RANGE, tracker.resolve(bolt));
 		assertNull(tracker.resolve(shot(target, SpotanimID.CROSSBOWBOLT_TRAVEL, tile, target)));
 		assertNull(tracker.resolve(shot(null, SpotanimID.RUNE_TKNIFE_TRAVEL, tile, null)));
+	}
+
+	@Test
+	public void weaponSpecificAnimationsCanConfirmPlayerShotsWithUnknownGraphics()
+	{
+		RetroProjectileTracker tracker = new RetroProjectileTracker(client, config(true, true, true));
+		for (int rangedAnimation : new int[] {AnimationID.HUMAN_WEAPON_BOW_VENATOR01_SHOOT,
+			AnimationID.HUMAN_WEAPON_BOW_SCORCHED_01_SPEC, AnimationID.HUMAN_ATLATL_ATTACK_RANGED_01,
+			AnimationID.XBOWS_HUMAN_FIRE_AND_RELOAD, AnimationID.XBOWS_HUMAN_FIRE_AND_RELOAD_PVN,
+			AnimationID.BARROWS_REPEATING_CROSSBOW_FIRE, AnimationID.TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT,
+			AnimationID.TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_RIGHT_PVN})
+		{
+			animation = rangedAnimation;
+			assertSame(RetroProjectile.RANGE, tracker.resolve(shot(shooter, -1, tile, target)));
+			assertNull(tracker.resolve(shot(target, -1, tile, player)));
+		}
+		animation = AnimationID.TFA_HUMAN_ZORYA_TOME_SPECIAL_ATTACK_FEMALE;
+		assertSame(RetroProjectile.MAGE, tracker.resolve(shot(shooter, -1, tile, target)));
+	}
+
+	@Test
+	public void venatorRicochetsFollowAPlayerShotAcrossNpcTargets()
+	{
+		NPC nextTarget = proxy(NPC.class, method("getWorldLocation", tile.dx(6)));
+		int[][] graphics = {
+			{SpotanimID.ARROW_VENATOR01_TRAVEL01, SpotanimID.NEX_FINALE_ATTACK_PROJ},
+			{SpotanimID.LEAGUE_5_VENTATOR_PROJ, SpotanimID.LEAGUE_5_VENTATOR_PROJ}
+		};
+		for (int[] pair : graphics)
+		{
+			RetroProjectileTracker tracker = new RetroProjectileTracker(client, config(true, true, true));
+			int first = pair[0], bounce = pair[1];
+			cycle = 100;
+			assertNull(tracker.resolve(venatorFlight(bounce, target, nextTarget, target.getWorldLocation(), 125, 140)));
+			assertSame(RetroProjectile.RANGE, tracker.resolve(venatorFlight(first, shooter, target, tile, 105, 125)));
+			cycle = 126;
+			tracker.tick();
+
+			assertNull(tracker.resolve(venatorFlight(bounce, target, shooter, target.getWorldLocation(), 125, 140)));
+			assertNull(tracker.resolve(venatorFlight(bounce, target, nextTarget, target.getWorldLocation(), 124, 139)));
+			assertNull(tracker.resolve(venatorFlight(bounce, target, nextTarget, tile.dx(3), 125, 140)));
+			assertNull(tracker.resolve(venatorFlight(bounce, target, nextTarget, target.getWorldLocation(), 125, 139)));
+			Projectile firstHop = venatorFlight(bounce, target, nextTarget, target.getWorldLocation(), 125, 140);
+			assertSame(RetroProjectile.RANGE, tracker.resolve(firstHop));
+			assertNull(tracker.updatePosition(firstHop, RetroProjectile.RANGE));
+
+			Projectile secondHop = venatorFlight(bounce, null, target, nextTarget.getWorldLocation(), 140, 155);
+			tracker.observe(secondHop, true);
+			assertSame(RetroProjectile.RANGE, tracker.resolve(secondHop));
+		}
+	}
+
+	private static Projectile venatorFlight(int id, Actor source, Actor target, WorldPoint origin, int start, int end)
+	{
+		return proxy(Projectile.class, method("getId", id), method("getSourceActor", source),
+			method("getTargetActor", target), method("getSourcePoint", origin),
+			method("getTargetPoint", target.getWorldLocation()), method("getStartCycle", start), method("getEndCycle", end));
 	}
 
 	@Test

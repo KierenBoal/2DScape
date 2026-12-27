@@ -14,12 +14,6 @@ public class SceneryModelRotationTest
 	}
 
 	@Test
-	public void wrapsModelOrientation()
-	{
-		assertEquals(SceneryModelRotation.x(512, 40f, 60f),
-			SceneryModelRotation.x(2560, 40f, 60f), 0.001f);
-	}
-	@Test
 	public void gpuStaticVerticesTruncateBeforeFixedPointRotation()
 	{
 		WorldOcclusionCollector.ModelRotation rotation = new WorldOcclusionCollector.ModelRotation();

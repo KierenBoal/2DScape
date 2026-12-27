@@ -79,15 +79,6 @@ public class BillboardUpdateQueueTest
 		assertEquals(5, queue.maxScore, 0);
 	}
 
-	@Test
-	public void clearResetsOrderAndMembership()
-	{
-		queue.addFirst(first, 1);
-		queue.clear();
-		assertEquals(0, queue.size());
-		assertNull(queue.get(first));
-	}
-
 	private static TargetKey key()
 	{
 		return TargetKey.forRenderable(

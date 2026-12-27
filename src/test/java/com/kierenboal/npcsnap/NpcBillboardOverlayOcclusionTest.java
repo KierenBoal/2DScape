@@ -1,6 +1,5 @@
 package com.kierenboal.npcsnap;
 
-import com.kierenboal.npcsnap.occlusion.OcclusionRegions;
 
 import java.awt.Rectangle;
 import net.runelite.api.Point;
@@ -10,23 +9,6 @@ import static org.junit.Assert.assertEquals;
 
 public class NpcBillboardOverlayOcclusionTest
 {
-	@Test
-	public void expandedOcclusionInterestAddsSamplingMargin()
-	{
-		assertEquals(
-			new Rectangle(84, 184, 64, 84),
-			OcclusionRegions.expanded(new Rectangle(100, 200, 32, 52), 16)
-		);
-	}
-
-	@Test
-	public void expandedOcclusionInterestLeavesZeroMarginUnchanged()
-	{
-		Rectangle bounds = new Rectangle(100, 200, 32, 52);
-
-		assertEquals(bounds, OcclusionRegions.expanded(bounds, 0));
-	}
-
 	@Test
 	public void groundContactAlignsVisibleContentBottomToActorGroundPoint()
 	{

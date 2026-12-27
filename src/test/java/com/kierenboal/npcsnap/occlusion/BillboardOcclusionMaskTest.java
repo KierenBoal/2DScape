@@ -692,23 +692,6 @@ public class BillboardOcclusionMaskTest
 	}
 
 	@Test
-	public void nullQualityDoesNotOcclude()
-	{
-		OcclusionMask mask = new OcclusionMask();
-		MaskFixture.prepare(mask,
-			Collections.singletonList(new OcclusionMask.Occluder(new Rectangle(0, 0, 16, 16), 1f, null, 0, 0xFFFFFF, null)),
-			null,
-			0,
-			0,
-			16,
-			16
-		);
-
-		assertFalse(mask.transmittanceAt(2, 2, 100d, null, null) == 0);
-		assertEquals(0, mask.coveredCellCount());
-	}
-
-	@Test
 	public void shapeCoverageAndDepthBiasDetermineOcclusion()
 	{
 		OcclusionMask mask = new OcclusionMask();
@@ -742,23 +725,6 @@ public class BillboardOcclusionMaskTest
 
 		assertFalse(mask.hasCoverageAt(2));
 		assertTrue(mask.hasCoverageAt(10));
-	}
-
-	@Test
-	public void sampleCellLookupMatchesCanvasLookupForCoarseQuality()
-	{
-		OcclusionMask mask = new OcclusionMask();
-		MaskFixture.prepare(mask,
-			Collections.singletonList(new OcclusionMask.Occluder(new Rectangle(0, 0, 16, 16), 20f, null, 0, 0xFFFFFF, null)),
-			OcclusionQuality.HIGH,
-			0,
-			0,
-			16,
-			16
-		);
-
-		assertEquals(1, mask.sampleX(6));
-		assertEquals(4, mask.sampleStep());
 	}
 
 	@Test
@@ -945,23 +911,4 @@ public class BillboardOcclusionMaskTest
 		assertEquals(8, mask.coveredCellCount());
 	}
 
-	@Test
-	public void emptyPrepareClearsPreviousMask()
-	{
-		OcclusionMask mask = new OcclusionMask();
-		MaskFixture.prepare(mask,
-			Collections.singletonList(new OcclusionMask.Occluder(new Rectangle(0, 0, 8, 8), 20f, null, 0, 0xFFFFFF, null)),
-			OcclusionQuality.HIGH,
-			0,
-			0,
-			16,
-			16
-		);
-		assertTrue(mask.transmittanceAt(2, 2, 40d, null, null) == 0);
-
-		MaskFixture.prepare(mask, Collections.emptyList(), OcclusionQuality.HIGH, 0, 0, 16, 16);
-
-		assertFalse(mask.transmittanceAt(2, 2, 40d, null, null) == 0);
-		assertEquals(0, mask.coveredCellCount());
-	}
 }

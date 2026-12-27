@@ -22,6 +22,7 @@ public final class ModelStateHash
 		hash = sampleFloatArrayHash(hash, model.getVerticesY());
 		hash = sampleFloatArrayHash(hash, model.getVerticesZ());
 		hash = sampleByteArrayHash(hash, model.getFaceTransparencies());
+		hash = (31 * hash) + Byte.toUnsignedInt(model.getTransparency());
 		hash = (31 * hash) + Byte.toUnsignedInt(model.getOverrideAmount());
 		hash = (31 * hash) + Byte.toUnsignedInt(model.getOverrideHue());
 		hash = (31 * hash) + Byte.toUnsignedInt(model.getOverrideSaturation());

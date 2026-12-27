@@ -1163,6 +1163,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				FrameUpdatePlan plan = new FrameUpdatePlan(entry.state.qualityScale, entry.state, snapshot, cycle,
 					settings.qualityScale, settings.minimumInterval, urgent || entry.state.hasCaptureException(snapshot, settings.resizePercent));
 				result = renderRenderableBillboard(live, plan, shadowTypeFor(target));
+				if (result == null) cached = billboardCache.get(actor);
 				if (plan.isCompleted()) entry.signature = signature;
 			}
 		}
@@ -2939,6 +2940,11 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	{
 		nowMillis = nowMillis < 0L ? System.currentTimeMillis() : nowMillis;
 		Model model = request.model;
+		byte modelTransparency = model.getTransparency();
+		if (modelTransparency == (byte) 255)
+		{
+			return null;
+		}
 		float[] spriteX = vertices.x, spriteY = vertices.y, spriteDepth = vertices.depth;
 		int faceCount = model.getFaceCount();
 		List<FaceDraw> faces = new ArrayList<>(faceCount);
@@ -2973,15 +2979,16 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				continue;
 			}
 
-			int alpha = transparencies == null || face >= transparencies.length ? 255 : 255 - (transparencies[face] & 0xFF);
+			int faceTransparency = SpriteColors.faceTransmittance(face, transparencies);
 			int textureId = textures != null && face < textures.length ? Short.toUnsignedInt(textures[face]) : 0xFFFF;
 			int rawColor = SpriteColors.resolveFaceArgb(face, faceColors1, faceColors2, faceColors3,
-				unlitFaceColors, alpha, textureId == 0xFFFF ? model : null);
+				unlitFaceColors, 255 - faceTransparency, textureId == 0xFFFF ? model : null);
 			if (SpriteColors.isSkippedCapeArtifactFaceColor(rawColor))
 			{
 				continue;
 			}
-			int color = SpriteColors.applyLightBoost(rawColor, lightBoostPercent);
+			int alpha = 255 - SpriteColors.combineTransmittance(faceTransparency, modelTransparency);
+			int color = SpriteColors.applyLightBoost((alpha << 24) | (rawColor & 0xFFFFFF), lightBoostPercent);
 
 			double depth = (spriteDepth[a] + spriteDepth[b] + spriteDepth[c]) / 3.0;
 			TextureSample sample = null;
@@ -3015,6 +3022,11 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		if (request.localPoint == null) return null;
 		Renderable renderable = request.renderable;
 		Model model = request.model;
+		if (model != null && model.getTransparency() == (byte) 255)
+		{
+			billboardCache.remove(renderable);
+			return null;
+		}
 		long now = System.currentTimeMillis();
 		CachedBillboard cached = billboardCache.get(renderable);
 		if (renderable instanceof Projectile)

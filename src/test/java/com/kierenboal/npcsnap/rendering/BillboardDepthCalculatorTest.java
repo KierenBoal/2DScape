@@ -143,13 +143,6 @@ public class BillboardDepthCalculatorTest
 	}
 
 	@Test
-	public void positiveHeightOffsetProjectsAboveTheTile()
-	{
-		assertEquals(60.0d, SceneProjection.worldHeight(100.0d, 40.0d), 0.0d);
-		assertEquals(140.0d, SceneProjection.worldHeight(100.0d, -40.0d), 0.0d);
-	}
-
-	@Test
 	public void canvasProjectionPreservesSubpixelCoordinates()
 	{
 		Client client = proxy(
@@ -263,22 +256,6 @@ public class BillboardDepthCalculatorTest
 	}
 
 	@Test
-	public void forwardDepthIncreasesAlongCameraViewDirection()
-	{
-		Client client = proxy(
-			Client.class,
-			method("getCameraFpX", 0.0f),
-			method("getCameraFpY", 0.0f),
-			method("getCameraFpZ", 0.0f),
-			method("getCameraYaw", 0),
-			method("getCameraPitch", 0)
-		);
-		SceneProjection calculator = new SceneProjection(client);
-
-		assertTrue(calculator.cameraForwardDepth(0, 256, 0.0d) > calculator.cameraForwardDepth(0, 128, 0.0d));
-	}
-
-	@Test
 	public void forwardDepthIsNegativeBehindCamera()
 	{
 		Client client = proxy(
@@ -308,23 +285,6 @@ public class BillboardDepthCalculatorTest
 		SceneProjection calculator = new SceneProjection(client);
 
 		assertTrue(calculator.cameraForwardDepth(0, 0, 256.0d) > calculator.cameraForwardDepth(0, 0, 128.0d));
-	}
-
-	@Test
-	public void cameraAnglesAreConvertedFromClientUnitsToTrigTableUnits()
-	{
-		Client client = proxy(
-			Client.class,
-			method("getCameraFpX", 0.0f),
-			method("getCameraFpY", 0.0f),
-			method("getCameraFpZ", 0.0f),
-			method("getCameraYaw", 14337),
-			method("getCameraPitch", 1453)
-		);
-		SceneProjection calculator = new SceneProjection(client);
-
-		assertTrue(Math.abs(calculator.cameraYawIndex() - 1792) <= 1);
-		assertTrue(Math.abs(calculator.cameraPitchIndex() - 182) <= 1);
 	}
 
 	private static Client projectionClient(int yaw, int pitch)

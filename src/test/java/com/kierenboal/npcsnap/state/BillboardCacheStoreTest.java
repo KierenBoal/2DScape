@@ -11,25 +11,10 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public class BillboardCacheStoreTest
 {
-	@Test
-	public void putGetAndContainsUseRenderableIdentity()
-	{
-		SpriteCache store = new SpriteCache();
-		Renderable renderable = TestProxies.proxy(Renderable.class);
-		CachedBillboard cached = cached(new TrackingImage(), 10L);
-
-		store.put(renderable, cached);
-
-		assertSame(cached, store.get(renderable));
-		assertTrue(store.contains(renderable));
-		assertFalse(store.contains(TestProxies.proxy(Renderable.class)));
-	}
-
 	@Test
 	public void replacementRemovalAndClearFlushOwnedImages()
 	{

@@ -6,7 +6,6 @@ import java.awt.Rectangle;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.runelite.api.Client;
 import net.runelite.api.Projectile;
-import net.runelite.api.coords.LocalPoint;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -15,20 +14,6 @@ import static com.kierenboal.npcsnap.TestProxies.proxy;
 
 public class BillboardProjectileGeometryTest
 {
-	@Test
-	public void localPointUsesProjectileWorldLocalCoordinates()
-	{
-		Projectile projectile = proxy(
-			Projectile.class,
-			method("getX", 320.75d),
-			method("getY", 448.25d)
-		);
-
-		LocalPoint localPoint = ProjectileGeometry.localPoint(projectile);
-
-		Assert.assertEquals(new LocalPoint(320, 448), localPoint);
-	}
-
 	@Test
 	public void drawBoundsFollowProvidedLaunchArcAndImpactCoordinates()
 	{

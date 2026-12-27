@@ -3,6 +3,7 @@ package com.kierenboal.npcsnap;
 import com.kierenboal.npcsnap.export.ExportBatch;
 import com.kierenboal.npcsnap.export.ObjectExportTarget;
 import java.awt.image.BufferedImage;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.runelite.api.Client;
@@ -30,12 +31,15 @@ public class NpcBillboardExportTest
 	public void exportsFreshMultiTileModelsEvenWhenWorldObjectBillboardsAreDisabled()
 	{
 		AtomicInteger faceCount = new AtomicInteger(1);
+		AtomicInteger modelTransparency = new AtomicInteger();
 		Model model = proxy(Model.class, method("getVerticesCount", 3), method("getModelHeight", 100),
 			method("getVerticesX", new float[] { -50, 50, 0 }), method("getVerticesY", new float[] { 0, 0, -100 }),
 			method("getVerticesZ", new float[3]), methodSupplier("getFaceCount", faceCount::get),
 			method("getFaceIndices1", new int[] { 0 }), method("getFaceIndices2", new int[] { 1 }),
 			method("getFaceIndices3", new int[] { 2 }), method("getFaceColors1", new int[] { 5000 }),
-			method("getFaceColors2", new int[] { 5000 }), method("getFaceColors3", new int[] { 5000 }));
+			method("getFaceColors2", new int[] { 5000 }), method("getFaceColors3", new int[] { 5000 }),
+			method("getFaceTransparencies", new byte[] { (byte) 128 }),
+			methodSupplier("getTransparency", () -> (byte) modelTransparency.get()));
 		Tile[][][] tiles = new Tile[4][10][10];
 		Scene scene = proxy(Scene.class, method("getTiles", tiles));
 		WorldView view = proxy(WorldView.class, method("getId", WorldView.TOPLEVEL), method("getScene", scene),
@@ -72,10 +76,26 @@ public class NpcBillboardExportTest
    assertNotNull(type+" / "+lighting,variant);
    assertEquals(batch.frames.size(),variant.frames.size());
   }
+		style[0] = SpriteShadowType.OFF;
+		assertEquals(127, maxAlpha(overlay.captureExport(target).frames.get(0).image));
+		modelTransparency.set(128);
+		assertEquals(65, maxAlpha(overlay.captureExport(target).frames.get(0).image));
+		modelTransparency.set(255);
+		assertNull("Fully hidden models must not leave a visible sprite", overlay.captureExport(target));
+		modelTransparency.set(0);
 		faceCount.set(0);
 		assertNull("An unavailable raster must not reuse the prior export", overlay.captureExport(target));
 		tiles[0][2][3] = null;
 		assertNull(overlay.captureExport(target));
+	}
+
+	private static int maxAlpha(BufferedImage image)
+	{
+		int width = image.getWidth();
+		int height = image.getHeight();
+		return Arrays.stream(image.getRGB(0, 0, width, height, null, 0, width))
+			.map(pixel -> pixel >>> 24)
+			.max().orElse(0);
 	}
 
 	@Test

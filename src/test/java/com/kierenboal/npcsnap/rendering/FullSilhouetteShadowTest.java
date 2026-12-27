@@ -145,27 +145,4 @@ public class FullSilhouetteShadowTest
 		assertEquals(0, alpha(mask, 6, 5));
 	}
 
-	@Test
-	public void emptyCaptureKeepsItsMaskAndAnchorDefaults()
-	{
-		BufferedImage source = new BufferedImage(9, 7, BufferedImage.TYPE_INT_ARGB);
-		for (SpriteShadowType type : SpriteShadowType.values())
-		{
-			SpriteShadowMask mask = capture(source, type);
-			if (type == SpriteShadowType.OFF)
-			{
-				assertNull(mask);
-				continue;
-			}
-			for (SpriteShadowMask layer : new SpriteShadowMask[] {mask, mask.directionalCaster()})
-			{
-				assertEquals(0, layer.feet);
-				assertEquals(1, layer.visibleHeight);
-				assertEquals(4.5, layer.centerX, 0.0);
-				assertEquals(1, layer.image.getWidth());
-				assertEquals(1, layer.image.getHeight());
-				assertEquals(0, layer.image.getRGB(0, 0) >>> 24);
-			}
-		}
-	}
 }

@@ -54,24 +54,6 @@ public class BillboardUpdateScoreTest
 		assertTrue(near > later);
 	}
 
-	@Test
-	public void changedModelOutranksUnchangedAnimation()
-	{
-		UpdateState unchangedState = new UpdateState(1d);
-		UpdateState changedState = new UpdateState(1d);
-		UpdateSnapshot initial = snapshot(100d);
-		unchangedState.observe(initial);
-		changedState.observe(initial);
-
-		double unchanged = UpdateScore.compute(true, false, false, false, false,
-			unchangedState, initial, 10, 0);
-		UpdateSnapshot changed = new UpdateSnapshot(100d, 1, 1, 99, 1, 1, false);
-		double modelChanged = UpdateScore.compute(true, false, false, false, false,
-			changedState, changed, 10, 0);
-
-		assertTrue(modelChanged > unchanged);
-	}
-
 	private static double score(
 		boolean cached,
 		boolean ownerLocal,

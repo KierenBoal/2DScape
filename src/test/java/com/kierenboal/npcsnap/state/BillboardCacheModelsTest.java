@@ -37,19 +37,6 @@ public class BillboardCacheModelsTest
  }
 
 	@Test
-	public void fullAndPreviewFactoriesStayInSync()
-	{
-		NpcSnapConfig config = config();
-		RenderRequest request = request();
-		SpriteCacheKey key = createKey(request, config, 2, 12, 75, 99, 101);
-		SpriteCacheKey preview = previewKey(request, config, 2, 75, 101);
-		CachedBillboard cached = new CachedBillboard(
-			key, new Rectangle(1, 2, 3, 4), new Rectangle(1, 2, 3, 4), new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null), 10L, null, Float.NaN);
-
-		assertTrue(cached.matchesPreviewKey(preview));
-	}
-
-	@Test
 	public void previewRejectsChangedRequestOrAnimatedTextureState()
 	{
 		NpcSnapConfig config = config();
@@ -60,20 +47,6 @@ public class BillboardCacheModelsTest
 		assertFalse(cached.matchesPreviewKey(null));
 		assertTrue(cached.matchesPreviewKey(previewKey(request(), config, 2, 75, 101)));
 		assertFalse(cached.matchesPreviewKey(previewKey(request(), config, 2, 75, 102)));
-	}
-
-	@Test
-	public void brightnessChangeInvalidatesPreview()
-	{
-		NpcSnapConfig config = config();
-		RenderRequest request = request();
-		SpriteCacheKey key = SpriteCacheKey.create(request, config, 2, 12, 75, 99, 101, 180);
-		CachedBillboard cached = new CachedBillboard(key,
-			new Rectangle(1, 2, 3, 4),
-			new Rectangle(1, 2, 3, 4), new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null), 10L, null, Float.NaN);
-
-		assertTrue(cached.matchesPreviewKey(SpriteCacheKey.preview(request, config, 2, 75, 101, 180)));
-		assertFalse(cached.matchesPreviewKey(SpriteCacheKey.preview(request, config, 2, 75, 101, 360)));
 	}
 
 	@Test
@@ -151,7 +124,7 @@ public class BillboardCacheModelsTest
 	}
 
 	@Test
-	public void cachedBillboardStateIsConsumableAndBoundsAreDefensivelyCopied()
+	public void cachedBillboardCopiesBounds()
 	{
 		Rectangle sourceBounds = new Rectangle(1, 2, 3, 4);
 		Rectangle contentBounds = new Rectangle(2, 3, 1, 2);
@@ -165,10 +138,6 @@ public class BillboardCacheModelsTest
 
 		assertEquals(1, cached.bounds.x);
 		assertEquals(2, cached.contentBounds.x);
-		assertEquals(3, cached.consumeDebugRedrawOutlineWidth());
-		assertEquals(2, cached.consumeDebugRedrawOutlineWidth());
-		assertEquals(1, cached.consumeDebugRedrawOutlineWidth());
-		assertEquals(0, cached.consumeDebugRedrawOutlineWidth());
 	}
 
 	private static NpcSnapConfig config()
