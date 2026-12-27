@@ -1,72 +1,49 @@
 package com.kierenboal.npcsnap.rendering;
 
-public final class SpriteAngles
-{
-	public static final int LEGACY_FULL_CIRCLE = 2048;
-	public static final int BILLBOARD_FULL_CIRCLE = 16384;
-	public static final int CAMERA_FULL_CIRCLE = BILLBOARD_FULL_CIRCLE;
-	public static final int ACTOR_FULL_CIRCLE = LEGACY_FULL_CIRCLE;
-	public static final int PROJECTILE_FULL_CIRCLE = LEGACY_FULL_CIRCLE;
-	public static final int MAX_PITCH = angleToBillboardUnits(512, LEGACY_FULL_CIRCLE);
-	public static final int GROUND_ITEM_MIN_PITCH = angleToBillboardUnits(128, LEGACY_FULL_CIRCLE);
-	public static final int COMBAT_YAW = angleToBillboardUnits(512, LEGACY_FULL_CIRCLE);
-	public static final int OPPOSITE_COMBAT_YAW = angleToBillboardUnits(1536, LEGACY_FULL_CIRCLE);
+import static java.lang.Math.*;
 
-	private SpriteAngles()
-	{
-	}
+@lombok.experimental.UtilityClass
+public class SpriteAngles {
+    public final int LEGACY_FULL_CIRCLE = 2048;
+    public final int BILLBOARD_FULL_CIRCLE = 16384;
+    public final int CAMERA_FULL_CIRCLE = BILLBOARD_FULL_CIRCLE;
+    public final int ACTOR_FULL_CIRCLE = LEGACY_FULL_CIRCLE;
+    public final int PROJECTILE_FULL_CIRCLE = LEGACY_FULL_CIRCLE;
+    public final int MAX_PITCH = angleToBillboardUnits(512, LEGACY_FULL_CIRCLE);
+    public final int GROUND_ITEM_MIN_PITCH = angleToBillboardUnits(128, LEGACY_FULL_CIRCLE);
+    public final int COMBAT_YAW = angleToBillboardUnits(512, LEGACY_FULL_CIRCLE);
+    public final int OPPOSITE_COMBAT_YAW = angleToBillboardUnits(1536, LEGACY_FULL_CIRCLE);
 
-	public static int angleToBillboardUnits(int angle, int sourceFullCircle)
-	{
-		int sourceUnits = Math.max(1, sourceFullCircle);
-		int normalized = Math.floorMod(angle, sourceUnits);
-		return Math.floorMod((int) Math.round((normalized * (double) BILLBOARD_FULL_CIRCLE) / sourceUnits), BILLBOARD_FULL_CIRCLE);
-	}
+    public int angleToBillboardUnits(int angle, int sourceFullCircle){
+        int sourceUnits = max(1, sourceFullCircle);
+        int normalized = floorMod(angle, sourceUnits);
+        return floorMod((int)round(normalized*(double)BILLBOARD_FULL_CIRCLE/sourceUnits), BILLBOARD_FULL_CIRCLE);
+    }
 
-	public static int combatYaw(int rawRelativeYaw)
-	{
-		int normalized = Math.floorMod(rawRelativeYaw, BILLBOARD_FULL_CIRCLE);
-		int combatDistance = jauDistance(normalized, COMBAT_YAW);
-		int oppositeDistance = jauDistance(normalized, OPPOSITE_COMBAT_YAW);
-		return combatDistance <= oppositeDistance ? COMBAT_YAW : OPPOSITE_COMBAT_YAW;
-	}
+    public int combatYaw(int rawRelativeYaw){
+        // The two combat directions are at quarter turns. Both ties favor COMBAT_YAW.
+        return floorMod(rawRelativeYaw, BILLBOARD_FULL_CIRCLE) <= BILLBOARD_FULL_CIRCLE/2
+            ? COMBAT_YAW : OPPOSITE_COMBAT_YAW;
+    }
 
-	public static int snapJauByAngles(int jau, int angleCount)
-	{
-		int clampedAngleCount = Math.max(1, angleCount);
-		int step = Math.max(1, BILLBOARD_FULL_CIRCLE / clampedAngleCount);
-		int normalized = Math.floorMod(jau, BILLBOARD_FULL_CIRCLE);
-		return Math.floorMod(((normalized + (step / 2)) / step) * step, BILLBOARD_FULL_CIRCLE);
-	}
+    public int snapJauByAngles(int jau, int angleCount){
+        int step = max(1, BILLBOARD_FULL_CIRCLE/max(1, angleCount));
+        int normalized = floorMod(jau, BILLBOARD_FULL_CIRCLE);
+        return floorMod((normalized + step/2) / step*step, BILLBOARD_FULL_CIRCLE);
+    }
 
-	public static int snapPitchByAngles(int pitch, int minPitch, int angleCount)
-	{
-		int clampedMinPitch = Math.max(0, Math.min(minPitch, MAX_PITCH));
-		int clampedPitch = Math.max(clampedMinPitch, Math.min(pitch, MAX_PITCH));
-		int clampedAngleCount = Math.max(1, angleCount);
-		int pitchRange = Math.max(1, MAX_PITCH - clampedMinPitch);
-		if (clampedAngleCount == 1)
-		{
-			return clampedMinPitch;
-		}
+    public int snapPitchByAngles(int pitch, int minPitch, int angleCount){
+        int minimum = max(0, min(minPitch, MAX_PITCH));
+        int limitedPitch = max(minimum, min(pitch, MAX_PITCH));
+        int steps = max(1, angleCount);
+        int pitchRange = max(1, MAX_PITCH - minimum);
+        if(steps == 1) return minimum;
 
-		int snappedIndex = Math.max(0, Math.min(clampedAngleCount - 1, ((clampedPitch - clampedMinPitch) * clampedAngleCount) / pitchRange));
-		if (snappedIndex == 0)
-		{
-			return clampedMinPitch;
-		}
-		if (snappedIndex == clampedAngleCount - 1)
-		{
-			return MAX_PITCH;
-		}
+        int snappedIndex = max(0, min(steps-1, (limitedPitch - minimum) * steps/pitchRange));
+        if(snappedIndex == 0) return minimum;
+        if(snappedIndex == steps-1) return MAX_PITCH;
 
-		int snappedPitch = clampedMinPitch + (int) Math.round(((snappedIndex + 0.5d) * pitchRange) / clampedAngleCount);
-		return Math.max(clampedMinPitch, Math.min(MAX_PITCH, snappedPitch));
-	}
-
-	private static int jauDistance(int a, int b)
-	{
-		int distance = Math.abs(Math.floorMod(a, BILLBOARD_FULL_CIRCLE) - Math.floorMod(b, BILLBOARD_FULL_CIRCLE));
-		return Math.min(distance, BILLBOARD_FULL_CIRCLE - distance);
-	}
+        int snappedPitch = minimum + (int)round((snappedIndex + 0.5) * pitchRange/steps);
+        return max(minimum, min(MAX_PITCH, snappedPitch));
+    }
 }

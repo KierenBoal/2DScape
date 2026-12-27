@@ -1,15 +1,7 @@
 package com.kierenboal.npcsnap.rendering;
 
-import lombok.RequiredArgsConstructor;
-
-@RequiredArgsConstructor
-public final class TextureUvs
-{
-	public final float u0;
-	public final float v0;
-	public final float u1;
-	public final float v1;
-	public final float u2;
-	public final float v2;
+@lombok.RequiredArgsConstructor
+public final class TextureUvs {
+    public final float u0, v0, u1, v1, u2, v2;
 }
 

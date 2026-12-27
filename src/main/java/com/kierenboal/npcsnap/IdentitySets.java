@@ -1,25 +1,16 @@
 package com.kierenboal.npcsnap;
 
-import java.util.Collection;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Set;
+import java.util.*;
 
-public final class IdentitySets
-{
-	private IdentitySets()
-	{
-	}
+@lombok.experimental.UtilityClass
+public class IdentitySets {
+    public <T> Set<T> create(){
+        return Collections.newSetFromMap(new IdentityHashMap<>());
+    }
 
-	public static <T> Set<T> create()
-	{
-		return Collections.newSetFromMap(new IdentityHashMap<>());
-	}
-
-	public static <T> Set<T> copyOf(Collection<? extends T> source)
-	{
-		Set<T> copy = create();
-		copy.addAll(source);
-		return copy;
-	}
+    public <T> Set<T> copyOf(Collection<? extends T> source){
+        Set<T> copy = create();
+        copy.addAll(source);
+        return copy;
+    }
 }

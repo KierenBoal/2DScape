@@ -1,59 +1,39 @@
 package com.kierenboal.npcsnap.occlusion;
 
-import com.kierenboal.npcsnap.rendering.CanvasPoint;
-import com.kierenboal.npcsnap.rendering.SceneProjection;
-import com.kierenboal.npcsnap.rendering.RenderRequest;
+import com.kierenboal.npcsnap.rendering.*;
 import com.kierenboal.npcsnap.targeting.SceneTiles;
 import net.runelite.api.*;
-import net.runelite.api.coords.LocalPoint;
 
 /** Clips submerged NPC pixels against their tile surface without changing sprite placement. */
-public final class NpcSurfaceClip
-{
-	private NpcSurfaceClip()
-	{
-	}
+@lombok.experimental.UtilityClass
+public class NpcSurfaceClip {
+    public int firstOccludedRow(Client client, SceneProjection depthCalculator, RenderRequest request){
+        if(request == null || !(request.renderable instanceof NPC) || request.model == null || request.localPoint == null)
+            return Integer.MAX_VALUE;
+        var model = request.model;
+        model.calculateBoundsCylinder();
+        return firstOccludedRow(client, depthCalculator, request, model.getBottomY());
+    }
 
-	public static int firstOccludedRow(Client client, SceneProjection depthCalculator, RenderRequest request)
-	{
-		if (request == null || !(request.renderable instanceof NPC) || request.model == null || request.localPoint == null)
-		{
-			return Integer.MAX_VALUE;
-		}
-		Model model = request.model;
-		model.calculateBoundsCylinder();
-		return firstOccludedRow(client, depthCalculator, request, model.getBottomY());
-	}
-
-	public static int firstOccludedRow(Client client, SceneProjection depthCalculator,
-		RenderRequest request, int bottomY)
-	{
-		if (!(request.renderable instanceof NPC) || request.localPoint == null || bottomY <= request.verticalOffset)
-		{
-			return Integer.MAX_VALUE;
-		}
-		NPC npc = (NPC) request.renderable;
-		WorldView view = npc.getWorldView();
-		LocalPoint location = request.localPoint;
-		// Nested actors stand on their own deck, not the top-level sea surface.
-		if (view == null || !view.isTopLevel() || view != client.getTopLevelWorldView()
-			|| view.getScene() == null || !view.contains(location))
-		{
-			return Integer.MAX_VALUE;
-		}
-		int plane = request.plane;
-		Tile tile = SceneTiles.at(view.getScene().getTiles(), plane, location.getSceneX(), location.getSceneY());
-		if (tile == null || (tile.getSceneTilePaint() == null && tile.getSceneTileModel() == null))
-		{
-			return Integer.MAX_VALUE;
-		}
-		// The surface stays at the tile height, independently of animation depth
-		// and of the cached sprite's height, pitch, padding or position.
-		CanvasPoint surface = depthCalculator.projectCanvasPoint(location, plane, 0);
-		if (surface == null || !Double.isFinite(surface.y))
-		{
-			return Integer.MAX_VALUE;
-		}
-		return (int) Math.floor(surface.y + 0.5d);
-	}
+    public int firstOccludedRow(Client client, SceneProjection depthCalculator,
+        RenderRequest request, int bottomY){
+        if(!(request.renderable instanceof NPC) || request.localPoint == null || bottomY <= request.verticalOffset)
+            return Integer.MAX_VALUE;
+        var npc = (NPC) request.renderable;
+        var view = npc.getWorldView();
+        var location = request.localPoint;
+        // Nested actors stand on their own deck, not the top-level sea surface.
+        if(view == null || !view.isTopLevel() || view != client.getTopLevelWorldView()
+            || view.getScene() == null || !view.contains(location))
+            return Integer.MAX_VALUE;
+        int plane = request.plane;
+        Tile tile = SceneTiles.at(view.getScene().getTiles(), plane, location.getSceneX(), location.getSceneY());
+        if(tile == null || (tile.getSceneTilePaint() == null && tile.getSceneTileModel() == null))
+            return Integer.MAX_VALUE;
+        // The surface stays at the tile height, independently of animation depth
+        // and of the cached sprite's height, pitch, padding or position.
+        var surface = depthCalculator.projectCanvasPoint(location, plane, 0);
+        if(surface == null || !Double.isFinite(surface.y)) return Integer.MAX_VALUE;
+        return (int)Math.floor(surface.y + 0.5);
+    }
 }

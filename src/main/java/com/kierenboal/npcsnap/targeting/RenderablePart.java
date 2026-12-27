@@ -1,22 +1,16 @@
 package com.kierenboal.npcsnap.targeting;
 
-import lombok.RequiredArgsConstructor;
 import net.runelite.api.Renderable;
 import net.runelite.api.coords.LocalPoint;
 
-@RequiredArgsConstructor
-public final class RenderablePart
-{
-	public final Renderable renderable;
-	public final LocalPoint localPoint;
-	public final int plane;
-	public final int worldHeight;
-	public final int modelOrientation;
+@lombok.RequiredArgsConstructor
+public final class RenderablePart {
+    public final Renderable renderable;
+    public final LocalPoint localPoint;
+    public final int plane, worldHeight, modelOrientation;
 
-	public RenderablePart(Renderable renderable, LocalPoint localPoint, int plane, int worldHeight)
-	{
-		this(renderable, localPoint, plane, worldHeight, 0);
-	}
-
+    public RenderablePart(Renderable entity, LocalPoint point, int plane, int worldHeight){
+        this(entity, point, plane, worldHeight, 0);
+    }
 }
 

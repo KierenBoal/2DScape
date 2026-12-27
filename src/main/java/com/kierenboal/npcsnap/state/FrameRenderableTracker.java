@@ -10,76 +10,54 @@ import java.util.Set;
  * sets therefore need a small, explicit critical section around both writes
  * and frame rollover.</p>
  */
-public final class FrameRenderableTracker<T>
-{
-	private final Object lock = new Object();
-	private Set<T> current = IdentitySets.create();
-	private Set<T> previous = IdentitySets.create();
+public final class FrameRenderableTracker<T> {
+    private final Object lock = new Object();
+    private Set<T> current = IdentitySets.create();
+    private Set<T> previous = IdentitySets.create();
 
-	public void record(T renderable)
-	{
-		if (renderable == null)
-		{
-			return;
-		}
+    public void record(T entity){
+        if(entity == null) return;
 
-		synchronized (lock)
-		{
-			current.add(renderable);
-		}
-	}
+        synchronized(lock){
+            current.add(entity);
+        }
+    }
 
-	public void clear()
-	{
-		synchronized (lock)
-		{
-			current.clear();
-			previous.clear();
-		}
-	}
+    public void clear(){
+        synchronized(lock){
+            current.clear();
+            previous.clear();
+        }
+    }
 
-	public void advanceFrame()
-	{
-		synchronized (lock)
-		{
-			Set<T> oldPrevious = previous;
-			previous = current;
-			current = oldPrevious;
-			current.clear();
-		}
-	}
+    public void advanceFrame(){
+        synchronized(lock){
+            Set<T> oldPrevious = previous;
+            previous = current;
+            current = oldPrevious;
+            current.clear();
+        }
+    }
 
-	public boolean containsCurrent(T renderable)
-	{
-		if (renderable == null)
-		{
-			return false;
-		}
+    public boolean containsCurrent(T entity){
+        if(entity == null) return false;
 
-		synchronized (lock)
-		{
-			return current.contains(renderable);
-		}
-	}
+        synchronized(lock){
+            return current.contains(entity);
+        }
+    }
 
-	public boolean containsPrevious(T renderable)
-	{
-		if (renderable == null)
-		{
-			return false;
-		}
+    public boolean containsPrevious(T entity){
+        if(entity == null) return false;
 
-		synchronized (lock)
-		{
-			return previous.contains(renderable);
-		}
-	}
+        synchronized(lock){
+            return previous.contains(entity);
+        }
+    }
 
-	public Set<T> previousSnapshot()
-	{
-		synchronized (lock)
-		{
-			return IdentitySets.copyOf(previous);
-		}
-	}
+    public Set<T> previousSnapshot(){
+        synchronized(lock){
+            return IdentitySets.copyOf(previous);
+        }
+    }
 }

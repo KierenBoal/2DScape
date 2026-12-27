@@ -1,81 +1,67 @@
 package com.kierenboal.npcsnap.state;
 
+import static java.util.Collections.*;
 import com.kierenboal.npcsnap.IdentitySets;
-import java.util.Collections;
-import java.util.Set;
-import net.runelite.api.Renderable;
-import net.runelite.api.TileObject;
+import java.util.*;
+import net.runelite.api.*;
 
-public final class SpriteVisibility
-{
-	public final Set<Renderable> activeBillboards = IdentitySets.create();
-	public final Set<Renderable> suppressedRenderables = IdentitySets.create();
-	public final Set<TileObject> activeTileObjects = IdentitySets.create();
+public final class SpriteVisibility {
+    public final Set<Renderable> activeBillboards = IdentitySets.create();
+    public final Set<Renderable> suppressedRenderables = IdentitySets.create();
+    public final Set<TileObject> activeTileObjects = IdentitySets.create();
 
-	private volatile Set<Renderable> activeBillboardSnapshot = Collections.emptySet();
-	private volatile Set<Renderable> suppressedRenderableSnapshot = Collections.emptySet();
-	private volatile Set<TileObject> activeTileObjectSnapshot = Collections.emptySet();
-	private volatile Set<Renderable> drawableActor2dSnapshot = Collections.emptySet();
+    private volatile Set<Renderable> activeSnapshot = emptySet();
+    private volatile Set<Renderable> hiddenSnapshot = emptySet();
+    private volatile Set<TileObject> tileSnapshot = emptySet();
+    private volatile Set<Renderable> actorSnapshot = emptySet();
 
-	public void clearSelections()
-	{
-		activeBillboards.clear();
-		suppressedRenderables.clear();
-		activeTileObjects.clear();
-	}
+    public void clearSelections(){
+        activeBillboards.clear();
+        suppressedRenderables.clear();
+        activeTileObjects.clear();
+    }
 
-	public void clearSnapshots()
-	{
-		activeBillboardSnapshot = Collections.emptySet();
-		suppressedRenderableSnapshot = Collections.emptySet();
-		activeTileObjectSnapshot = Collections.emptySet();
-		drawableActor2dSnapshot = Collections.emptySet();
-	}
+    public void clearSnapshots(){
+        activeSnapshot = emptySet();
+        hiddenSnapshot = emptySet();
+        tileSnapshot = emptySet();
+        actorSnapshot = emptySet();
+    }
 
-	public void publishSnapshots()
-	{
-		activeBillboardSnapshot = updatedSnapshot(activeBillboards, activeBillboardSnapshot);
-		suppressedRenderableSnapshot = updatedSnapshot(suppressedRenderables, suppressedRenderableSnapshot);
-		activeTileObjectSnapshot = updatedSnapshot(activeTileObjects, activeTileObjectSnapshot);
-	}
+    public void publishSnapshots(){
+        activeSnapshot = updatedSnapshot(activeBillboards, activeSnapshot);
+        hiddenSnapshot = updatedSnapshot(suppressedRenderables, hiddenSnapshot);
+        tileSnapshot = updatedSnapshot(activeTileObjects, tileSnapshot);
+    }
 
-	public boolean shouldHideRenderable(Renderable renderable, boolean clientThread)
-	{
-		return clientThread
-			? activeBillboards.contains(renderable) || suppressedRenderables.contains(renderable)
-			: activeBillboardSnapshot.contains(renderable) || suppressedRenderableSnapshot.contains(renderable);
-	}
+    public boolean shouldHideRenderable(Renderable entity, boolean clientThread){
+        return clientThread
+            ? activeBillboards.contains(entity) || suppressedRenderables.contains(entity)
+            : activeSnapshot.contains(entity) || hiddenSnapshot.contains(entity);
+    }
 
-	public boolean hasActiveBillboard(Renderable renderable, boolean clientThread)
-	{
-		return clientThread ? activeBillboards.contains(renderable) : activeBillboardSnapshot.contains(renderable);
-	}
+    public boolean hasActiveBillboard(Renderable entity, boolean clientThread){
+        return clientThread ? activeBillboards.contains(entity) : activeSnapshot.contains(entity);
+    }
 
-	public boolean hadDrawableActor2dBillboard(Renderable renderable)
-	{
-		return drawableActor2dSnapshot.contains(renderable);
-	}
+    public boolean hadDrawableActor2dBillboard(Renderable entity){ return actorSnapshot.contains(entity); }
 
-	public void publishDrawableActor2d(Set<Renderable> renderables)
-	{
-		drawableActor2dSnapshot = IdentitySets.copyOf(renderables);
-	}
+    public void publishDrawableActor2d(Set<Renderable> renderables){
+        actorSnapshot = IdentitySets.copyOf(renderables);
+    }
 
-	public boolean hasActiveTileObject(TileObject tileObject, boolean clientThread)
-	{
-		return clientThread ? activeTileObjects.contains(tileObject) : activeTileObjectSnapshot.contains(tileObject);
-	}
+    public boolean hasActiveTileObject(TileObject object, boolean clientThread){
+        return clientThread ? activeTileObjects.contains(object) : tileSnapshot.contains(object);
+    }
 
-	public void clearActiveTileObjects()
-	{
-		activeTileObjects.clear();
-		activeTileObjectSnapshot = Collections.emptySet();
-	}
+    public void clearActiveTileObjects(){
+        activeTileObjects.clear();
+        tileSnapshot = emptySet();
+    }
 
-	private static <T> Set<T> updatedSnapshot(Set<T> source, Set<T> currentSnapshot)
-	{
-		return source.size() == currentSnapshot.size() && currentSnapshot.containsAll(source)
-			? currentSnapshot
-			: IdentitySets.copyOf(source);
-	}
+    private static <T> Set<T> updatedSnapshot(Set<T> source, Set<T> previous){
+        return source.size() == previous.size() && previous.containsAll(source)
+            ? previous
+            : IdentitySets.copyOf(source);
+    }
 }

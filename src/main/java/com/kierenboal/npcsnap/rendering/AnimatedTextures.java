@@ -1,107 +1,63 @@
 package com.kierenboal.npcsnap.rendering;
 
-import net.runelite.api.Actor;
-import net.runelite.api.Player;
-import net.runelite.api.PlayerComposition;
-import net.runelite.api.Texture;
-import net.runelite.api.gameval.ItemID;
+import net.runelite.api.*;
+import static net.runelite.api.gameval.ItemID.*;
 import net.runelite.api.kit.KitType;
 
-public final class AnimatedTextures
-{
-	private static final float ANIMATED_TEXTURE_V_SCROLL_PER_SECOND = -0.25f;
-	private static final int[] ANIMATED_TEXTURE_IDS = {
-		ItemID.TZHAAR_CAPE_FIRE,
-		ItemID.TZHAAR_CAPE_FIRE_DUMMY,
-		ItemID.TZHAAR_CAPE_FIRE_TROUVER,
-		ItemID.TZHAAR_CAPE_FIRE_BROKEN,
-		ItemID.INFERNAL_CAPE,
-		ItemID.INFERNAL_CAPE_DUMMY,
-		ItemID.INFERNAL_CAPE_TROUVER,
-		ItemID.INFERNAL_CAPE_BROKEN,
-		ItemID.BR_INFERNAL_CAPE
-	};
+@lombok.experimental.UtilityClass
+public class AnimatedTextures {
+    private final float ANIMATED_TEXTURE_V_SCROLL_PER_SECOND = -0.25f;
+    private final int[] ANIMATED_TEXTURE_IDS = {
+        TZHAAR_CAPE_FIRE, TZHAAR_CAPE_FIRE_DUMMY,
+        TZHAAR_CAPE_FIRE_TROUVER, TZHAAR_CAPE_FIRE_BROKEN,
+        INFERNAL_CAPE, INFERNAL_CAPE_DUMMY,
+        INFERNAL_CAPE_TROUVER, INFERNAL_CAPE_BROKEN,
+        BR_INFERNAL_CAPE
+    };
 
-	private AnimatedTextures()
-	{
-	}
+    public int findAnimatedTextureId(Actor actor){
+        if(!(actor instanceof Player)) return -1;
 
-	public static int findAnimatedTextureId(Actor actor)
-	{
-		if (!(actor instanceof Player))
-		{
-			return -1;
-		}
+        var composition = ((Player) actor).getPlayerComposition();
+        if(composition == null) return -1;
 
-		PlayerComposition composition = ((Player) actor).getPlayerComposition();
-		if (composition == null)
-		{
-			return -1;
-		}
+        int capeId = normalizeEquipmentItemId(composition.getEquipmentId(KitType.CAPE));
+        if(isAnimatedTextureId(capeId)) return capeId;
 
-		int capeId = normalizeEquipmentItemId(composition.getEquipmentId(KitType.CAPE));
-		if (isAnimatedTextureId(capeId))
-		{
-			return capeId;
-		}
+        int[] equipmentIds = composition.getEquipmentIds();
+        if(equipmentIds == null) return -1;
 
-		int[] equipmentIds = composition.getEquipmentIds();
-		if (equipmentIds == null)
-		{
-			return -1;
-		}
+        for(int equipmentId : equipmentIds){
+            int normalizedId = normalizeEquipmentItemId(equipmentId);
+            if(isAnimatedTextureId(normalizedId)) return normalizedId;
+        }
 
-		for (int equipmentId : equipmentIds)
-		{
-			int normalizedId = normalizeEquipmentItemId(equipmentId);
-			if (isAnimatedTextureId(normalizedId))
-			{
-				return normalizedId;
-			}
-		}
+        return -1;
+    }
 
-		return -1;
-	}
+    public boolean isAnimatedTextureId(int textureId){
+        for(int animatedTextureId : ANIMATED_TEXTURE_IDS) if(animatedTextureId == textureId) return true;
 
-	public static boolean isAnimatedTextureId(int textureId)
-	{
-		for (int animatedTextureId : ANIMATED_TEXTURE_IDS)
-		{
-			if (animatedTextureId == textureId)
-			{
-				return true;
-			}
-		}
+        return false;
+    }
 
-		return false;
-	}
+    public float vOffset(long now, Texture texture){
+        double speedMultiplier = texture != null && texture.getAnimationSpeed() > 0
+            ? texture.getAnimationSpeed()
+            : 1d;
+        double offset = now/1000d*ANIMATED_TEXTURE_V_SCROLL_PER_SECOND*speedMultiplier;
+        return (float)SpriteGeometry.wrapUnit(offset);
+    }
 
-	public static float vOffset(long nowMillis, Texture texture)
-	{
-		double speedMultiplier = texture != null && texture.getAnimationSpeed() > 0
-			? texture.getAnimationSpeed()
-			: 1.0d;
-		double offset = (nowMillis / 1000.0d) * ANIMATED_TEXTURE_V_SCROLL_PER_SECOND * speedMultiplier;
-		return (float) SpriteGeometry.wrapUnit(offset);
-	}
+    public int offsetStateHash(int textureId, long now){
+        if(!isAnimatedTextureId(textureId)) return 0;
 
-	public static int offsetStateHash(int animatedTextureId, long nowMillis)
-	{
-		if (!isAnimatedTextureId(animatedTextureId))
-		{
-			return 0;
-		}
+        return Float.floatToIntBits(vOffset(now, null));
+    }
 
-		return Float.floatToIntBits(vOffset(nowMillis, null));
-	}
+    private int normalizeEquipmentItemId(int equipmentId){
+        if(equipmentId >= PlayerComposition.ITEM_OFFSET) return equipmentId - PlayerComposition.ITEM_OFFSET;
 
-	private static int normalizeEquipmentItemId(int equipmentId)
-	{
-		if (equipmentId >= PlayerComposition.ITEM_OFFSET)
-		{
-			return equipmentId - PlayerComposition.ITEM_OFFSET;
-		}
-
-		return equipmentId;
-	}
+        return equipmentId;
+    }
 }

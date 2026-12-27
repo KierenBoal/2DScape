@@ -1,50 +1,31 @@
 package com.kierenboal.npcsnap.rendering;
 
-public final class RenderQuality
-{
-	public static final double MIN_RENDER_QUALITY = 0.01d;
+import static java.lang.Math.*;
 
-	private RenderQuality()
-	{
-	}
+@lombok.experimental.UtilityClass
+public class RenderQuality {
+    public final double MIN_RENDER_QUALITY = 0.01;
 
-	public static double fromPercent(double qualityPercent)
-	{
-		return clamp(qualityPercent / 100.0d);
-	}
+    public double fromPercent(double qualityPercent){ return clamp(qualityPercent/100d); }
 
-	public static double clamp(double qualityScale)
-	{
-		return Math.max(MIN_RENDER_QUALITY, Math.min(1.0d, qualityScale));
-	}
+    public double clamp(double quality){ return max(MIN_RENDER_QUALITY, min(1d, quality)); }
 
-	public static int key(double qualityScale)
-	{
-		return (int) Math.round(clamp(qualityScale) * 10_000.0d);
-	}
+    public int key(double quality){ return (int)round(clamp(quality) * 10_000.0d); }
 
-	public static int rasterSafePadding(int sourcePadding, double qualityScale)
-	{
-		if (sourcePadding <= 0)
-		{
-			return 0;
-		}
+    public int rasterSafePadding(int sourcePadding, double quality){
+        if(sourcePadding <= 0) return 0;
 
-		return Math.max(sourcePadding, (int) Math.ceil(sourcePadding / clamp(qualityScale)));
-	}
+        return max(sourcePadding, (int)ceil(sourcePadding/clamp(quality)));
+    }
 
-	public static double seededScale(double fullQualityScale, int nearPriorityIndex, int maxUpdatesPerFrame)
-	{
-		int updatesPerFrame = Math.max(1, maxUpdatesPerFrame);
-		int maxBootstrapEntries = updatesPerFrame * 3;
-		int clampedPriorityIndex = Math.min(Math.max(0, nearPriorityIndex), Math.max(0, maxBootstrapEntries - 1));
-		int qualityTier = clampedPriorityIndex / updatesPerFrame;
-		double seededQualityScale = clamp(fullQualityScale);
-		for (int i = 0; i < qualityTier; i++)
-		{
-			seededQualityScale *= 0.5d;
-		}
+    public double seededScale(double fullQualityScale, int nearPriorityIndex, int maxUpdatesPerFrame){
+        int updatesPerFrame = max(1, maxUpdatesPerFrame);
+        int maxBootstrapEntries = updatesPerFrame*3;
+        int clampedPriorityIndex = min(max(0, nearPriorityIndex), max(0, maxBootstrapEntries-1));
+        int qualityTier = clampedPriorityIndex/updatesPerFrame;
+        double seededQualityScale = clamp(fullQualityScale);
+        for(int i=0; i<qualityTier; i++) seededQualityScale *= 0.5;
 
-		return clamp(seededQualityScale);
-	}
+        return clamp(seededQualityScale);
+    }
 }
