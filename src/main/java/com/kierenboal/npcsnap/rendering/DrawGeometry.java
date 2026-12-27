@@ -1,6 +1,7 @@
 package com.kierenboal.npcsnap.rendering;
 
 import static java.lang.Math.*;
+import static java.lang.Double.isFinite;
 
 import java.awt.*;
 import net.runelite.api.Point;
@@ -42,9 +43,9 @@ public final class DrawGeometry {
     public static DrawGeometry sheared(
         Rectangle bounds, double centerX, double contentTopY, double contentBottomY,
         double topShear, double bottomShear){
-        if(bounds == null || bounds.isEmpty() || !Double.isFinite(centerX) || !Double.isFinite(contentTopY)
-            || !Double.isFinite(contentBottomY) || contentBottomY <= contentTopY
-            || !Double.isFinite(topShear) || !Double.isFinite(bottomShear))
+        if(bounds == null || bounds.isEmpty() || !isFinite(centerX) || !isFinite(contentTopY)
+            || !isFinite(contentBottomY) || contentBottomY <= contentTopY
+            || !isFinite(topShear) || !isFinite(bottomShear))
             return rectangular(bounds);
         return new DrawGeometry(
             bounds, centerX, contentTopY, contentBottomY, topShear, bottomShear);
@@ -62,7 +63,7 @@ public final class DrawGeometry {
     public static DrawGeometry actorSkew(
         Rectangle drawBounds, Rectangle bounds, Rectangle contentBounds, double slope){
         if(drawBounds == null || bounds == null || bounds.isEmpty()
-            || contentBounds == null || contentBounds.isEmpty() || !Double.isFinite(slope))
+            || contentBounds == null || contentBounds.isEmpty() || !isFinite(slope))
             return rectangular(drawBounds);
 
         double scaleX = drawBounds.width/(double)bounds.width;
@@ -80,8 +81,8 @@ public final class DrawGeometry {
 
     public double offsetAt(double canvasY){
         if(!isSheared()) return 0d;
-        double fractionFromTop = (canvasY - contentTopY) / (contentBottomY - contentTopY);
-        return topShear + (bottomShear - topShear) * fractionFromTop;
+        double fraction = (canvasY - contentTopY) / (contentBottomY - contentTopY);
+        return topShear + (bottomShear - topShear) * fraction;
     }
 
     public int sourceXAt(int canvasX, int canvasY, int width){
@@ -112,28 +113,19 @@ public final class DrawGeometry {
 
     public Polygon polygon(){
         if(projectedQuad != null) return projectedQuad.polygon();
-        int topY = unskewedBounds.y;
-        int bottomY = unskewedBounds.y + unskewedBounds.height;
-        int topOffset = (int)round(offsetAt(topY));
-        int bottomOffset = (int)round(offsetAt(bottomY));
-        return new Polygon(
-            new int[] {
-                unskewedBounds.x + topOffset,
-                unskewedBounds.x + unskewedBounds.width + topOffset,
-                unskewedBounds.x + unskewedBounds.width + bottomOffset,
-                unskewedBounds.x + bottomOffset
-            },
-            new int[] {topY, topY, bottomY, bottomY},
-            4);
+        var rect = unskewedBounds;
+        int top = rect.y, bottom = top + rect.height;
+        int left = rect.x + (int)round(offsetAt(top));
+        int lowerLeft = rect.x + (int)round(offsetAt(bottom));
+        return new Polygon(new int[] {left, left + rect.width, lowerLeft + rect.width, lowerLeft},
+            new int[] {top, top, bottom, bottom}, 4);
     }
 
     private Rectangle enclosingBounds(){
-        double topOffset = offsetAt(unskewedBounds.y);
-        double bottomOffset = offsetAt(unskewedBounds.y + unskewedBounds.height);
-        double minimumOffset = min(topOffset, bottomOffset);
-        double maximumOffset = max(topOffset, bottomOffset);
-        int left = (int)floor(unskewedBounds.x + minimumOffset);
-        int right = (int)ceil(unskewedBounds.x + unskewedBounds.width + maximumOffset);
-        return new Rectangle(left, unskewedBounds.y, max(1, right - left), unskewedBounds.height);
+        var rect = unskewedBounds;
+        double top = offsetAt(rect.y), bottom = offsetAt(rect.y + rect.height);
+        int left = (int)floor(rect.x + min(top, bottom));
+        int right = (int)ceil(rect.x + rect.width + max(top, bottom));
+        return new Rectangle(left, rect.y, max(1, right-left), rect.height);
     }
 }

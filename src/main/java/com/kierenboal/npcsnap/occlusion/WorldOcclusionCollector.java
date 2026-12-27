@@ -199,7 +199,6 @@ public final class WorldOcclusionCollector {
     // Reused per renderable part: shared vertices are projected only once.
     double[][] cameraVertices = new double[0][3];
     final double[] boundsCamera = new double[3];
-    final double[][] triangleInput = new double[3][];
     final double[] clipVertex = new double[3];
     final long[] triangleScreen = new long[4];
     final double[] triangleDepth = new double[4];
@@ -218,10 +217,9 @@ public final class WorldOcclusionCollector {
     boolean[] visibleFaces = new boolean[0];
     final IdentityHashMap<Renderable, SceneryModelSnapshot> capturedModels = new IdentityHashMap<>();
     final IdentityHashMap<Renderable, Model> frameModels = new IdentityHashMap<>();
-    int debugTerrainTilesConsidered, debugRoofSurfacesHidden, debugSceneObjectsConsidered;
-    int debugSceneObjectsAccepted, debugTerrainTilesRejectedByBroadPhase;
-    int debugSceneObjectsRejectedByBroadPhase;
-    int debugLastLoggedCycle = Integer.MIN_VALUE;
+    int tilesTested, tilesCulled, roofsHidden;
+    int objectsTested, objectsAccepted, objectsCulled;
+    int lastLogCycle = Integer.MIN_VALUE;
     boolean logging;
     final List<String> acceptedSamples = new ArrayList<>();
     final List<String> rejectedSamples = new ArrayList<>();
@@ -333,27 +331,23 @@ public final class WorldOcclusionCollector {
         if(!logging) return;
 
         int cycle = client.getGameCycle();
-        if(debugLastLoggedCycle != Integer.MIN_VALUE && cycle - debugLastLoggedCycle < 30) return;
+        if(lastLogCycle != Integer.MIN_VALUE && cycle - lastLogCycle < 30) return;
 
-        debugLastLoggedCycle = cycle;
+        lastLogCycle = cycle;
         log.debug("Billboard adaptive occlusion {}", occlusionMask.drainDebugStats());
-        log.debug("Billboard renderer visibility {} roofSurfacesHidden={}", collectedVisibility, debugRoofSurfacesHidden);
+        log.debug("Billboard renderer visibility {} roofSurfacesHidden={}", collectedVisibility, roofsHidden);
         log.debug("Billboard projection {}", camera.projectionDebugState());
         log.debug("Billboard occlusion quality={} terrainTiles={} terrainBroadPhaseRejected={} sceneryCandidates={} sceneryAccepted={} sceneryBroadPhaseRejected={} cells={} activeRegions={} projectedVertices={} cutoutUvFaces={} acceptedScenery={} rejectedScenery={} depthSamples={}",
-            OcclusionQuality.normalize(config.billboardOcclusionQuality()), debugTerrainTilesConsidered,
-            debugTerrainTilesRejectedByBroadPhase, debugSceneObjectsConsidered, debugSceneObjectsAccepted,
-            debugSceneObjectsRejectedByBroadPhase, occlusionMask.coveredCellCount(), interest.rectangles().size(),
+            OcclusionQuality.normalize(config.billboardOcclusionQuality()), tilesTested,
+            tilesCulled, objectsTested, objectsAccepted,
+            objectsCulled, occlusionMask.coveredCellCount(), interest.rectangles().size(),
             projectedVertices, cutoutUvFaces, acceptedSamples, rejectedSamples, depthSamples);
     }
 
     private void clearDebugStats(){
         projectedVertices = cutoutUvFaces = 0;
-        debugTerrainTilesConsidered = 0;
-        debugRoofSurfacesHidden = 0;
-        debugSceneObjectsConsidered = 0;
-        debugSceneObjectsAccepted = 0;
-        debugTerrainTilesRejectedByBroadPhase = 0;
-        debugSceneObjectsRejectedByBroadPhase = 0;
+        tilesTested = roofsHidden = tilesCulled = 0;
+        objectsTested = objectsAccepted = objectsCulled = 0;
         acceptedSamples.clear();
         rejectedSamples.clear();
     }
@@ -434,16 +428,16 @@ public final class WorldOcclusionCollector {
 
     private void collectTerrain(Scene scene, TileCandidate candidate, int plane, boolean upper){
         var tile = candidate.tile;
-        debugTerrainTilesConsidered++;
+        tilesTested++;
         var geometry = terrainGeometry(tile);
         // Level ground on this floor contributes no terrain triangles to the mask.
         if(geometry == null || !geometry.hasBounds || (!upper && geometry.minHeight == geometry.maxHeight)) return;
         if(!collectionVisibility(scene, candidate, plane, false).accepted){
-            if(upper) debugRoofSurfacesHidden++;
+            if(upper) roofsHidden++;
             return;
         }
         if(geometry.triangles.size() >= 4 && !terrainBoundsVisible(geometry)){
-            debugTerrainTilesRejectedByBroadPhase++;
+            tilesCulled++;
             return;
         }
         TerrainSurface surface = null;
@@ -491,7 +485,7 @@ public final class WorldOcclusionCollector {
         // not just for its own pixels. Skip model and fallback hull checks alike.
         if(scenery.billboardedObjects.contains(tileObject)) return;
 
-        debugSceneObjectsConsidered++;
+        objectsTested++;
         boolean allowsFallback = nested() ? BoatOcclusionFilter.shouldCollect(tileObject.getId())
             : SceneryOcclusionFilter.isOccluder(tileObject);
         if(!allowsFallback && !hasAdditionalGpuMesh(tileObject, nativeGpu && !nested())){
@@ -522,7 +516,7 @@ public final class WorldOcclusionCollector {
         }
         int acceptedPart = sceneryBroadPhase(observed);
         if(acceptedPart == OUTSIDE_INTEREST){
-            debugSceneObjectsRejectedByBroadPhase++;
+            objectsCulled++;
             recordSample(rejectedSamples, tileObject, candidate, "broad-phase");
             return;
         }
@@ -542,7 +536,7 @@ public final class WorldOcclusionCollector {
         if(allowsFallback && !acceptedModelOccluder && !hasModelGeometry)
             acceptedFallback = collectFallback(tileObject, observed, scenery.quality);
         if(acceptedModelOccluder || acceptedFallback){
-            debugSceneObjectsAccepted++;
+            objectsAccepted++;
             recordSample(acceptedSamples, tileObject, candidate, "accepted");
         }
     }
@@ -1043,12 +1037,10 @@ public final class WorldOcclusionCollector {
             return 1 << 1;
         }
         if(a[2] < near && b[2] < near && c[2] < near) return 0;
-        triangleInput[0] = a;
-        triangleInput[1] = b;
-        triangleInput[2] = c;
+        double[] previous = c;
         for(int i=0; i<3; i++){
             int previousIndex = (i+2) % 3;
-            double[] previous = triangleInput[previousIndex], current = triangleInput[i];
+            double[] current = i == 0 ? a : i == 1 ? b : c;
             boolean previousInside = previous[2] >= near, inside = current[2] >= near;
             if(previousInside != inside){
                 double fraction = (near - previous[2]) / (current[2] - previous[2]);
@@ -1058,6 +1050,7 @@ public final class WorldOcclusionCollector {
                 addVertex(clipVertex, INVALID_CAMERA_POINT, previousIndex, i, fraction);
             }
             if(inside) addVertex(current, i == 0 ? pa : i == 1 ? pb : pc, i, i, 0);
+            previous = current;
         }
         int visible = 0;
         long first = triangleScreen[0];
@@ -1299,7 +1292,7 @@ public final class WorldOcclusionCollector {
         if(shape == null || shape.getBounds().isEmpty() || part == null || part.localPoint == null || part.renderable == null)
             return addOccluder(shape, flatDepth, source, owner);
         int baseHeight = resolved.baseHeight;
-        if(cameraInsideWorldBounds(part, resolved) || fallbackCrossesNearPlane(part, resolved)) return false;
+        if(unsafeFallback(part, resolved)) return false;
 
         int height = max(0, part.renderable.getModelHeight());
         Point basePoint = worldCanvas(part.localPoint.getX(), part.localPoint.getY(), baseHeight);
@@ -1339,59 +1332,31 @@ public final class WorldOcclusionCollector {
             : tileHeightAt(part.localPoint.getX(), part.localPoint.getY(), part.plane);
     }
 
-    private boolean fallbackCrossesNearPlane(RenderablePart part, SceneryPart resolved){
+    private boolean unsafeFallback(RenderablePart part, SceneryPart resolved){
         var geometry = resolved.geometry;
         boolean hasBounds = geometry != null && geometry.hasBounds();
-        float halfTile = BillboardConstants.LOCAL_TILE_SIZE/2f;
-        float minX = hasBounds ? geometry.minX : -halfTile, maxX = hasBounds ? geometry.maxX : halfTile;
-        float minZ = hasBounds ? geometry.minZ : -halfTile, maxZ = hasBounds ? geometry.maxZ : halfTile;
-        float minY = hasBounds ? geometry.minY : -max(1, part.renderable.getModelHeight());
-        float maxY = hasBounds ? geometry.maxY : 0;
-        int baseX = part.localPoint.getX(), baseY = part.localPoint.getY();
-        int orientation = part.modelOrientation;
+        double halfTile = BillboardConstants.LOCAL_TILE_SIZE/2d;
+        double minX = hasBounds ? geometry.minX : -halfTile, maxX = hasBounds ? geometry.maxX : halfTile;
+        double minY = hasBounds ? geometry.minY : -max(1, part.renderable.getModelHeight());
+        double maxY = hasBounds ? geometry.maxY : 0d;
+        double minZ = hasBounds ? geometry.minZ : -halfTile, maxZ = hasBounds ? geometry.maxZ : halfTile;
+        int baseX = part.localPoint.getX(), baseY = part.localPoint.getY(), orientation = part.modelOrientation;
+        // Child scene coordinates cannot be compared with the main camera.
+        if(!nested() && isCameraInsideWorldBounds(cameraX(), cameraY(), cameraZ(),
+            baseX, baseY, resolved.baseHeight, orientation, minX, maxX, minY, maxY, minZ, maxZ)) return true;
+
         double near = camera.sceneNearDepth();
         double[] point = terrainCamera[0];
         for(int i=0; i<8; i++){
-            float x = (i & 1) == 0 ? minX : maxX;
-            float z = (i & 2) == 0 ? minZ : maxZ;
-            float y = (i & 4) == 0 ? minY : maxY;
+            float x = (float)((i & 1) == 0 ? minX : maxX);
+            float z = (float)((i & 2) == 0 ? minZ : maxZ);
+            float y = (float)((i & 4) == 0 ? minY : maxY);
             worldCamera(baseX + round(SceneryModelRotation.x(orientation, x, z)),
                 baseY + round(SceneryModelRotation.z(orientation, x, z)),
                 modelWorldHeight(resolved.baseHeight, y), point);
             if(!isFinite(point[2]) || point[2] < near) return true;
         }
         return false;
-    }
-
-    private boolean cameraInsideWorldBounds(RenderablePart part, SceneryPart resolved){
-        // Child scenes can be translated and rotated; source coordinates cannot
-        // be compared with the main camera. Exact faces remain authoritative.
-        if(nested()) return false;
-        if(part == null || part.localPoint == null) return false;
-
-        double cameraX = cameraX(), cameraY = cameraY();
-        double cameraZ = cameraZ();
-        if(!isFinite(cameraX) || !isFinite(cameraY) || !isFinite(cameraZ)) return false;
-
-        var geometry = resolved.geometry;
-        double minX = -BillboardConstants.LOCAL_TILE_SIZE/2d;
-        double maxX = BillboardConstants.LOCAL_TILE_SIZE/2d;
-        double minY = -max(1, part.renderable != null ? part.renderable.getModelHeight() : 0);
-        double maxY = 0d;
-        double minZ = minX, maxZ = maxX;
-        if(geometry != null && geometry.hasBounds()){
-            minX = geometry.minX;
-            maxX = geometry.maxX;
-            minY = geometry.minY;
-            maxY = geometry.maxY;
-            minZ = geometry.minZ;
-            maxZ = geometry.maxZ;
-        }
-
-        return isCameraInsideWorldBounds(
-            cameraX, cameraY, cameraZ,
-            part.localPoint.getX(), part.localPoint.getY(), resolved.baseHeight, part.modelOrientation,
-            minX, maxX, minY, maxY, minZ, maxZ);
     }
 
     static boolean isCameraInsideWorldBounds(
@@ -1622,6 +1587,7 @@ public final class WorldOcclusionCollector {
 
     @RequiredArgsConstructor(access=AccessLevel.PRIVATE)
     static final class ModelGeometry extends SceneryBounds {
+        private static final ModelGeometry EMPTY = new ModelGeometry(null, null, null, null, null, null, 0, 0);
         private SceneryFaceBoundsTree faceTree;
         private final float[] verticesX, verticesY, verticesZ;
         private final int[] faceIndices1, faceIndices2, faceIndices3;
@@ -1644,12 +1610,13 @@ public final class WorldOcclusionCollector {
                 ? 0
                 : min(model.getFaceCount(), min(f1.length, min(f2.length, f3.length)));
             if(copy){
-                x = copyVertices(x, vertices, previous == null ? null : previous.verticesX);
-                y = copyVertices(y, vertices, previous == null ? null : previous.verticesY);
-                z = copyVertices(z, vertices, previous == null ? null : previous.verticesZ);
-                f1 = SceneryModelSnapshot.copy(f1, faces, previous == null ? null : previous.faceIndices1);
-                f2 = SceneryModelSnapshot.copy(f2, faces, previous == null ? null : previous.faceIndices2);
-                f3 = SceneryModelSnapshot.copy(f3, faces, previous == null ? null : previous.faceIndices3);
+                var old = previous == null ? EMPTY : previous;
+                x = copyVertices(x, vertices, old.verticesX);
+                y = copyVertices(y, vertices, old.verticesY);
+                z = copyVertices(z, vertices, old.verticesZ);
+                f1 = SceneryModelSnapshot.copy(f1, faces, old.faceIndices1);
+                f2 = SceneryModelSnapshot.copy(f2, faces, old.faceIndices2);
+                f3 = SceneryModelSnapshot.copy(f3, faces, old.faceIndices3);
                 if(previous != null && vertices == previous.vertexCount && faces == previous.faceCount
                     && x == previous.verticesX && y == previous.verticesY && z == previous.verticesZ
                     && f1 == previous.faceIndices1 && f2 == previous.faceIndices2 && f3 == previous.faceIndices3)
@@ -1662,7 +1629,7 @@ public final class WorldOcclusionCollector {
 
         private static float[] copyVertices(float[] vertices, int count, float[] previous){
             if(vertices == null) return null;
-            return previous != null && previous.length == count && Arrays.equals(vertices, 0, count, previous, 0, count)
+            return previous != null && Arrays.equals(vertices, 0, count, previous, 0, previous.length)
                 ? previous : Arrays.copyOf(vertices, count);
         }
 

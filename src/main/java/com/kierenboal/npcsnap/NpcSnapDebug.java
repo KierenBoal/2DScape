@@ -4,6 +4,7 @@ import java.awt.*;
 import java.util.List;
 import com.kierenboal.npcsnap.rendering.*;
 import com.kierenboal.npcsnap.state.*;
+import com.kierenboal.npcsnap.state.RenderMetrics.MetricRow;
 
 import java.util.*;
 import javax.inject.*;
@@ -26,7 +27,7 @@ public class NpcSnapDebug {
     private final NpcSnapConfig config;
 
     // Rows are immutable and replaced together when a new timing snapshot is published.
-    private final Map<RenderMetrics.MetricRow, String[]> metricLabels = new WeakHashMap<>();
+    private final Map<MetricRow, String[]> metricLabels = new WeakHashMap<>();
 
     @Inject
     public NpcSnapDebug(NpcSnapConfig config){ this.config = config; }
@@ -94,7 +95,7 @@ public class NpcSnapDebug {
         graphics.setStroke(stroke);
     }
 
-    void drawPerformanceMetrics(Graphics2D graphics, Rectangle viewport, List<RenderMetrics.MetricRow> rows){
+    void drawPerformanceMetrics(Graphics2D graphics, Rectangle viewport, List<MetricRow> rows){
         if(graphics == null || viewport == null || rows == null) return;
         var clipped = (Graphics2D) graphics.create();
         try {
@@ -113,60 +114,47 @@ public class NpcSnapDebug {
         }
     }
 
-    private void drawPerformanceTable(Graphics2D graphics, Rectangle viewport, List<RenderMetrics.MetricRow> rows){
+    private void drawPerformanceTable(Graphics2D graphics, Rectangle viewport, List<MetricRow> rows){
         var metrics = graphics.getFontMetrics();
         int padding = 5;
         int gap = 12;
         int lineHeight = metrics.getHeight();
         int capacity = max(0, (viewport.height-16 - padding*2) / max(1, lineHeight) - 1);
         rows = rows.subList(0, min(rows.size(), capacity));
-        int[] columnWidths = new int[METRIC_HEADERS.length];
-        for(int column=0; column<METRIC_HEADERS.length; column++)
-            columnWidths[column] = metrics.stringWidth(METRIC_HEADERS[column]);
-        for(var row : rows){
-            String[] values = metricLabels.computeIfAbsent(row, this::metricValues);
-            for(int column=0; column<values.length; column++)
-                columnWidths[column] = max(columnWidths[column], metrics.stringWidth(values[column]));
-        }
+        var labels = new String[rows.size()+1][];
+        labels[0] = METRIC_HEADERS;
+        for(int i=0; i<rows.size(); i++) labels[i+1] = metricLabels.computeIfAbsent(rows.get(i), this::metricValues);
 
         int x = viewport.x+8, y = viewport.y+8;
-        int[] columnX = new int[columnWidths.length];
-        int nextX = x + padding;
-        for(int column=0; column<columnWidths.length; column++){
-            columnX[column] = nextX;
-            nextX += columnWidths[column] + gap;
+        int[] left = new int[METRIC_HEADERS.length];
+        int next = x + padding;
+        for(int col=0; col<left.length; col++){
+            int width = 0;
+            for(var line : labels) width = max(width, metrics.stringWidth(line[col]));
+            left[col] = next;
+            next += width + gap;
         }
-        int height = lineHeight*(rows.size() + 1) + padding*2;
         graphics.setColor(TEXT_BACKGROUND);
-        graphics.fillRect(x, y, nextX - x + padding - gap, height);
-        int headerY = y + padding + metrics.getAscent();
-        graphics.setColor(METRIC_VALUE_FOREGROUND);
-        for(int column=0; column<METRIC_HEADERS.length; column++)
-            graphics.drawString(METRIC_HEADERS[column], columnX[column], headerY);
-        boolean[] hotspotRows = highestTotalTimeRows(rows);
-        for(int i=0; i < rows.size(); i++){
-            var row = rows.get(i);
-            if(row == null) continue;
-
-            int lineY = headerY + (i+1) * lineHeight;
-            graphics.setColor(row.color);
-            String[] values = metricLabels.computeIfAbsent(row, this::metricValues);
-            graphics.drawString(values[0], columnX[0], lineY);
-            for(int column=1; column<values.length; column++){
-                graphics.setColor(column == values.length-1 && hotspotRows[i] ? METRIC_HOTSPOT_FOREGROUND : METRIC_VALUE_FOREGROUND);
-                graphics.drawString(values[column], columnX[column], lineY);
+        graphics.fillRect(x, y, next - x + padding - gap, lineHeight*labels.length + padding*2);
+        int baseline = y + padding + metrics.getAscent();
+        boolean[] hotspots = highestTotalTimeRows(rows);
+        for(int i=0; i<labels.length; i++){
+            graphics.setColor(i == 0 ? METRIC_VALUE_FOREGROUND : rows.get(i-1).color);
+            for(int col=0; col<left.length; col++){
+                if(col == 1) graphics.setColor(METRIC_VALUE_FOREGROUND);
+                if(col == left.length-1 && i > 0 && hotspots[i-1]) graphics.setColor(METRIC_HOTSPOT_FOREGROUND);
+                graphics.drawString(labels[i][col], left[col], baseline);
             }
+            baseline += lineHeight;
         }
     }
 
     private void drawPerformanceCalculating(Graphics2D graphics, Rectangle viewport){
         var metrics = graphics.getFontMetrics();
         String text = "Calculating...";
-        int padding = 5;
-        int x = viewport.x+8;
-        int y = viewport.y+8;
-        textBox(graphics, x + padding, y + padding, metrics.stringWidth(text), metrics.getHeight(), padding);
-        graphics.drawString(text, x + padding, y + padding + metrics.getAscent());
+        int x = viewport.x+13, y = viewport.y+13;
+        textBox(graphics, x, y, metrics.stringWidth(text), metrics.getHeight(), 5);
+        graphics.drawString(text, x, y + metrics.getAscent());
     }
 
     private Font metricsFont(){
@@ -176,11 +164,7 @@ public class NpcSnapDebug {
         return font.deriveFont(Font.BOLD, 12f);
     }
 
-    private String indentedMetricName(RenderMetrics.MetricRow row){
-        return " ".repeat(max(0, row.depth) * 2) + row.name;
-    }
-
-    private boolean[] highestTotalTimeRows(List<RenderMetrics.MetricRow> rows){
+    private boolean[] highestTotalTimeRows(List<MetricRow> rows){
         boolean[] hotspots = new boolean[rows.size()];
         List<Integer> candidates = new ArrayList<>();
         for(int index=0; index < rows.size(); index++){
@@ -193,9 +177,9 @@ public class NpcSnapDebug {
         return hotspots;
     }
 
-    private String[] metricValues(RenderMetrics.MetricRow row){
+    private String[] metricValues(MetricRow row){
         return new String[] {
-            indentedMetricName(row),
+            " ".repeat(max(0, row.depth)*2) + row.name,
             String.format(Locale.ROOT, "%.1f", row.minMillis),
             String.format(Locale.ROOT, "%.1f", row.avgMillis),
             String.format(Locale.ROOT, "%.1f", row.maxMillis),
@@ -225,13 +209,9 @@ public class NpcSnapDebug {
 
         double ratio = maxScore <= minScore ? 1d : (score - minScore) / (maxScore - minScore);
         ratio = max(0d, min(1d, ratio));
-        int red = interpolate(READY_TO_REDRAW_LOW_PRIORITY.getRed(), READY_TO_REDRAW_MAGENTA.getRed(), ratio);
-        int blue = interpolate(READY_TO_REDRAW_LOW_PRIORITY.getBlue(), READY_TO_REDRAW_MAGENTA.getBlue(), ratio);
-        return new Color(red, 0, blue, 255);
-    }
-
-    private static int interpolate(int low, int high, double ratio){
-        return low + (int)round((high - low) * ratio);
+        int low = READY_TO_REDRAW_LOW_PRIORITY.getRed();
+        int channel = low + (int)round((READY_TO_REDRAW_MAGENTA.getRed() - low)*ratio);
+        return new Color(channel, 0, channel);
     }
 
     private static void textBox(Graphics2D graphics, int x, int y, int width, int height, int padding){

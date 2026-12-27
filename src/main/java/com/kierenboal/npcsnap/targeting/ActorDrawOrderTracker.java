@@ -5,8 +5,8 @@ import net.runelite.api.Actor;
 
 /** Records the order in which the scene actually submits actor models. */
 public final class ActorDrawOrderTracker {
-    private final Map<Actor, Long> current = new IdentityHashMap<>();
-    private final Map<Actor, Long> previous = new IdentityHashMap<>();
+    private Map<Actor, Long> current = new IdentityHashMap<>();
+    private Map<Actor, Long> previous = new IdentityHashMap<>();
     private long sequence;
 
     public synchronized void record(Actor actor){
@@ -14,8 +14,9 @@ public final class ActorDrawOrderTracker {
     }
 
     public synchronized void advanceFrame(){
-        previous.clear();
-        previous.putAll(current);
+        var spare = previous;
+        previous = current;
+        current = spare;
         current.clear();
         sequence = 0;
     }

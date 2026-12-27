@@ -173,16 +173,13 @@ final class RetroChatRenderer {
     }
 
     private static Map<String, Color> retroColors(){
+        // Insertion order also defines the random palette.
+        String[] codes = {"red", "dre", "lre", "ora", "or1", "or2", "or3", "yel", "gr1",
+            "gre", "gr2", "gr3", "blu", "cya", "mag", "bla", "whi"};
+        int[] rgb = {0xFF0000, 0x800000, 0xFF6060, 0xFF9040, 0xFF7F00, 0xC06000, 0xFF4000,
+            0xFFFF00, 0xC0FF00, 0x00C000, 0x40FF40, 0x80FF00, 0x0000FF, 0x00FFFF, 0xFF00FF, 0, 0xFFFFFF};
         Map<String, Color> colors = new LinkedHashMap<>();
-        colors.put("red", new Color(0xFF0000)); colors.put("dre", new Color(0x800000));
-        colors.put("lre", new Color(0xFF6060)); colors.put("ora", new Color(0xFF9040));
-        colors.put("or1", new Color(0xFF7F00)); colors.put("or2", new Color(0xC06000));
-        colors.put("or3", new Color(0xFF4000)); colors.put("yel", new Color(0xFFFF00));
-        colors.put("gr1", new Color(0xC0FF00)); colors.put("gre", new Color(0x00C000));
-        colors.put("gr2", new Color(0x40FF40)); colors.put("gr3", new Color(0x80FF00));
-        colors.put("blu", new Color(0x0000FF)); colors.put("cya", new Color(0x00FFFF));
-        colors.put("mag", new Color(0xFF00FF)); colors.put("bla", BLACK);
-        colors.put("whi", WHITE);
+        for(int i=0; i<codes.length; i++) colors.put(codes[i], new Color(rgb[i]));
         return Collections.unmodifiableMap(colors);
     }
 

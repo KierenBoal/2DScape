@@ -1,11 +1,26 @@
 package com.kierenboal.npcsnap.targeting;
 
 import com.kierenboal.npcsnap.features.TrackedGroundItem;
-import java.util.Map;
+import java.util.*;
+import static net.runelite.api.MenuAction.*;
 import net.runelite.api.*;
 
 @lombok.experimental.UtilityClass
 public class HoverTargets {
+    private final Set<MenuAction> ACTOR_ACTIONS = EnumSet.of(
+        ITEM_USE_ON_NPC, WIDGET_TARGET_ON_NPC, NPC_FIRST_OPTION, NPC_SECOND_OPTION, NPC_THIRD_OPTION,
+        NPC_FOURTH_OPTION, NPC_FIFTH_OPTION, ITEM_USE_ON_PLAYER, WIDGET_TARGET_ON_PLAYER,
+        PLAYER_FIRST_OPTION, PLAYER_SECOND_OPTION, PLAYER_THIRD_OPTION, PLAYER_FOURTH_OPTION,
+        PLAYER_FIFTH_OPTION, PLAYER_SIXTH_OPTION, PLAYER_SEVENTH_OPTION, PLAYER_EIGHTH_OPTION);
+    private final Set<MenuAction> ITEM_ACTIONS = EnumSet.of(
+        ITEM_USE_ON_GROUND_ITEM, WIDGET_TARGET_ON_GROUND_ITEM, GROUND_ITEM_FIRST_OPTION,
+        GROUND_ITEM_SECOND_OPTION, GROUND_ITEM_THIRD_OPTION, GROUND_ITEM_FOURTH_OPTION,
+        GROUND_ITEM_FIFTH_OPTION);
+    private final Set<MenuAction> OBJECT_ACTIONS = EnumSet.of(
+        ITEM_USE_ON_GAME_OBJECT, WIDGET_TARGET_ON_GAME_OBJECT, GAME_OBJECT_FIRST_OPTION,
+        GAME_OBJECT_SECOND_OPTION, GAME_OBJECT_THIRD_OPTION, GAME_OBJECT_FOURTH_OPTION,
+        GAME_OBJECT_FIFTH_OPTION);
+
     public Actor hoveredActor(Client client){
         var target = hoveredTarget(client, null);
         return target instanceof Actor ? (Actor) target : null;
@@ -18,9 +33,9 @@ public class HoverTargets {
     Renderable hoveredTarget(MenuEntry hoveredEntry, Iterable<Map.Entry<TileItem, TrackedGroundItem>> groundItems){
         if(hoveredEntry == null) return null;
 
-        if(isActorHoverAction(hoveredEntry.getType()) || hoveredEntry.getType() == MenuAction.EXAMINE_NPC)
+        if(isActorHoverAction(hoveredEntry.getType()) || hoveredEntry.getType() == EXAMINE_NPC)
             return hoveredEntry.getActor();
-        return isGroundItemAction(hoveredEntry.getType()) || hoveredEntry.getType() == MenuAction.EXAMINE_ITEM_GROUND
+        return isGroundItemAction(hoveredEntry.getType()) || hoveredEntry.getType() == EXAMINE_ITEM_GROUND
             ? groundItem(hoveredEntry, groundItems)
             : null;
     }
@@ -32,48 +47,13 @@ public class HoverTargets {
         return localPlayer != null ? localPlayer.getInteracting() : null;
     }
 
-    public boolean isActorHoverAction(MenuAction action){
-        if(action == null) return false;
-
-        switch(action){
-            case ITEM_USE_ON_NPC:
-            case WIDGET_TARGET_ON_NPC:
-            case NPC_FIRST_OPTION:
-            case NPC_SECOND_OPTION:
-            case NPC_THIRD_OPTION:
-            case NPC_FOURTH_OPTION:
-            case NPC_FIFTH_OPTION:
-            case ITEM_USE_ON_PLAYER:
-            case WIDGET_TARGET_ON_PLAYER:
-            case PLAYER_FIRST_OPTION:
-            case PLAYER_SECOND_OPTION:
-            case PLAYER_THIRD_OPTION:
-            case PLAYER_FOURTH_OPTION:
-            case PLAYER_FIFTH_OPTION:
-            case PLAYER_SIXTH_OPTION:
-            case PLAYER_SEVENTH_OPTION:
-            case PLAYER_EIGHTH_OPTION: return true;
-            default: return false;
-        }
-    }
+    public boolean isActorHoverAction(MenuAction action){ return ACTOR_ACTIONS.contains(action); }
 
     public boolean isActorInteractionAction(MenuAction action){
-        return isActorHoverAction(action) || action == MenuAction.WORLD_ENTITY_FIRST_OPTION;
+        return isActorHoverAction(action) || action == WORLD_ENTITY_FIRST_OPTION;
     }
 
-    public boolean isGroundItemAction(MenuAction action){
-        if(action == null) return false;
-        switch(action){
-            case ITEM_USE_ON_GROUND_ITEM:
-            case WIDGET_TARGET_ON_GROUND_ITEM:
-            case GROUND_ITEM_FIRST_OPTION:
-            case GROUND_ITEM_SECOND_OPTION:
-            case GROUND_ITEM_THIRD_OPTION:
-            case GROUND_ITEM_FOURTH_OPTION:
-            case GROUND_ITEM_FIFTH_OPTION: return true;
-            default: return false;
-        }
-    }
+    public boolean isGroundItemAction(MenuAction action){ return ITEM_ACTIONS.contains(action); }
 
     public TileItem groundItem(MenuEntry entry, Iterable<Map.Entry<TileItem, TrackedGroundItem>> groundItems){
         if(entry == null || groundItems == null) return null;
@@ -95,23 +75,11 @@ public class HoverTargets {
             : client.isMenuOpen() ? hoveredMenuEntry(client, entries) : entries[entries.length-1];
     }
 
-    public boolean isObjectAction(MenuAction action){
-        if(action == null) return false;
-        switch(action){
-            case ITEM_USE_ON_GAME_OBJECT:
-            case WIDGET_TARGET_ON_GAME_OBJECT:
-            case GAME_OBJECT_FIRST_OPTION:
-            case GAME_OBJECT_SECOND_OPTION:
-            case GAME_OBJECT_THIRD_OPTION:
-            case GAME_OBJECT_FOURTH_OPTION:
-            case GAME_OBJECT_FIFTH_OPTION: return true;
-            default: return false;
-        }
-    }
+    public boolean isObjectAction(MenuAction action){ return OBJECT_ACTIONS.contains(action); }
 
     /** Resolve only the menu's tile, never scan the scene. */
     public TileObject tileObject(Client client, MenuEntry entry){
-        if(entry == null || (!isObjectAction(entry.getType()) && entry.getType() != MenuAction.EXAMINE_OBJECT)) return null;
+        if(entry == null || (!isObjectAction(entry.getType()) && entry.getType() != EXAMINE_OBJECT)) return null;
         var view = client.getWorldView(entry.getWorldViewId());
         if(view == null || view.getScene() == null) return null;
         int offset = view.isTopLevel()
@@ -122,16 +90,13 @@ public class HoverTargets {
     }
 
     private MenuEntry hoveredMenuEntry(Client client, MenuEntry[] menuEntries){
-        int menuX = client.getMenuX(), menuY = client.getMenuY();
-        int menuWidth = client.getMenuWidth();
         Point mouse = client.getMouseCanvasPosition();
-        int row = mouse.getY() - menuY-19;
-        if(row < 0) return menuEntries[menuEntries.length-1];
-
-        row = menuEntries.length-1 - row/15;
-        if(mouse.getX() > menuX && mouse.getX() < menuX + menuWidth && row >= 0 && row < menuEntries.length)
-            return menuEntries[row];
-
-        return menuEntries[menuEntries.length-1];
+        int last = menuEntries.length-1;
+        int offset = mouse.getY() - client.getMenuY()-19;
+        int x = client.getMenuX();
+        if(offset < 0 || mouse.getX() <= x || mouse.getX() >= x + client.getMenuWidth())
+            return menuEntries[last];
+        int row = last - offset/15;
+        return menuEntries[row < 0 ? last : row];
     }
 }

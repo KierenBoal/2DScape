@@ -19,22 +19,19 @@ public final class SceneryCategories {
     private static final long NO_CLICKBOX = 1L << 19;
     // Most trees / achey and blisterwood / redwood / arctic pine.
     private static final Set<String> CHOP_OPTIONS = Set.of("chop down", "chop", "cut", "cut down");
-    private static final Set<String> TREE_WORDS = Set.of("tree", "trees", "stump");
-    private static final Set<String> ROCK_WORDS = Set.of("rock", "rocks", "boulder", "boulders");
-    private static final Set<String> FARMING_WORDS = Set.of("allotment", "allotments", "herb", "herbs", "crop", "crops",
-        "hop", "hops", "wheat", "potato", "potatoes", "onion", "onions", "cabbage", "cabbages", "sweetcorn", "flax",
-        "strawberry", "strawberries", "watermelon", "watermelons", "tomato", "tomatoes", "marigold", "rosemary",
-        "nasturtium", "woad", "limpwurt", "guam", "marrentill", "tarromin", "harralander",
-        "ranarr", "toadflax", "irit", "avantoe", "kwuarm", "snapdragon", "cadantine", "lantadyme", "torstol",
-        "redberry", "cadavaberry", "dwellberry", "jangerberry", "whiteberry", "ivy", "weed", "weeds", "barley",
-        "hammerstone", "asgarnian", "yanillian", "krandorian", "wildblood", "mushroom", "mushrooms", "bittercap",
-        "compost", "seedling", "seedlings", "sapling", "saplings");
-    private static final Set<String> FARMING_PATCH_WORDS = Set.of("tree", "trees", "bush", "bushes", "flower", "flowers",
-        "plant", "plants");
-    private static final Set<String> PLANT_WORDS = Set.of("bush", "bushes", "plant", "plants", "fern", "ferns",
-        "flower", "flowers", "shrub", "shrubs", "cactus", "cacti", "reeds", "nettles", "daisies");
-    private static final Set<String> FIRE_WORDS = Set.of("fire", "fires", "campfire", "bonfire");
-    private static final Set<String> LOG_WORDS = Set.of("log", "logs");
+    private static final Set<String> TREE_WORDS = vocabulary("tree trees stump");
+    private static final Set<String> ROCK_WORDS = vocabulary("rock rocks boulder boulders");
+    private static final Set<String> FARMING_WORDS = vocabulary("allotment allotments herb herbs crop crops hop hops wheat potato potatoes onion onions cabbage "
+        + "cabbages sweetcorn flax strawberry strawberries watermelon watermelons tomato tomatoes marigold "
+        + "rosemary nasturtium woad limpwurt guam marrentill tarromin harralander ranarr toadflax irit "
+        + "avantoe kwuarm snapdragon cadantine lantadyme torstol redberry cadavaberry dwellberry "
+        + "jangerberry whiteberry ivy weed weeds barley hammerstone asgarnian yanillian krandorian "
+        + "wildblood mushroom mushrooms bittercap compost seedling seedlings sapling saplings");
+    private static final Set<String> FARMING_PATCH_WORDS = vocabulary("tree trees bush bushes flower flowers plant plants");
+    private static final Set<String> PLANT_WORDS = vocabulary("bush bushes plant plants fern ferns flower flowers shrub shrubs cactus cacti reeds nettles "
+        + "daisies");
+    private static final Set<String> FIRE_WORDS = vocabulary("fire fires campfire bonfire");
+    private static final Set<String> LOG_WORDS = vocabulary("log logs");
     private static final Pattern NOT_LETTERS = Pattern.compile("[^a-z]+");
     // Stands in for a transforming object that currently shows nothing.
     private static final int NO_FORM = -1;
@@ -84,12 +81,7 @@ public final class SceneryCategories {
         var known = plain.get(id);
         if(known != null) return known;
         Integer form = currentForms.get(id);
-        if(form != null){
-            known = forms.get(form);
-            if(known != null) return known;
-        }
-
-        return null;
+        return form == null ? null : forms.get(form);
     }
 
     private SceneryCategory loadCategory(int id){
@@ -147,6 +139,8 @@ public final class SceneryCategories {
         if(!disjoint(words, LOG_WORDS)) return LOG;
         return OTHER;
     }
+
+    private static Set<String> vocabulary(String words){ return Set.of(words.split(" ")); }
 
     private static Set<String> options(String[] actions){
         Set<String> options = new HashSet<>();

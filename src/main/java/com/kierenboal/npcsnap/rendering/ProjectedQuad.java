@@ -19,11 +19,9 @@ public final class ProjectedQuad {
         CanvasPoint bottomRight, CanvasPoint bottomLeft, Rectangle image, Rectangle content){
         CanvasPoint[] corners = {topLeft, topRight, bottomRight, bottomLeft};
         if(image == null || image.isEmpty() || content == null || content.isEmpty()) return null;
-        double minX = Double.POSITIVE_INFINITY, minY = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY, maxY = Double.NEGATIVE_INFINITY;
+        double minX = Double.POSITIVE_INFINITY, minY = minX, maxX = -minX, maxY = maxX;
         double area = 0d;
-        for(int i=0; i<4; i++){
-            CanvasPoint p = corners[i];
+        for(var p : corners){
             if(p == null || !isFinite(p.x) || !isFinite(p.y)
                 || !isFinite(p.depth) || p.depth < 50d
                 || abs(p.x) > 1_000_000 || abs(p.y) > 1_000_000)
@@ -37,9 +35,9 @@ public final class ProjectedQuad {
             CanvasPoint a = corners[i], b = corners[(i+1) % 4];
             area += a.x*b.y - b.x*a.y;
         }
-        if(abs(area) < 2d || maxX - minX < 1 || maxY - minY < 1
-            || ceil(maxX) - floor(minX) > 8192 || ceil(maxY) - floor(minY) > 8192)
-            return null;
+        int left = (int)floor(minX), top = (int)floor(minY);
+        int width = (int)ceil(maxX)-left, height = (int)ceil(maxY)-top;
+        if(abs(area) < 2 || maxX-minX < 1 || maxY-minY < 1 || width > 8192 || height > 8192) return null;
         // Homogeneous camera coordinates are affine over a world plane. Columns
         // are its two edges and origin; division by the third row supplies depth.
         double x = topLeft.x*topLeft.depth, y = topLeft.y*topLeft.depth;
@@ -50,15 +48,18 @@ public final class ProjectedQuad {
         };
         double[] inv = invert(h);
         if(inv == null) return null;
-        var bounds = new Rectangle((int)floor(minX), (int)floor(minY),
-            (int)ceil(maxX) - (int)floor(minX), (int)ceil(maxY) - (int)floor(minY));
-        return new ProjectedQuad(bounds, h, inv,
+        return new ProjectedQuad(new Rectangle(left, top, width, height), h, inv,
             (content.getCenterX() - image.x) / image.width, (content.y - image.y) / (double)image.height);
     }
 
     /** Reusable output avoids allocating in the pixel loop. Depth is camera-forward depth. */
     public static final class Sample {
         public double u, v, depth;
+
+        int pixel(int[] pixels, int width, int height){
+            int x = min(width-1, (int)(u*width)), y = min(height-1, (int)(v*height));
+            return pixels[y*width+x];
+        }
     }
 
     boolean sameSampling(ProjectedQuad other){
@@ -104,16 +105,19 @@ public final class ProjectedQuad {
     }
 
     private static double[] invert(double[] m){
+        double a = m[0], b = m[1], c = m[2];
+        double d = m[3], e = m[4], f = m[5];
+        double g = m[6], h = m[7], i = m[8];
         double[] cofactors = {
-            m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4],
-            m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5],
-            m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3]
+            e*i-f*h, c*h-b*i, b*f-c*e,
+            f*g-d*i, a*i-c*g, c*d-a*f,
+            d*h-e*g, b*g-a*h, a*e-b*d
         };
-        double determinant = m[0] * cofactors[0] + m[1] * cofactors[3] + m[2] * cofactors[6];
+        double determinant = a*cofactors[0] + b*cofactors[3] + c*cofactors[6];
         if(!isFinite(determinant) || abs(determinant) < 1e-8d) return null;
-        for(int i=0; i<9; i++){
-            cofactors[i] /= determinant;
-            if(!isFinite(cofactors[i])) return null;
+        for(int k=0; k<9; k++){
+            cofactors[k] /= determinant;
+            if(!isFinite(cofactors[k])) return null;
         }
         return cofactors;
     }

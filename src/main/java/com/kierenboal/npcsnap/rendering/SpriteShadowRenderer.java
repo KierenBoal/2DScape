@@ -69,7 +69,9 @@ public class SpriteShadowRenderer {
             }
         }
         if(soft){
-            int[] bytes = blur(mask, ow, endRow - firstRow, scratch);
+            scratch.ensureBlur(size);
+            for(int i=0; i<size; i++) scratch.bytes[i] = (int)(mask[i]*255);
+            int[] bytes = blur(ow, endRow-firstRow, scratch, false);
             int[] colors = SHADOW_PIXELS[type.ordinal()];
             for(int i=0; i<size; i++) output[firstRow*ow + i] = colors[bytes[i]];
         } else {
@@ -102,36 +104,40 @@ public class SpriteShadowRenderer {
             : (float)floor(density*7f + 0.75f) / 7f*0.56f;
     }
 
-    private int[] blur(float[] mask, int width, int height, Scratch scratch){
-        scratch.ensureBlur(width*height);
-        int[] bytes=scratch.bytes, temp=scratch.temp;
-        for(int i=0;i<width*height;i++) bytes[i]=(int)(mask[i]*255);
-
-        // Pillow GaussianBlur(radius=2): three fractional box passes per axis.
+    // Pillow radius-two weights in 24-bit fixed point, with clamped edges.
+    // Full casts use two passes of the smaller [1, 2, 1] kernel per axis.
+    private int[] blur(int width, int height, Scratch scratch, boolean cast){
+        int[] src = scratch.bytes, dst = scratch.temp;
         float sigma2 = 4f/3f;
-        float a = 3*(2-3*sigma2) / (6*(sigma2-4));
-        float radius = 1 + a;
-        long ww = (long)((1 << 24)/(radius*2+1)), fw = ((1 << 24)-3*ww)/2;
-        for(int axis=0; axis<2; axis++) for(int pass=0; pass<3; pass++){
-            for(int y=0; y<height; y++) for(int x=0; x<width; x++){
-                long bulk = 0;
-                for(int k=-2; k<=2; k++){
-                    int sx = axis==0 ? max(0,min(width-1,x+k)) : x;
-                    int sy = axis==1 ? max(0,min(height-1,y+k)) : y;
-                    bulk += bytes[sy*width+sx] * (abs(k)==2 ? fw : ww);
+        float radius = 1 + 3*(2-3*sigma2)/(6*(sigma2-4));
+        long inner = (long)((1 << 24)/(radius*2+1)), outer = ((1 << 24)-3*inner)/2;
+        for(int axis=0; axis<2; axis++){
+            int stride = axis == 0 ? 1 : width;
+            int length = axis == 0 ? width : height;
+            for(int pass=0; pass<(cast ? 2 : 3); pass++){
+                for(int y=0; y<height; y++) for(int x=0; x<width; x++){
+                    int i = y*width+x, pos = axis == 0 ? x : y;
+                    int left = pos == 0 ? i : i-stride;
+                    int right = pos == length-1 ? i : i+stride;
+                    int pair = src[left] + src[right];
+                    if(cast) dst[i] = (pair + 2*src[i] + 2)/4;
+                    else {
+                        int ends = src[pos < 2 ? left : left-stride] + src[pos+2 >= length ? right : right+stride];
+                        dst[i] = (int)(((pair + src[i])*inner + ends*outer + (1<<23)) >> 24);
+                    }
                 }
-                temp[y*width+x] = (int)((bulk+(1<<23)) >> 24);
+                int[] swap = src;
+                src = dst;
+                dst = swap;
             }
-            int[] swap = bytes; bytes = temp; temp = swap;
         }
-        return bytes;
+        return src;
     }
 
     /** Unlike the short footprint, this texture retains every captured silhouette row. */
     private SpriteShadowMask fullSilhouette(SourceAlpha source, SpriteShadowType type, Scratch scratch){
-        // Three radius-two box passes need six transparent pixels on every side.
         // Blur the padded image, including below the feet, before cropping its alpha.
-        int pad=6, w=source.width, h=source.height, width=w+2*pad, height=h+2*pad;
+        int pad=BLUR_REACH, w=source.width, h=source.height, width=w+2*pad, height=h+2*pad;
         BufferedImage out=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB);
         int[] output = SpriteColors.pixels(out);
         int[] colors = SHADOW_PIXELS[type.ordinal()];
@@ -144,24 +150,10 @@ public class SpriteShadowRenderer {
             Arrays.fill(scratch.bytes, 0, width*height, 0);
             for(int y=0; y<h; y++) for(int x=0; x<w; x++)
                 scratch.bytes[(y + pad) * width + x + pad] = source.pixels[y*w + x] >>> 24;
-            int[] blurred = blurCast(width, height, scratch);
+            int[] blurred = blur(width, height, scratch, true);
             for(int i=0; i<output.length; i++) output[i] = colors[blurred[i]];
         }
         return new SpriteShadowMask(source,out,type,true,-pad,-pad);
-    }
-
-    /** A one-pixel blur for full-size casts; downward reference masks retain radius two. */
-    private int[] blurCast(int width,int height,Scratch scratch){
-        int[] bytes=scratch.bytes,temp=scratch.temp;
-        for(int axis=0;axis<2;axis++) for(int pass=0;pass<2;pass++){
-            for(int y=0;y<height;y++) for(int x=0;x<width;x++){
-                int before=axis==0 ? y*width+max(0,x-1) : max(0,y-1)*width+x;
-                int after=axis==0 ? y*width+min(width-1,x+1) : min(height-1,y+1)*width+x;
-                temp[y*width+x]=(bytes[before]+2*bytes[y*width+x]+bytes[after]+2)/4;
-            }
-            int[] swap=bytes; bytes=temp; temp=swap;
-        }
-        return bytes;
     }
 
     public int horizontalPadding(int width, SpriteShadowType type){

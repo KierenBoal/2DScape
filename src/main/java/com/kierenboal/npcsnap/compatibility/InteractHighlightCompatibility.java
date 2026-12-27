@@ -16,16 +16,11 @@ import net.runelite.client.plugins.*;
 @lombok.extern.slf4j.Slf4j
 public class InteractHighlightCompatibility {
     private static final String GROUP = "interacthighlight";
-    private static final String NPC_HOVER = "npcShowHover";
-    private static final String NPC_INTERACT = "npcShowInteract";
-    private static final String PLAYER_HOVER = "playerShowHover";
-    private static final String PLAYER_INTERACT = "playerShowInteract";
-    private static final String ITEM_HOVER = "itemShowHover";
-    private static final String ITEM_INTERACT = "itemShowInteract";
-    private static final String OBJECT_HOVER = "objectShowHover";
-    private static final String OBJECT_INTERACT = "objectShowInteract";
-    private static final String[] KEYS = {NPC_HOVER, NPC_INTERACT, PLAYER_HOVER, PLAYER_INTERACT,
-        ITEM_HOVER, ITEM_INTERACT, OBJECT_HOVER, OBJECT_INTERACT};
+    // Pairs match the hover and interaction colors loaded in refresh().
+    private static final String[] KEYS = {
+        "npcShowHover", "npcShowInteract", "playerShowHover", "playerShowInteract",
+        "itemShowHover", "itemShowInteract", "objectShowHover", "objectShowInteract"
+    };
     private static final String STASH_PREFIX = "interactHighlightOverrideStash_";
     private static final String STASH_UNSET = "unset";
 
@@ -216,10 +211,7 @@ public class InteractHighlightCompatibility {
     void unsetConfiguration(String group, String key){ configManager.unsetConfiguration(group, key); }
 
     void onClientThread(Runnable action){
-        if(client.isClientThread()){
-            action.run();
-        } else {
-            clientThread.invoke(action);
-        }
+        if(client.isClientThread()) action.run();
+        else clientThread.invoke(action);
     }
 }

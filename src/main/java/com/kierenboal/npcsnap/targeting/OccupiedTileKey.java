@@ -26,10 +26,7 @@ public final class OccupiedTileKey {
     }
 
     @Override public int hashCode(){
-        int result = Integer.hashCode(plane);
-        result = 31*result + Integer.hashCode(tileX);
-        result = 31*result + Integer.hashCode(tileY);
-        return 31*result + System.identityHashCode(worldView);
+        int tile = 31*(31*plane + tileX) + tileY;
+        return 31*tile + System.identityHashCode(worldView);
     }
 }
-

@@ -32,15 +32,17 @@ public final class ShadowExportImage {
         var out = new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_ARGB);
         if(geometry != null){
             var shadow = mask.tinted(color);
+            int[] input = SpriteColors.pixels(shadow), output = SpriteColors.pixels(out);
+            int width = shadow.getWidth(), height = shadow.getHeight();
             var sample = new ProjectedQuad.Sample();
-            for(int y=geometry.bounds.y; y < geometry.bounds.getMaxY(); y++){
-                for(int x=geometry.bounds.x; x < geometry.bounds.getMaxX(); x++){
-                    if(!geometry.projectedQuad.sample(x + 0.5, y + 0.5, sample)) continue;
-                    int pixel = shadow.getRGB(
-                        Math.min(shadow.getWidth() - 1, (int)(sample.u*shadow.getWidth())),
-                        Math.min(shadow.getHeight() - 1, (int)(sample.v*shadow.getHeight())));
-                    int dx = x - bounds.x, dy = y - bounds.y;
-                    out.setRGB(dx, dy, TriangleRasterizer.blendPixel(out.getRGB(dx, dy), pixel));
+            var area = geometry.bounds;
+            for(int y=area.y; y<area.getMaxY(); y++){
+                int row = (y-bounds.y)*bounds.width;
+                for(int x=area.x; x<area.getMaxX(); x++){
+                    if(!geometry.projectedQuad.sample(x+0.5, y+0.5, sample)) continue;
+                    // Each destination starts clear and receives at most one shadow sample.
+                    int pixel = sample.pixel(input, width, height);
+                    if(pixel >>> 24 != 0) output[row+x-bounds.x] = pixel;
                 }
             }
         }

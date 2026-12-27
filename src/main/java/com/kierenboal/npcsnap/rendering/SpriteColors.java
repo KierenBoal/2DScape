@@ -28,10 +28,10 @@ public class SpriteColors {
     }
 
     private int decodedLitFaceRgb(int face, int[] colors1, int[] colors2, int[] colors3, Model model){
-        if(hasFlatFaceColor(face, colors1, colors3)) return faceRgb(colors1[face], model);
-        if(hasLitFaceColors(face, colors1, colors2, colors3))
-            return averageRgb(faceRgb(colors1[face], model), faceRgb(colors2[face], model), faceRgb(colors3[face], model));
-        return NO_COLOR;
+        if(!hasLighting(colors1, face) || colors3 == null || face >= colors3.length) return NO_COLOR;
+        if(colors3[face] == -1) return faceRgb(colors1[face], model);
+        if(colors3[face] < 0 || !hasLighting(colors2, face)) return NO_COLOR;
+        return averageRgb(faceRgb(colors1[face], model), faceRgb(colors2[face], model), faceRgb(colors3[face], model));
     }
 
     int applyHslOverride(int hsl, Model model){
@@ -79,39 +79,27 @@ public class SpriteColors {
 
     public int applyLightBoost(int argb, double lightBoostPercent){
         double boost = lightBoostPercent/100d;
-        int red = min(255, (int)round((argb >>> 16 & 255) * boost));
-        int green = min(255, (int)round((argb >>> 8 & 255) * boost));
-        int blue = min(255, (int)round((argb & 255) * boost));
-        return (argb & 0xff000000) | red << 16 | green << 8 | blue;
+        int result = argb & 0xff000000;
+        for(int shift=0; shift<24; shift+=8){
+            int channel = argb >>> shift & 255;
+            result |= min(255, (int)round(channel*boost)) << shift;
+        }
+        return result;
     }
 
-    int modulateTexturePixel(int samplePixel, int shade, int bands){
-        int sampleAlpha = (samplePixel >>> 24) & 0xFF;
-        if(sampleAlpha == 0 && (samplePixel & 0xFFFFFF) != 0) sampleAlpha = 0xFF;
-
-        int alpha = (sampleAlpha*(shade >>> 24)) / 255;
-        int red = ((samplePixel >>> 16 & 255) * (shade >>> 16 & 255)) / 255;
-        int green = ((samplePixel >>> 8 & 255) * (shade >>> 8 & 255)) / 255;
-        int blue = ((samplePixel & 255) * (shade & 255)) / 255;
-        int modulatedPixel = (alpha << 24) | (red << 16) | (green << 8) | blue;
-        return NpcSnapColorBanding.snapTexturePixel(modulatedPixel, bands);
-    }
-
-    private boolean hasLitFaceColors(int face, int[] colors1, int[] colors2, int[] colors3){
-        return hasLighting(colors1, face)
-            && hasLighting(colors2, face)
-            && hasLighting(colors3, face);
+    int modulateTexturePixel(int pixel, int shade, int bands){
+        // Textures may supply RGB without an alpha channel. Black remains transparent.
+        if(pixel != 0 && pixel >>> 24 == 0) pixel |= 0xff000000;
+        int result = 0;
+        for(int shift=0; shift<32; shift+=8){
+            int product = (pixel >>> shift & 255)*(shade >>> shift & 255);
+            result |= (product/255) << shift;
+        }
+        return NpcSnapColorBanding.snapTexturePixel(result, bands);
     }
 
     private boolean hasLighting(int[] faceColors, int face){
         return faceColors != null && face < faceColors.length && faceColors[face] >= 0;
-    }
-
-    private boolean hasFlatFaceColor(int face, int[] colors1, int[] colors3){
-        return hasLighting(colors1, face)
-            && colors3 != null
-            && face < colors3.length
-            && colors3[face] == -1;
     }
 
     public int averageRgb(int a, int b, int c){
@@ -134,37 +122,16 @@ public class SpriteColors {
     }
 
     private static final class PackedHsl {
-        private static final int[] RGB = buildRgb();
-
-        private static int[] buildRgb(){
-            int[] colors = new int[1 << 16];
-            for(int hsl=0; hsl<colors.length; hsl++) colors[hsl] = packedHslToRgb(hsl);
-            return colors;
-        }
+        private static final int[] RGB = new int[1 << 16];
+        static { java.util.Arrays.setAll(RGB, SpriteColors::packedHslToRgb); }
     }
 
     private int packedHslToRgb(int hsl){
-        int hue = (hsl >> 10) & 0x3F;
-        int saturation = (hsl >> 7) & 0x07;
-        int lightness = hsl & 0x7F;
-        float h = hue/64f, s = saturation/7f;
-        float l = lightness/128f;
-
-        float r, g, b;
-
-        if(s == 0){
-            r = l;
-            g = l;
-            b = l;
-        } else {
-            float q = l < 0.5f ? l*(1f + s) : l + s - l*s;
-            float p = 2f*l - q;
-            r = hueToRgb(p, q, h + 1f/3f);
-            g = hueToRgb(p, q, h);
-            b = hueToRgb(p, q, h - 1f/3f);
-        }
-
-        return clamp(r) << 16 | clamp(g) << 8 | clamp(b);
+        float h = (hsl >>> 10)/64f, s = (hsl >>> 7 & 7)/7f, l = (hsl & 127)/128f;
+        float q = l < 0.5f ? l*(1f+s) : l+s-l*s;
+        float p = 2f*l-q;
+        return clamp(hueToRgb(p, q, h + 1f/3f)) << 16
+            | clamp(hueToRgb(p, q, h)) << 8 | clamp(hueToRgb(p, q, h - 1f/3f));
     }
 
     private float hueToRgb(float p, float q, float t){

@@ -156,21 +156,14 @@ public final class ClassificationDebug {
     }
 
     private String observedRenderableTypes(ObjectObservation observed){
-        if(observed.parts == null || observed.parts.isEmpty()) return "-";
-
-        var builder = new StringBuilder();
+        if(observed.parts == null) return "-";
+        var types = new StringJoiner(", ").setEmptyValue("-");
         for(var part : observed.parts){
             if(part == null || part.renderable == null) continue;
-
-            if(builder.length() > 0) builder.append(", ");
-
-            builder.append(apiType(part.renderable))
-                .append("(")
-                .append(part.renderable.getClass().getSimpleName())
-                .append(")");
+            var entity = part.renderable;
+            types.add(apiType(entity) + "(" + entity.getClass().getSimpleName() + ")");
         }
-
-        return builder.length() > 0 ? builder.toString() : "-";
+        return types.toString();
     }
 
     private static String formatLocalPoint(LocalPoint point){

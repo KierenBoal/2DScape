@@ -13,16 +13,12 @@ public final class TextureCacheEntry extends TimedCacheEntry.Base {
     }
 
     public boolean hasCutouts(){
-        if(cutouts == null){
-            cutouts = false;
-            for(int pixel : pixels){
-                if(pixel == 0){
-                    cutouts = true;
-                    break;
-                }
-            }
+        if(cutouts != null) return cutouts;
+        cutouts = false;
+        for(int pixel : pixels) if(pixel == 0){
+            cutouts = true;
+            break;
         }
         return cutouts;
     }
 }
-

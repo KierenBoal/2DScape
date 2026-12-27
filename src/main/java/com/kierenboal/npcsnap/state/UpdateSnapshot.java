@@ -89,20 +89,16 @@ public final class UpdateSnapshot {
         hash = sample(hash, model.getFaceColors3());
         short[] textures = model.getFaceTextures();
         if(textures != null && textures.length > 0){
-            hash = 31*hash + textures.length;
-            hash = 31*hash + textures[0];
-            hash = 31*hash + textures[textures.length/2];
-            hash = 31*hash + textures[textures.length-1];
+            int n = textures.length;
+            hash = ModelStateHash.sample(hash, n, textures[0], textures[n/2], textures[n-1]);
         }
         return (hash << 1) | (model instanceof OwnedModel ? 1 : 0);
     }
 
     private static int sample(int hash, int[] values){
         if(values == null || values.length == 0) return 31*hash;
-        hash = 31*hash + values.length;
-        hash = 31*hash + values[0];
-        hash = 31*hash + values[values.length/2];
-        return 31*hash + values[values.length-1];
+        int n = values.length;
+        return ModelStateHash.sample(hash, n, values[0], values[n/2], values[n-1]);
     }
 
     public boolean hasPosition(){ return positionKey != Long.MIN_VALUE; }

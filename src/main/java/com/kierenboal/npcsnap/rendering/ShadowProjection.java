@@ -26,14 +26,14 @@ public class ShadowProjection {
 
     private DrawGeometry downward(SpriteShadowMask mask, DrawGeometry sprite,
         ShadowLighting lighting, double receiverDepth, CanvasPoint receiver){
-        Point oldAnchor=sprite.canvasPoint(mask.centerX/mask.sourceWidth,(mask.feet+1.0)/mask.sourceHeight);
+        Point oldAnchor=sprite.canvasPoint(mask.centerU(),mask.feetV());
         double dx=receiver==null ? 0 : receiver.x-oldAnchor.getX();
         double dy=receiver==null ? 0 : receiver.y-oldAnchor.getY();
         double liftPixels=0;
         if(lighting == ShadowLighting.DIRECTIONAL_DOWN){
             if(sprite.projectedQuad==null) liftPixels=sprite.unskewedBounds.height/(double)mask.sourceHeight;
             else {
-                Point above=sprite.canvasPoint(mask.centerX/mask.sourceWidth,mask.feet/(double)mask.sourceHeight);
+                Point above=sprite.canvasPoint(mask.centerU(),mask.feet/(double)mask.sourceHeight);
                 liftPixels=oldAnchor.getY()-above.getY();
             }
         }
@@ -54,7 +54,7 @@ public class ShadowProjection {
         double[] basis=groundBasis(mask,bearing,light);
         CanvasPoint base=calculator.projectCanvasPoint(localX,localY,groundZ);
         if(base==null) return null;
-        Point spriteAnchor=sprite.canvasPoint(mask.centerX/mask.sourceWidth,(mask.feet+1.0)/mask.sourceHeight);
+        Point spriteAnchor=sprite.canvasPoint(mask.centerU(),mask.feetV());
         double anchorX=receiver==null ? spriteAnchor.getX() : receiver.x;
         double anchorY=receiver==null ? spriteAnchor.getY() : receiver.y;
         CanvasPoint[] corners=new CanvasPoint[4];
@@ -77,7 +77,7 @@ public class ShadowProjection {
         if(mask.fullResolution){
             double height = mask.visibleHeight;
             if(sprite != null){
-                Point top = sprite.canvasPoint(mask.centerX/mask.sourceWidth,
+                Point top = sprite.canvasPoint(mask.centerU(),
                     (mask.feet + 1.0 - mask.visibleHeight) / mask.sourceHeight);
                 height = hypot(spriteAnchor.getX() - top.getX(), spriteAnchor.getY() - top.getY());
             }
@@ -90,8 +90,8 @@ public class ShadowProjection {
      * cast length, not its direction, width axis, or ground-contact position. */
     void limitCastLength(CanvasPoint[] points,SpriteShadowMask mask,
         double anchorX,double anchorY,double maximumLength){
-        double u=(mask.centerX-mask.offsetX)/mask.image.getWidth();
-        double v=(mask.feet+1.0-mask.offsetY)/mask.image.getHeight();
+        double u=mask.anchorU();
+        double v=mask.anchorV();
         CanvasPoint tip=interpolate(points[0],points[1],u);
         double length=hypot(tip.x-anchorX,tip.y-anchorY);
         if(!Double.isFinite(length) || length<=maximumLength || maximumLength<=0) return;
@@ -99,8 +99,8 @@ public class ShadowProjection {
         double anchorDepth=tip.depth+(bottom.depth-tip.depth)*v;
         double ratio=maximumLength/length;
         double scale=ratio*anchorDepth/(tip.depth*(1-ratio)+ratio*anchorDepth);
-        for(int column=0;column<2;column++){
-            int a=column,b=column==0 ? 3 : 2;
+        for(int a=0; a<2; a++){
+            int b = 3-a;
             CanvasPoint top=points[a],end=points[b];
             points[a]=interpolate(top,end,v*(1-scale));
             points[b]=interpolate(top,end,v+(1-v)*scale);
@@ -108,9 +108,9 @@ public class ShadowProjection {
     }
 
     private CanvasPoint interpolate(CanvasPoint a,CanvasPoint b,double t){
-        double depth=a.depth+(b.depth-a.depth)*t;
-        return new CanvasPoint((a.x*a.depth+(b.x*b.depth-a.x*a.depth)*t)/depth,
-            (a.y*a.depth+(b.y*b.depth-a.y*a.depth)*t)/depth,depth,0,0);
+        double depth = a.depth + (b.depth-a.depth)*t;
+        double x = a.x*a.depth, y = a.y*a.depth;
+        return new CanvasPoint((x + (b.x*b.depth-x)*t)/depth, (y + (b.y*b.depth-y)*t)/depth, depth, 0, 0);
     }
 
     /** Maps native silhouette pixels into the ground plane; also used by the export rasterizer. */
@@ -131,7 +131,7 @@ public class ShadowProjection {
     }
 
     double minimumCastWidth(SpriteShadowMask mask, DrawGeometry sprite){
-        double y=(mask.feet+1.0)/mask.sourceHeight;
+        double y=mask.feetV();
         Point left=sprite.canvasPoint(mask.offsetX/(double)mask.sourceWidth,y);
         Point right=sprite.canvasPoint((mask.offsetX+mask.image.getWidth())/(double)mask.sourceWidth,y);
         return minimumCastWidth(mask,hypot(right.getX()-left.getX(),right.getY()-left.getY()));
@@ -155,7 +155,7 @@ public class ShadowProjection {
         * line, light direction and foot anchor therefore stay fixed while rotating. */
     private void preserveThickness(CanvasPoint[] points, SpriteShadowMask mask,
         double anchorX, double anchorY, double minWidth){
-        double u=(mask.centerX-mask.offsetX)/mask.image.getWidth();
+        double u=mask.anchorU();
         double depth=points[0].depth*(1-u)+points[1].depth*u;
         if(!Double.isFinite(depth) || depth<=0) return;
         double tipX=(points[0].x*points[0].depth*(1-u)+points[1].x*points[1].depth*u)/depth;
@@ -173,7 +173,7 @@ public class ShadowProjection {
         if(width>=minWidth && length>=1.01) return;
         double widthScale=width>1e-9 ? max(1,minWidth/width) : 1;
         double lengthScale=max(1,1.01/length);
-        double v=(mask.feet+1.0-mask.offsetY)/mask.image.getHeight();
+        double v=mask.anchorV();
         double anchorDepth=points[0].depth+u*(points[1].depth-points[0].depth)+v*(points[3].depth-points[0].depth);
         for(int i=0;i<4;i++){
             CanvasPoint point=points[i];

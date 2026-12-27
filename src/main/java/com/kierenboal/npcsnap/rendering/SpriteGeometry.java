@@ -146,6 +146,17 @@ public class SpriteGeometry {
     public float transformVertices(
         Model model, int yaw, int pitch, int offsetX,
         int offsetZ, float[] spriteX, float[] spriteY, float[] spriteDepth){
+        return project(model, yaw, pitch, offsetX, offsetZ, spriteX, spriteY, spriteDepth, null);
+    }
+
+    public float estimateBounds(RenderRequest request, Rectangle bounds){
+        return project(request.model, request.relativeYaw, request.relativePitch, 0, 0, null, null, null, bounds);
+    }
+
+    // Preview measures rounded double coordinates. Capture stores float coordinates and depth.
+    private float project(Model model, int yaw, int pitch, int offsetX, int offsetZ,
+        float[] spriteX, float[] spriteY, float[] spriteDepth, Rectangle bounds){
+        int minX = Integer.MAX_VALUE, minY = minX, maxX = Integer.MIN_VALUE, maxY = maxX;
         float[] verticesX = model.getVerticesX(), verticesY = model.getVerticesY();
         float[] verticesZ = model.getVerticesZ();
         int vertices = model.getVerticesCount();
@@ -159,10 +170,24 @@ public class SpriteGeometry {
             double modelX = verticesX[i] + offsetX, modelZ = verticesZ[i] + offsetZ;
             double rotatedX = modelX*yawCos + modelZ*yawSin;
             double rotatedZ = modelZ*yawCos - modelX*yawSin;
-            spriteX[i] = (float)rotatedX;
-            spriteY[i] = (float)(verticesY[i] * pitchCos - rotatedZ*pitchSin);
-            spriteDepth[i] = (float)(rotatedZ*pitchCos + verticesY[i] * pitchSin);
+            double y = verticesY[i]*pitchCos - rotatedZ*pitchSin;
+            if(bounds == null){
+                spriteX[i] = (float)rotatedX;
+                spriteY[i] = (float)y;
+                spriteDepth[i] = (float)(rotatedZ*pitchCos + verticesY[i]*pitchSin);
+            } else {
+                if(!isFinite(rotatedX) || !isFinite(y)) continue;
+                int px = (int)round(rotatedX), py = (int)round(y);
+                minX = min(minX, px);
+                minY = min(minY, py);
+                maxX = max(maxX, px);
+                maxY = max(maxY, py);
+            }
             lowestY = max(lowestY, verticesY[i]);
+        }
+        if(bounds != null){
+            if(minX == Integer.MAX_VALUE) bounds.setBounds(0,0,0,0);
+            else bounds.setBounds(minX, minY, max(1, maxX-minX+1), max(1, maxY-minY+1));
         }
         return lowestY;
     }

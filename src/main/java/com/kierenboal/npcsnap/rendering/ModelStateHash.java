@@ -21,26 +21,22 @@ public class ModelStateHash {
     }
 
     private int sample(int seed, float[] values){
-        if(values == null) return 31*seed-1;
-
-        int hash = 31*seed + values.length;
-        if(values.length > 0){
-            hash = 31*hash + Float.floatToIntBits(values[0]);
-            hash = 31*hash + Float.floatToIntBits(values[values.length/2]);
-            hash = 31*hash + Float.floatToIntBits(values[values.length-1]);
-        }
-        return hash;
+        int n = values == null ? -1 : values.length;
+        if(n <= 0) return 31*seed + n;
+        return sample(seed, n, Float.floatToIntBits(values[0]),
+            Float.floatToIntBits(values[n/2]), Float.floatToIntBits(values[n-1]));
     }
 
     private int sample(int seed, byte[] values){
-        if(values == null) return 31*seed-1;
+        int n = values == null ? -1 : values.length;
+        if(n <= 0) return 31*seed + n;
+        return sample(seed, n, values[0], values[n/2], values[n-1]);
+    }
 
-        int hash = 31*seed + values.length;
-        if(values.length > 0){
-            hash = 31*hash + values[0];
-            hash = 31*hash + values[values.length/2];
-            hash = 31*hash + values[values.length-1];
-        }
-        return hash;
+    public int sample(int seed, int length, int first, int middle, int last){
+        int hash = 31*seed + length;
+        hash = 31*hash + first;
+        hash = 31*hash + middle;
+        return 31*hash + last;
     }
 }

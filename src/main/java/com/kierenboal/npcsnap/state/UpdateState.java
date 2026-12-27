@@ -11,30 +11,27 @@ public final class UpdateState {
     private UpdateSnapshot captured;
     private double previousInterval;
     private int redrawCycle = MIN_VALUE;
-    private UpdateSnapshot observed = UpdateSnapshot.empty();
-    private UpdateSnapshot lastRedraw = UpdateSnapshot.empty();
+    private UpdateSnapshot observed = UpdateSnapshot.empty(), lastRedraw = observed;
 
     public UpdateState(double qualityScale){ this.qualityScale = qualityScale; }
 
     public boolean isReady(int cycle, boolean cached){ return !cached || cycle >= ceil(nextCycle - 1e-9); }
 
-    double changeScore(UpdateSnapshot snapshot){
-        if(snapshot == null) return 0;
+    double changeScore(UpdateSnapshot current){
+        if(current == null) return 0;
         double score = 0;
-        if(knownChanged(observed.modelStateHash, snapshot.modelStateHash)
-            || knownChanged(lastRedraw.modelStateHash, snapshot.modelStateHash))
-            score += 25_000;
-        if(knownChanged(observed.animationHash, snapshot.animationHash)
-            || knownChanged(lastRedraw.animationHash, snapshot.animationHash))
-            score += 12_000;
-        if(knownChanged(lastRedraw.viewHash, snapshot.viewHash)) score += 6_000;
-        if(snapshot.hasPosition() && observed.hasPosition() && observed.positionKey != snapshot.positionKey){
+        if(changed(current.modelStateHash, observed.modelStateHash, lastRedraw.modelStateHash)) score += 25_000;
+        if(changed(current.animationHash, observed.animationHash, lastRedraw.animationHash)) score += 12_000;
+        if(knownChanged(lastRedraw.viewHash, current.viewHash)) score += 6_000;
+        if(current.hasPosition() && observed.hasPosition() && observed.positionKey != current.positionKey)
             score += 1_200;
-        } else if(knownChanged(observed.textureStateHash, snapshot.textureStateHash)
-            || knownChanged(lastRedraw.textureStateHash, snapshot.textureStateHash) || snapshot.animated){
+        else if(current.animated || changed(current.textureStateHash, observed.textureStateHash, lastRedraw.textureStateHash))
             score += 450;
-        }
         return score;
+    }
+
+    private static boolean changed(int current, int observed, int drawn){
+        return knownChanged(observed, current) || knownChanged(drawn, current);
     }
 
     private static boolean knownChanged(int previous, int current){
@@ -58,9 +55,7 @@ public final class UpdateState {
     public void resetCadence(){ nextCycle = MIN_VALUE; }
 
     public int cyclesSinceRedraw(int cycle){
-        if(redrawCycle == MIN_VALUE) return 64;
-
-        return max(0, cycle - redrawCycle);
+        return redrawCycle == MIN_VALUE ? 64 : max(0, cycle - redrawCycle);
     }
 
     public int overdueCycles(int cycle){
@@ -70,9 +65,7 @@ public final class UpdateState {
     }
 
     public void observe(UpdateSnapshot snapshot){
-        if(snapshot == null) return;
-
-        observed = snapshot;
+        if(snapshot != null) observed = snapshot;
     }
 
     public void defer(int cycle, int refreshInterval){ nextCycle = cycle + max(1, refreshInterval); }

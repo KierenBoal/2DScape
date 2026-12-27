@@ -31,26 +31,17 @@ public class NpcSnapColorBanding {
     }
 
     public int snapTexturePixel(int pixel, int bands){
-        int alpha = (pixel >>> 24) & 0xFF;
-        int red = (pixel >> 16) & 0xFF;
-        int green = (pixel >> 8) & 0xFF;
-        int blue = pixel & 0xFF;
-        int snapped = snapRgb(red, green, blue, bands);
-
-        if(alpha == 0) return snapped;
-
-        return (alpha << 24) | snapped;
+        return (pixel & 0xff000000) | snapRgb(pixel >>> 16 & 255, pixel >>> 8 & 255, pixel & 255, bands);
     }
 
     private float snapBrightness(float brightness, int colorBands){
-        int bands = max(1, colorBands);
+        if(colorBands <= 1) return 0.5f;
+        int steps = colorBands-1;
         float minimum = 0.1f, maximum = 0.9f;
         float compressed = minimum + clamp01(brightness) * (maximum - minimum);
 
-        if(bands == 1) return (minimum + maximum) * 0.5f;
-
         float normalized = (compressed - minimum) / (maximum - minimum);
-        float snapped = round(normalized*(bands-1)) / (float)(bands-1);
+        float snapped = round(normalized*steps) / (float)steps;
         return minimum + snapped*(maximum - minimum);
     }
 

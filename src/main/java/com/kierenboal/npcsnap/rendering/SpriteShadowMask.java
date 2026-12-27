@@ -49,6 +49,14 @@ public final class SpriteShadowMask {
     /** Angled lighting draws one complete mask, without a second downward footprint. */
     public SpriteShadowMask directionalCaster(){ return silhouette==null ? this : silhouette; }
 
+    double centerU(){ return centerX/sourceWidth; }
+
+    double feetV(){ return (feet+1d)/sourceHeight; }
+
+    double anchorU(){ return (centerX-offsetX)/image.getWidth(); }
+
+    double anchorV(){ return (feet+1d-offsetY)/image.getHeight(); }
+
     int cornerX(int corner){ return offsetX + (corner == 1 || corner == 2 ? image.getWidth() : 0); }
 
     int cornerY(int corner){ return offsetY + (corner >= 2 ? image.getHeight() : 0); }
@@ -58,17 +66,16 @@ public final class SpriteShadowMask {
     }
 
     public BufferedImage tinted(Color color){
-        if(tinted == null)
-            tinted = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
-        if(tint != color.getRGB() || !initialized){
-            int[] src = SpriteColors.pixels(image), dst = SpriteColors.pixels(tinted);
-            for(int i=0; i<src.length; i++)
-                dst[i] = ((((src[i] >>> 24)*color.getAlpha()+127)/255) << 24) | (color.getRGB() & 0xffffff);
-            tint = color.getRGB(); initialized = true;
-        }
+        int rgb = color.getRGB();
+        if(tinted != null && tint == rgb) return tinted;
+        if(tinted == null) tinted = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        int[] src = SpriteColors.pixels(image), dst = SpriteColors.pixels(tinted);
+        for(int i=0; i<src.length; i++)
+            dst[i] = ((((src[i] >>> 24)*color.getAlpha()+127)/255) << 24) | (rgb & 0xffffff);
+        tint = rgb;
         return tinted;
     }
-    private boolean initialized;
+
     public void flush(){
         image.flush();
         if(tinted != null) tinted.flush();

@@ -106,16 +106,44 @@ public class SkillingThoughtBubbleOverlay {
         return Perspective.localToCanvas(client, point, player.getWorldView().getPlane(), zOffset);
     }
 
-    void drawBubble(Graphics2D graphics, Player player, Point anchor, List<Skill> activeSkills, long now, float alpha){
-        // Follow zoom more gently than the sprite, keeping the projected head anchor
-        // fixed. Scaling the graphics also scales icons, trails, strokes and wobble.
-        var bubbleTransform = bubbleTransform(anchor, client.getScale());
-        var bubbleGraphics = (Graphics2D) graphics.create();
+    void drawBubble(Graphics2D target, Player player, Point anchor, List<Skill> activeSkills, long now, float alpha){
+        // Scale around the projected head anchor so icons and trails follow the bubble.
+        AffineTransform bubbleTransform = bubbleTransform(anchor, client.getScale());
+        var graphics = (Graphics2D) target.create();
         try {
-            bubbleGraphics.transform(bubbleTransform);
-            drawBubbleAtReferenceScale(bubbleGraphics, player, anchor, activeSkills, now, alpha, bubbleTransform);
+            graphics.transform(bubbleTransform);
+            double totalWeight = 0d;
+            for(Skill skill : activeSkills) totalWeight += animation.skillAlpha(skill, now);
+            int iconsWidth = max(0, (int)round(totalWeight*(ICON_SIZE + ICON_GAP) - ICON_GAP));
+            int bubbleWidth = max(MIN_BUBBLE_SIZE, iconsWidth + BUBBLE_PADDING*2);
+            int bubbleHeight = MIN_BUBBLE_SIZE;
+            double time = now/1000d;
+            float introProgress = animation.bubbleProgress(now);
+            var resting = chooseBubblePlacement(player, anchor, bubbleWidth, bubbleHeight, bubbleTransform);
+            var animated = interpolatePlacement(anchor, resting, bubbleWidth, bubbleHeight, introProgress);
+            int bubbleX = animated.x + (int)round(sin(time*1.2) * 1.2);
+            int bubbleY = animated.y + (int)round(cos(time*1d) * 0.8);
+            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+
+            drawTrailingCircles(graphics, anchor.getX(), anchor.getY(), bubbleX + bubbleWidth/2, bubbleY + bubbleHeight, time);
+
+            drawCloud(graphics, createWobblyOval(bubbleX, bubbleY, bubbleWidth, bubbleHeight, time));
+
+            double iconX = bubbleX + (bubbleWidth - iconsWidth) / 2d;
+            int iconY = bubbleY + (bubbleHeight - ICON_SIZE) / 2;
+            for(Skill skill : activeSkills){
+                float iconAlpha = animation.skillAlpha(skill, now);
+                double slotWidth = iconAlpha*(ICON_SIZE + ICON_GAP);
+                graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha*iconAlpha));
+                var image = getSkillImage(skill);
+                if(image != null)
+                    drawContainedImage(graphics, image, (int)round(iconX + (slotWidth - ICON_GAP - ICON_SIZE) / 2d), iconY, ICON_SIZE, ICON_SIZE);
+
+                iconX += slotWidth;
+            }
         } finally {
-            bubbleGraphics.dispose();
+            graphics.dispose();
         }
     }
 
@@ -127,41 +155,6 @@ public class SkillingThoughtBubbleOverlay {
         transform.scale(scale, scale);
         transform.translate(-anchor.getX(), -anchor.getY());
         return transform;
-    }
-
-    private void drawBubbleAtReferenceScale(Graphics2D graphics, Player player, Point anchor, List<Skill> activeSkills,
-        long now, float alpha, AffineTransform bubbleTransform){
-        double totalWeight = 0d;
-        for(Skill skill : activeSkills) totalWeight += animation.skillAlpha(skill, now);
-        int iconsWidth = max(0, (int)round(totalWeight*(ICON_SIZE + ICON_GAP) - ICON_GAP));
-        int bubbleWidth = max(MIN_BUBBLE_SIZE, iconsWidth + BUBBLE_PADDING*2);
-        int bubbleHeight = MIN_BUBBLE_SIZE;
-        double time = now/1000d;
-        float introProgress = animation.bubbleProgress(now);
-        var resting = chooseBubblePlacement(player, anchor, bubbleWidth, bubbleHeight, bubbleTransform);
-        var animated = interpolatePlacement(anchor, resting, bubbleWidth, bubbleHeight, introProgress);
-        int bubbleX = animated.x + (int)round(sin(time*1.2) * 1.2);
-        int bubbleY = animated.y + (int)round(cos(time*1d) * 0.8);
-        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
-
-        drawTrailingCircles(graphics, anchor.getX(), anchor.getY(), bubbleX + bubbleWidth/2, bubbleY + bubbleHeight, time);
-
-        drawCloud(graphics, createWobblyOval(bubbleX, bubbleY, bubbleWidth, bubbleHeight, time));
-
-        double iconX = bubbleX + (bubbleWidth - iconsWidth) / 2d;
-        int iconY = bubbleY + (bubbleHeight - ICON_SIZE) / 2;
-        for(Skill skill : activeSkills){
-            float iconAlpha = animation.skillAlpha(skill, now);
-            double slotWidth = iconAlpha*(ICON_SIZE + ICON_GAP);
-            graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha*iconAlpha));
-            var image = getSkillImage(skill);
-            if(image != null)
-                drawContainedImage(graphics, image, (int)round(iconX + (slotWidth - ICON_GAP - ICON_SIZE) / 2d), iconY, ICON_SIZE, ICON_SIZE);
-
-            iconX += slotWidth;
-        }
-
     }
 
     private static void drawContainedImage(Graphics2D graphics, BufferedImage image, int x, int y, int maxWidth, int maxHeight){

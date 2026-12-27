@@ -4,7 +4,11 @@ import java.util.Arrays;
 import net.runelite.api.Model;
 
 /** Owns one animated object's data before RuneLite reuses its shared model buffers. */
+@lombok.NoArgsConstructor(force=true, access=lombok.AccessLevel.PRIVATE)
 final class SceneryModelSnapshot {
+    // Null buffers give the first capture the same copy path as later captures.
+    private static final SceneryModelSnapshot EMPTY = new SceneryModelSnapshot();
+
     // Identity only: consumers read captured data, never the live model's arrays.
     final Model model;
     final WorldOcclusionCollector.ModelGeometry geometry;
@@ -18,21 +22,21 @@ final class SceneryModelSnapshot {
 
     private SceneryModelSnapshot(Model model, SceneryModelSnapshot previous){
         this.model = model;
-        geometry = WorldOcclusionCollector.ModelGeometry.copyOf(model, previous == null ? null : previous.geometry);
+        geometry = WorldOcclusionCollector.ModelGeometry.copyOf(model, previous.geometry);
         int faces = geometry.faceCount;
-        transparencies = copy(model.getFaceTransparencies(), faces, previous == null ? null : previous.transparencies);
+        transparencies = copy(model.getFaceTransparencies(), faces, previous.transparencies);
         transparency = model.getTransparency();
         boolean needsTint = hasTintedFaces(faces);
-        colors1 = needsTint ? copy(model.getFaceColors1(), faces, previous == null ? null : previous.colors1) : null;
-        colors2 = needsTint ? copy(model.getFaceColors2(), faces, previous == null ? null : previous.colors2) : null;
+        colors1 = needsTint ? copy(model.getFaceColors1(), faces, previous.colors1) : null;
+        colors2 = needsTint ? copy(model.getFaceColors2(), faces, previous.colors2) : null;
         // The third color also carries the hidden-face sentinel on opaque meshes.
-        colors3 = copy(model.getFaceColors3(), faces, previous == null ? null : previous.colors3);
-        unlitColors = needsTint ? copy(model.getUnlitFaceColors(), faces, previous == null ? null : previous.unlitColors) : null;
-        textures = copy(model.getFaceTextures(), faces, previous == null ? null : previous.textures);
-        textureFaces = textures == null ? null : copy(model.getTextureFaces(), faces, previous == null ? null : previous.textureFaces);
-        texIndices1 = textureFaces == null ? null : copy(model.getTexIndices1(), Integer.MAX_VALUE, previous == null ? null : previous.texIndices1);
-        texIndices2 = textureFaces == null ? null : copy(model.getTexIndices2(), Integer.MAX_VALUE, previous == null ? null : previous.texIndices2);
-        texIndices3 = textureFaces == null ? null : copy(model.getTexIndices3(), Integer.MAX_VALUE, previous == null ? null : previous.texIndices3);
+        colors3 = copy(model.getFaceColors3(), faces, previous.colors3);
+        unlitColors = needsTint ? copy(model.getUnlitFaceColors(), faces, previous.unlitColors) : null;
+        textures = copy(model.getFaceTextures(), faces, previous.textures);
+        textureFaces = textures == null ? null : copy(model.getTextureFaces(), faces, previous.textureFaces);
+        texIndices1 = textureFaces == null ? null : copy(model.getTexIndices1(), Integer.MAX_VALUE, previous.texIndices1);
+        texIndices2 = textureFaces == null ? null : copy(model.getTexIndices2(), Integer.MAX_VALUE, previous.texIndices2);
+        texIndices3 = textureFaces == null ? null : copy(model.getTexIndices3(), Integer.MAX_VALUE, previous.texIndices3);
         overrideHue = model.getOverrideHue();
         overrideSaturation = model.getOverrideSaturation();
         overrideLuminance = model.getOverrideLuminance();
@@ -42,7 +46,7 @@ final class SceneryModelSnapshot {
     static SceneryModelSnapshot capture(Model model){ return capture(model, null); }
 
     static SceneryModelSnapshot capture(Model model, SceneryModelSnapshot previous){
-        return new SceneryModelSnapshot(model, previous);
+        return new SceneryModelSnapshot(model, previous == null ? EMPTY : previous);
     }
 
     private boolean hasTintedFaces(int faces){

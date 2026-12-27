@@ -1,6 +1,7 @@
 package com.kierenboal.npcsnap.targeting;
 
-import com.kierenboal.npcsnap.BillboardConstants;
+import static com.kierenboal.npcsnap.BillboardConstants.LOCAL_TILE_SIZE;
+import net.runelite.api.coords.LocalPoint;
 
 import net.runelite.api.*;
 
@@ -13,24 +14,15 @@ public final class EffectDedupKey {
 
     public static EffectDedupKey of(GraphicsObject graphic){
         var point = graphic.getLocation();
-        if(point == null) return null;
-
-        return new EffectDedupKey(
-            graphic.getId(), graphic.getLevel(),
-            point.getX() / BillboardConstants.LOCAL_TILE_SIZE,
-            point.getY() / BillboardConstants.LOCAL_TILE_SIZE
-        );
+        return point == null ? null : key(graphic.getId(), graphic.getLevel(), point);
     }
 
-    public static EffectDedupKey of(ActorSpotAnim actorSpotAnim, Actor actor){
+    public static EffectDedupKey of(ActorSpotAnim spot, Actor actor){
         var point = actor.getLocalLocation();
-        if(point == null) return null;
+        return point == null ? null : key(spot.getId(), actor.getWorldView().getPlane(), point);
+    }
 
-        return new EffectDedupKey(
-            actorSpotAnim.getId(),
-            actor.getWorldView().getPlane(),
-            point.getX() / BillboardConstants.LOCAL_TILE_SIZE,
-            point.getY() / BillboardConstants.LOCAL_TILE_SIZE
-        );
+    private static EffectDedupKey key(int id, int plane, LocalPoint point){
+        return new EffectDedupKey(id, plane, point.getX()/LOCAL_TILE_SIZE, point.getY()/LOCAL_TILE_SIZE);
     }
 }

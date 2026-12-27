@@ -64,6 +64,13 @@ public final class SpriteSampler {
         return texel + min(fraction*scale, 0.5) - min((1 - fraction) * scale, 0.5);
     }
 
+    int blend(int first, int second, double weight){
+        sum.clear();
+        sum.add(first, 1 - weight);
+        sum.add(second, weight);
+        return sum.color(1, false);
+    }
+
     private int bilinear(double x, double y){
         int left = (int)floor(x), top = (int)floor(y);
         double dx = x - left, dy = y - top;
@@ -108,7 +115,7 @@ public final class SpriteSampler {
     int texel(int x, int y){ return pixels[max(0, min(height-1, y)) * width + max(0, min(width-1, x))]; }
 
     /** Interpolate premultiplied channels so hidden RGB cannot create fringes. */
-    static final class ColorSum {
+    private static final class ColorSum {
         private final double[] channels = new double[4];
         private final double[] minimum = new double[4];
         private final double[] maximum = new double[4];
@@ -125,9 +132,7 @@ public final class SpriteSampler {
             int alpha = color >>> 24;
             double opacity = alpha/255.0;
             add(0, alpha, weight);
-            add(1, ((color >>> 16) & 255) * opacity, weight);
-            add(2, ((color >>> 8) & 255) * opacity, weight);
-            add(3, (color & 255) * opacity, weight);
+            for(int i=1; i<4; i++) add(i, (color >>> (24-8*i) & 255)*opacity, weight);
         }
 
         private void add(int channel, double value, double weight){
@@ -141,9 +146,9 @@ public final class SpriteSampler {
             int a = component(alpha);
             if(a == 0) return 0;
             double unpremultiply = 255/alpha;
-            return a << 24 | component(channel(1, weight, antiRinging) * unpremultiply) << 16
-                | component(channel(2, weight, antiRinging) * unpremultiply) << 8
-                | component(channel(3, weight, antiRinging) * unpremultiply);
+            int result = a;
+            for(int i=1; i<4; i++) result = result << 8 | component(channel(i, weight, antiRinging)*unpremultiply);
+            return result;
         }
 
         private double channel(int index, double weight, boolean antiRinging){

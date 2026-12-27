@@ -27,6 +27,35 @@ import static org.junit.Assert.assertNull;
 public class ScreenFadeTest
 {
 	@Test
+	public void fadeKeepsEachChannelIndependentAcrossAllVisibleOpacities()
+	{
+		Color tint = new Color(255, 19, 172);
+		int[] original = {0x00abcdef, 0x017effff, 0x80ff0033, 0xff803700};
+		AtomicInteger transparency = new AtomicInteger();
+		ScreenFade fade = fade(proxy(Widget.class,
+			method("getBounds", new Rectangle(0, 0, original.length, 1)),
+			method("getTextColor", tint.getRGB()), methodSupplier("getOpacity", transparency::get)));
+		for (int t = 0; t < 255; t++)
+		{
+			transparency.set(t);
+			fade.observers().get(0).render(null);
+			int[] pixels = original.clone();
+			fade.currentTint().apply(pixels, pixels.length, 0, 0, 0, 0, pixels.length, 1);
+			assertEquals(original[0], pixels[0]);
+			for (int i = 1; i < pixels.length; i++)
+			{
+				Color src = new Color(original[i], true);
+				Color expected = new Color(
+					(src.getRed() * t + tint.getRed() * (256 - t)) / 256,
+					(src.getGreen() * t + tint.getGreen() * (256 - t)) / 256,
+					(src.getBlue() * t + tint.getBlue() * (256 - t)) / 256,
+					src.getAlpha());
+				assertEquals(expected.getRGB(), pixels[i]);
+			}
+		}
+	}
+
+	@Test
 	public void nativeFadeAndSpritesProduceTheSameColorInEitherDrawOrder()
 	{
 		ScreenFade fade = fade(widget(new Rectangle(0, 0, 4, 4), Color.BLACK, 128));

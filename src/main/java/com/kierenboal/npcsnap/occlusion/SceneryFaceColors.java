@@ -18,20 +18,21 @@ final class SceneryFaceColors {
         }
     }
 
-    int faceTintRgb(int face, int[] colors1, int[] colors2, int[] colors3, short[] unlitColors,
-        int overrideHue, int overrideSaturation, int overrideLuminance, int overrideAmount){
-        if(hasColor(colors1, face)){
-            int first = tintedRgb(colors1[face], overrideHue, overrideSaturation, overrideLuminance, overrideAmount);
-            if(!hasColor(colors2, face) || !hasColor(colors3, face)) return first;
-            int second = tintedRgb(colors2[face], overrideHue, overrideSaturation, overrideLuminance, overrideAmount);
-            int third = tintedRgb(colors3[face], overrideHue, overrideSaturation, overrideLuminance, overrideAmount);
-            return SpriteColors.averageRgb(first, second, third);
-        }
-        if(hasColor(colors3, face)) return tintedRgb(colors3[face], overrideHue, overrideSaturation, overrideLuminance, overrideAmount);
-        if(hasColor(colors2, face)) return tintedRgb(colors2[face], overrideHue, overrideSaturation, overrideLuminance, overrideAmount);
-        if(unlitColors != null && face >= 0 && face < unlitColors.length && unlitColors[face] != -1)
-            return tintedRgb(Short.toUnsignedInt(unlitColors[face]), overrideHue, overrideSaturation, overrideLuminance, overrideAmount);
-        return 0xFFFFFF;
+    int faceTintRgb(int face, int[] first, int[] second, int[] third, short[] unlit,
+        int hue, int saturation, int luminance, int amount){
+        boolean a = hasColor(first, face), b = hasColor(second, face), c = hasColor(third, face);
+        if(a && b && c)
+            return SpriteColors.averageRgb(tintedRgb(first[face], hue, saturation, luminance, amount),
+                tintedRgb(second[face], hue, saturation, luminance, amount),
+                tintedRgb(third[face], hue, saturation, luminance, amount));
+
+        // A partial face prefers the first color, then the third, then the second.
+        int hsl;
+        if(a || b || c) hsl = a ? first[face] : c ? third[face] : second[face];
+        else if(unlit != null && face >= 0 && face < unlit.length && unlit[face] != -1)
+            hsl = Short.toUnsignedInt(unlit[face]);
+        else return 0xffffff;
+        return tintedRgb(hsl, hue, saturation, luminance, amount);
     }
 
     private int tintedRgb(int hsl, int hue, int saturation, int luminance, int amount){

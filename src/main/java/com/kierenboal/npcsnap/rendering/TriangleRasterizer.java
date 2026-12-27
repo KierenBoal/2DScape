@@ -22,17 +22,15 @@ public final class TriangleRasterizer {
         if(minX > maxX || minY > maxY) return;
 
         float inverseArea = 1f/area;
-        float w0StepX = (y2 - y1) * inverseArea;
-        float w1StepX = (y0 - y2) * inverseArea;
-        float sampleX = minX + 0.5f;
-        float rowW0 = edge(x1, y1, x2, y2, sampleX, minY + 0.5f) * inverseArea;
-        float rowW1 = edge(x2, y2, x0, y0, sampleX, minY + 0.5f) * inverseArea;
-        float w0StepY = (x1 - x2) * inverseArea;
-        float w1StepY = (x2 - x0) * inverseArea;
+        float dx0 = (y2-y1)*inverseArea, dx1 = (y0-y2)*inverseArea;
+        float sampleX = minX + 0.5f, sampleY = minY + 0.5f;
+        float rowW0 = edge(x1, y1, x2, y2, sampleX, sampleY) * inverseArea;
+        float rowW1 = edge(x2, y2, x0, y0, sampleX, sampleY) * inverseArea;
+        float dy0 = (x1-x2)*inverseArea, dy1 = (x2-x0)*inverseArea;
         for(int y=minY; y<=maxY; y++){
-            int row = y*width;
+            int index = y*width + minX;
             float w0 = rowW0, w1 = rowW1;
-            for(int x=minX; x<=maxX; x++){
+            for(int x=minX; x<=maxX; x++, index++){
                 float w2 = 1f - w0 - w1;
                 if(w0 >= 0 && w1 >= 0 && w2 >= 0){
                     int color = argb;
@@ -41,47 +39,34 @@ public final class TriangleRasterizer {
                             w0*uv.v0 + w1*uv.v1 + w2*uv.v2);
                         color = texel == 0 ? 0 : SpriteColors.modulateTexturePixel(texel, argb, bands);
                     }
-                    if(color != 0){
-                        int index = row + x;
-                        pixels[index] = blendPixel(pixels[index], color);
-                    }
+                    if(color != 0) pixels[index] = blendPixel(pixels[index], color);
                 }
 
-                w0 += w0StepX;
-                w1 += w1StepX;
+                w0 += dx0;
+                w1 += dx1;
             }
-            rowW0 += w0StepY;
-            rowW1 += w1StepY;
+            rowW0 += dy0;
+            rowW1 += dy1;
         }
     }
 
     public static int blendPixel(int destination, int source){
-        int sourceAlpha = (source >>> 24) & 0xFF;
-        if(sourceAlpha <= 0) return destination;
+        int alpha = source >>> 24;
+        if(alpha == 0) return destination;
+        int behind = destination >>> 24;
+        if(alpha == 255 || behind == 0) return source;
 
-        if(sourceAlpha >= 0xFF) return source;
-
-        int destinationAlpha = (destination >>> 24) & 0xFF;
-        if(destinationAlpha == 0) return source;
-        int outAlpha = sourceAlpha + destinationAlpha*(255 - sourceAlpha) / 255;
-
-        int inverseAlpha = 255 - sourceAlpha;
-        int sourceRed = (source >> 16) & 0xFF;
-        int sourceGreen = (source >> 8) & 0xFF;
-        int sourceBlue = source & 0xFF;
-        int destinationRed = (destination >> 16) & 0xFF;
-        int destinationGreen = (destination >> 8) & 0xFF;
-        int destinationBlue = destination & 0xFF;
-        if(destinationAlpha == 255){
-            int red = (sourceRed*sourceAlpha + destinationRed*inverseAlpha) / 255;
-            int green = (sourceGreen*sourceAlpha + destinationGreen*inverseAlpha) / 255;
-            int blue = (sourceBlue*sourceAlpha + destinationBlue*inverseAlpha) / 255;
-            return 0xff000000 | (red << 16) | (green << 8) | blue;
+        // Keep the destination weight unrounded until each channel is multiplied.
+        int weight = behind*(255-alpha);
+        int opacity = alpha + weight/255;
+        int result = opacity << 24;
+        for(int shift=0; shift<24; shift+=8){
+            int front = source >>> shift & 255, back = destination >>> shift & 255;
+            int channel = behind == 255 ? (front*alpha + back*(255-alpha))/255
+                : (front*alpha + back*weight/255)/opacity;
+            result |= channel << shift;
         }
-        int outRed = (sourceRed*sourceAlpha + destinationRed*destinationAlpha*inverseAlpha/255) / outAlpha;
-        int outGreen = (sourceGreen*sourceAlpha + destinationGreen*destinationAlpha*inverseAlpha/255) / outAlpha;
-        int outBlue = (sourceBlue*sourceAlpha + destinationBlue*destinationAlpha*inverseAlpha/255) / outAlpha;
-        return (outAlpha << 24) | (outRed << 16) | (outGreen << 8) | outBlue;
+        return result;
     }
 
     public static float edge(float ax, float ay, float bx, float by, float px, float py){

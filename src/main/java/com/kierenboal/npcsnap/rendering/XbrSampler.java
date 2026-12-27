@@ -6,20 +6,14 @@ import static java.lang.Math.*;
 /** The four rotations of xBR level 2 share one corner classifier. */
 @lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class XbrSampler {
-    private static final int TIP = 1;
-    private static final int CORNER = 2;
-    private static final int SHALLOW = 4;
-    private static final int STEEP = 8;
+    private static final int TIP = 1, CORNER = 2, SHALLOW = 4, STEEP = 8;
     private static final int[] RIGHT_X = {1,0,-1,0};
     private static final int[] RIGHT_Y = {0,-1,0,1};
     private final SpriteSampler source;
     private final double scale;
     private final int[] cornerFlags = new int[4];
     private final int[] cornerColors = new int[4];
-    private final SpriteSampler.ColorSum sum = new SpriteSampler.ColorSum();
-    private int texelX = -1;
-    private int texelY = -1;
-    private int center;
+    private int texelX = -1, texelY = -1, center;
 
     int sample(double x, double y){
         int ix = (int)x, iy = (int)y;
@@ -35,11 +29,9 @@ final class XbrSampler {
         for(int corner=0; corner<cornerFlags.length; corner++){
             double weight = cornerWeight(cornerFlags[corner], localX, localY);
             if(weight > 0){
-                if((corner & 1) == 0){
-                    even = blend(even, cornerColors[corner], weight);
-                } else {
-                    odd = blend(odd, cornerColors[corner], weight);
-                }
+                int color = cornerColors[corner];
+                if((corner & 1) == 0) even = source.blend(even, color, weight);
+                else odd = source.blend(odd, color, weight);
             }
             double nextX = 1 - localY;
             localY = localX;
@@ -49,8 +41,8 @@ final class XbrSampler {
     }
 
     private void classify(int corner){
-        int rightX = RIGHT_X[corner], rightY = RIGHT_Y[corner];
-        int right = at(1,0, rightX, rightY), below = at(0,1, rightX, rightY);
+        int dx = RIGHT_X[corner], dy = RIGHT_Y[corner];
+        int right = at(1,0, dx, dy), below = at(0,1, dx, dy);
         cornerFlags[corner] = 0;
         double e = luma(center), f = luma(right), h = luma(below);
         if(e == f || e == h) return;
@@ -59,11 +51,11 @@ final class XbrSampler {
         //     d  e  f  f4
         //     g  h  i  i4
         //        h5 i5
-        double b = luma(at(0,-1, rightX, rightY)), c = luma(at(1,-1, rightX, rightY));
-        double d = luma(at(-1,0, rightX, rightY)), g = luma(at(-1,1, rightX, rightY));
-        double i = luma(at(1,1, rightX, rightY));
-        double f4 = luma(at(2,0, rightX, rightY)), h5 = luma(at(0,2, rightX, rightY));
-        double i4 = luma(at(2,1, rightX, rightY)), i5 = luma(at(1,2, rightX, rightY));
+        double b = luma(at(0,-1, dx, dy)), c = luma(at(1,-1, dx, dy));
+        double d = luma(at(-1,0, dx, dy)), g = luma(at(-1,1, dx, dy));
+        double i = luma(at(1,1, dx, dy));
+        double f4 = luma(at(2,0, dx, dy)), h5 = luma(at(0,2, dx, dy));
+        double i4 = luma(at(2,1, dx, dy)), i5 = luma(at(1,2, dx, dy));
         double across = distance(e, c, g, i, f4, h5, h, f, b, d, i4, i5);
         double along = distance(h, d, i5, f, b, i4, e, i, g, h5, c, f4);
         if(across > along) return;
@@ -92,8 +84,8 @@ final class XbrSampler {
 
     private static double ramp(double distance, double slope){ return min(1, max(0,0.5 + distance*slope)); }
 
-    private int at(int x, int y, int rightX, int rightY){
-        return source.texel(texelX + x*rightX - y*rightY, texelY + x*rightY + y*rightX);
+    private int at(int x, int y, int dx, int dy){
+        return source.texel(texelX + x*dx - y*dy, texelY + x*dy + y*dx);
     }
 
     private static double luma(int color){
@@ -110,17 +102,11 @@ final class XbrSampler {
             + abs(i - j) + abs(k - l) + 2*abs(g - h);
     }
 
-    private int blend(int first, int second, double weight){
-        sum.clear();
-        sum.add(first, 1 - weight);
-        sum.add(second, weight);
-        return sum.color(1, false);
-    }
-
     private static int difference(int first, int second){
         int a = first >>> 24, b = second >>> 24;
-        return 255*abs(a - b) + abs(((first >>> 16) & 255) * a - ((second >>> 16) & 255) * b)
-            + abs(((first >>> 8) & 255) * a - ((second >>> 8) & 255) * b)
-            + abs((first & 255) * a - (second & 255) * b);
+        int distance = 255*abs(a-b);
+        for(int shift=0; shift<24; shift+=8)
+            distance += abs((first >>> shift & 255)*a - (second >>> shift & 255)*b);
+        return distance;
     }
 }

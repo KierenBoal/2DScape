@@ -31,15 +31,10 @@ public class ObjectClassifier {
 
         if(object instanceof TileObject) return classifyTileObjectDecision((TileObject) object);
 
-        if(object instanceof Renderable) return classifyOtherRenderable((Renderable) object);
+        if(!(object instanceof Renderable)) return decision(UNKNOWN, "object type not handled");
+        if(object instanceof DynamicObject) return decision(OBJECT, "renderable instanceof DynamicObject");
 
-        return decision(UNKNOWN, "object type not handled");
-    }
-
-    private ClassificationDecision classifyOtherRenderable(Renderable entity){
-        if(entity instanceof DynamicObject) return decision(OBJECT, "renderable instanceof DynamicObject");
-
-        if(entity instanceof Actor) return decision(UNKNOWN, "renderable instanceof Actor");
+        if(object instanceof Actor) return decision(UNKNOWN, "renderable instanceof Actor");
 
         return decision(OBJECT, "renderable defaulted to OBJECT");
     }
@@ -105,32 +100,12 @@ public class ObjectClassifier {
         }
     }
 
-    public boolean isEnabled(ObjectClassification classifiedType, NpcSnapConfig config){
-        if(classifiedType == null || config == null) return false;
-
-        switch(classifiedType){
-            case NPC: return config.applyToNpcs();
-            case PLAYER: return config.applyToPlayers();
-            case EFFECT: return config.applyToGraphicsObjects();
-            case PROJECTILE: return config.applyToProjectiles();
-            case GROUND_ITEM: return config.applyToGroundItems();
-            case OBJECT:
-                // Which objects convert is narrowed per object by SceneryCategories.
-                return SceneryCategories.anyEnabled(config);
-            default: return false;
-        }
+    public boolean isEnabled(ObjectClassification type, NpcSnapConfig config){
+        return type != null && config != null && type.enabled.test(config);
     }
 
-    public int renderPriority(ObjectClassification classifiedType){
-        if(classifiedType == null) return RENDER_PRIORITY_NONE;
-
-        switch(classifiedType){
-            case GROUND_ITEM: return RENDER_PRIORITY_GROUND_ITEM;
-            case NPC:
-            case PLAYER: return RENDER_PRIORITY_ACTOR;
-            case EFFECT: return RENDER_PRIORITY_EFFECT;
-            default: return RENDER_PRIORITY_NONE;
-        }
+    public int renderPriority(ObjectClassification type){
+        return type == null ? RENDER_PRIORITY_NONE : type.priority;
     }
 
     boolean isEffectRenderable(Renderable entity){

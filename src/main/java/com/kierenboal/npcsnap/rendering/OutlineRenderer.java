@@ -8,10 +8,7 @@ import java.util.Arrays;
 
 @lombok.experimental.UtilityClass
 public class OutlineRenderer {
-    private final int[] CARDINAL_X = {-1,1,0,0};
-    private final int[] CARDINAL_Y = {0,0,-1,1};
-    private final int[] ADJACENT_X = {-1,0,1,-1,1,-1,0,1};
-    private final int[] ADJACENT_Y = {-1,-1,-1,0,0,1,1,1};
+    private final byte EXTERIOR = 1, OUTER = 2, INNER = 3;
     private final double SHADOW_DARKEN_FACTOR = 0.67;
     private final double HIGHLIGHT_BRIGHTEN_FACTOR = 1.33;
 
@@ -27,161 +24,96 @@ public class OutlineRenderer {
 
         int pixelCount = width*height;
         int[] source = SpriteColors.pixels(image);
-        scratch.ensureCapacity(pixelCount);
-        System.arraycopy(source, 0, scratch.resultPixels, 0, pixelCount);
-        populateBoundaryMasks(source, width, height, scratch);
-
-        applyBoundary(source, scratch.resultPixels, width, height, scratch.exteriorOpaqueBoundary,
-            highlightInline, shadowInline, solidInline, solidOutlineColor);
-        applyBoundary(source, scratch.resultPixels, width, height, scratch.exteriorTransparentBoundary,
-            highlightOutline, shadowOutline, solidOutline, solidOutlineColor);
-        System.arraycopy(scratch.resultPixels, 0, source, 0, pixelCount);
+        scratch.trace(source, width, height);
+        // Once the flood fill finishes, the queue can hold the output pixels.
+        int[] result = scratch.queue;
+        System.arraycopy(source, 0, result, 0, pixelCount);
+        scratch.paint(source, width, height, INNER, highlightInline, shadowInline, solidInline, solidOutlineColor);
+        scratch.paint(source, width, height, OUTER, highlightOutline, shadowOutline, solidOutline, solidOutlineColor);
+        System.arraycopy(result, 0, source, 0, pixelCount);
     }
 
     public static final class Scratch {
-        private int[] resultPixels = new int[0];
-        private boolean[] visited = new boolean[0];
-        private boolean[] exteriorTransparentBoundary = new boolean[0];
-        private boolean[] exteriorOpaqueBoundary = new boolean[0];
         private int[] queue = new int[0];
-        private int queueHead, queueTail;
+        private byte[] state = new byte[0];
+        private int tail;
 
-        private void ensureCapacity(int capacity){
-            if(resultPixels.length >= capacity) return;
-
-            resultPixels = new int[capacity];
-            visited = new boolean[capacity];
-            exteriorTransparentBoundary = new boolean[capacity];
-            exteriorOpaqueBoundary = new boolean[capacity];
-            queue = new int[capacity];
+        // Only transparent pixels reachable from the border contribute to outlines.
+        private void trace(int[] pixels, int width, int height){
+            int size = width*height;
+            if(queue.length < size){
+                queue = new int[size];
+                state = new byte[size];
+            } else Arrays.fill(state, 0, size, (byte)0);
+            tail = 0;
+            for(int x=0; x<width; x++){
+                enqueue(pixels, x);
+                enqueue(pixels, size-width+x);
+            }
+            for(int row=width; row<size-width; row+=width){
+                enqueue(pixels, row);
+                enqueue(pixels, row+width-1);
+            }
+            for(int head=0; head<tail; head++){
+                int i = queue[head], x = i%width;
+                if(x > 0) visit(pixels, i, i-1);
+                if(x+1 < width) visit(pixels, i, i+1);
+                if(i >= width) visit(pixels, i, i-width);
+                if(i < size-width) visit(pixels, i, i+width);
+            }
         }
 
-        private void clearQueue(){
-            queueHead = 0;
-            queueTail = 0;
+        private void enqueue(int[] pixels, int i){
+            if(state[i] == 0 && pixels[i] >>> 24 == 0){
+                state[i] = EXTERIOR;
+                queue[tail++] = i;
+            }
         }
 
-        private void enqueue(int index){ queue[queueTail++] = index; }
-
-        private boolean hasQueuedPixels(){ return queueHead < queueTail; }
-
-        private int dequeue(){ return queue[queueHead++]; }
-    }
-
-    private void applyBoundary(
-        int[] source, int[] resultPixels, int width, int height,
-        boolean[] boundary, boolean highlight, boolean shadow, boolean solid,
-        Color solidColor){
-        if(!highlight && !shadow && !solid) return;
-        double factor = highlight ? HIGHLIGHT_BRIGHTEN_FACTOR : SHADOW_DARKEN_FACTOR;
-        for(int index=0; index < width*height; index++){
-            if(!boundary[index]) continue;
-
-            int color = highlight || shadow
-                ? shadeNeighbors(source, width, height, index % width, index/width, factor)
-                : 0;
-            if(color == 0 && solid) color = solidColor.getRGB();
-            if(color != 0) resultPixels[index] = color;
-        }
-    }
-
-    private void enqueueBorderTransparentPixels(int[] pixels, int width, int height, Scratch scratch){
-        for(int x=0; x<width; x++){
-            enqueueTransparent(pixels, width, 0, x, scratch);
-            enqueueTransparent(pixels, width, height-1, x, scratch);
+        private void visit(int[] pixels, int from, int to){
+            if(pixels[to] >>> 24 == 0) enqueue(pixels, to);
+            else {
+                state[from] = OUTER;
+                state[to] = INNER;
+            }
         }
 
-        for(int y=1; y < height-1; y++){
-            enqueueTransparent(pixels, width, y, 0, scratch);
-            enqueueTransparent(pixels, width, y, width-1, scratch);
-        }
-    }
-
-    private void enqueueTransparent(int[] pixels, int width, int y, int x, Scratch scratch){
-        int index = y*width + x;
-        if(scratch.visited[index] || isOpaque(pixels[index])) return;
-
-        scratch.visited[index] = true;
-        scratch.enqueue(index);
-    }
-
-    private int shadeNeighbors(int[] pixels, int width, int height, int x, int y, double factor){
-        int color = averageOpaqueNeighborColor(pixels, width, height, x, y);
-        if(color == 0) return 0;
-
-        int alpha = (color >>> 24) & 0xFF;
-        int avgRed = scaleChannel((color >>> 16) & 0xFF, factor);
-        int avgGreen = scaleChannel((color >>> 8) & 0xFF, factor);
-        int avgBlue = scaleChannel(color & 0xFF, factor);
-        return (alpha << 24) | (avgRed << 16) | (avgGreen << 8) | avgBlue;
-    }
-
-    private int averageOpaqueNeighborColor(int[] pixels, int width, int height, int x, int y){
-        int alpha = 0;
-        int red = 0;
-        int green = 0;
-        int blue = 0;
-        int count = 0;
-        for(int i=0; i<ADJACENT_X.length; i++){
-            int neighborX = x + ADJACENT_X[i], neighborY = y + ADJACENT_Y[i];
-            if(!isInBounds(width, height, neighborX, neighborY)) continue;
-
-            int argb = pixels[neighborY*width + neighborX];
-            if(!isOpaque(argb)) continue;
-
-            alpha += (argb >>> 24) & 0xFF;
-            red += (argb >>> 16) & 0xFF;
-            green += (argb >>> 8) & 0xFF;
-            blue += argb & 0xFF;
-            count++;
-        }
-
-        if(count == 0) return 0;
-
-        int avgAlpha = clampToByte((int)round(alpha/(double)count));
-        int avgRed = clampToByte((int)round(red/(double)count));
-        int avgGreen = clampToByte((int)round(green/(double)count));
-        int avgBlue = clampToByte((int)round(blue/(double)count));
-        return (avgAlpha << 24) | (avgRed << 16) | (avgGreen << 8) | avgBlue;
-    }
-
-    private int scaleChannel(int color, double factor){ return clampToByte((int)round(color*factor)); }
-
-    private int clampToByte(int value){ return max(0, min(255, value)); }
-
-    private void populateBoundaryMasks(int[] source, int width, int height, Scratch scratch){
-        int pixelCount = width*height;
-        Arrays.fill(scratch.visited, 0, pixelCount, false);
-        Arrays.fill(scratch.exteriorTransparentBoundary, 0, pixelCount, false);
-        Arrays.fill(scratch.exteriorOpaqueBoundary, 0, pixelCount, false);
-        scratch.clearQueue();
-
-        enqueueBorderTransparentPixels(source, width, height, scratch);
-        while(scratch.hasQueuedPixels()){
-            int index = scratch.dequeue();
-            int x = index % width;
-            int y = index/width;
-            for(int i=0; i<CARDINAL_X.length; i++){
-                int nextX = x + CARDINAL_X[i], nextY = y + CARDINAL_Y[i];
-                if(!isInBounds(width, height, nextX, nextY)) continue;
-
-                int nextIndex = nextY*width + nextX;
-                if(scratch.visited[nextIndex]) continue;
-                if(isOpaque(source[nextIndex])){
-                    scratch.exteriorTransparentBoundary[index] = true;
-                    scratch.exteriorOpaqueBoundary[nextIndex] = true;
-                    continue;
-                }
-
-                scratch.visited[nextIndex] = true;
-                scratch.enqueue(nextIndex);
+        private void paint(int[] pixels, int width, int height, byte edge,
+            boolean highlight, boolean shadow, boolean solid, Color fallback){
+            if(!highlight && !shadow && !solid) return;
+            double factor = highlight ? HIGHLIGHT_BRIGHTEN_FACTOR : SHADOW_DARKEN_FACTOR;
+            for(int i=0; i<width*height; i++){
+                if(state[i] != edge) continue;
+                int color = highlight || shadow ? shadeNeighbors(pixels, width, height, i, factor) : 0;
+                if(color == 0 && solid) color = fallback.getRGB();
+                if(color != 0) queue[i] = color;
             }
         }
     }
 
-    private boolean isOpaque(int argb){ return ((argb >>> 24) & 0xFF) != 0; }
+    private int shadeNeighbors(int[] pixels, int width, int height, int index, double factor){
+        int x = index%width, y = index/width;
+        int alpha = 0, red = 0, green = 0, blue = 0, count = 0;
+        for(int row=max(0, y-1); row<=min(height-1, y+1); row++){
+            for(int col=max(0, x-1); col<=min(width-1, x+1); col++){
+                int i = row*width+col;
+                int argb = pixels[i];
+                if(i == index || argb >>> 24 == 0) continue;
+                alpha += argb >>> 24;
+                red += (argb >>> 16) & 255;
+                green += (argb >>> 8) & 255;
+                blue += argb & 255;
+                count++;
+            }
+        }
+        if(count == 0) return 0;
+        return ((alpha + count/2)/count << 24) | (shade(red, count, factor) << 16)
+            | (shade(green, count, factor) << 8) | shade(blue, count, factor);
+    }
 
-    private boolean isInBounds(int width, int height, int x, int y){
-        return x >= 0 && x < width && y >= 0 && y < height;
+    // Round the mean to a byte before scaling, as in the original two-pass blend.
+    private int shade(int sum, int count, double factor){
+        int mean = (sum + count/2)/count;
+        return min(255, (int)round(mean*factor));
     }
 }

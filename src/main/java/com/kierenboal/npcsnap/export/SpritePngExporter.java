@@ -16,16 +16,12 @@ import net.runelite.client.util.*;
 
 @lombok.extern.slf4j.Slf4j
 @Singleton
+@lombok.RequiredArgsConstructor(onConstructor_=@Inject)
 public class SpritePngExporter {
     private static final long MAX_EXPORT_PIXELS = 16L*1024*1024;
     private final Client client;
     private final ClientThread clientThread;
     private ExecutorService executor;
-
-    @Inject public SpritePngExporter(Client client, ClientThread clientThread){
-        this.client = client;
-        this.clientThread = clientThread;
-    }
 
     public synchronized void start(){
         if(executor == null || executor.isShutdown()){
@@ -37,20 +33,14 @@ public class SpritePngExporter {
         }
     }
 
-    public void export(ExportBatch batch, Callable<Filepath> rootProvider){
-        ExecutorService current;
-        synchronized(this){
-            start();
-            current = executor;
-        }
-        current.execute(() -> write(batch, rootProvider));
+    public synchronized void export(ExportBatch batch, Callable<Filepath> rootProvider){
+        start();
+        executor.execute(() -> write(batch, rootProvider));
     }
 
     public synchronized void shutDown(){
-        if(executor != null){
-            executor.shutdownNow();
-            executor = null;
-        }
+        if(executor != null) executor.shutdownNow();
+        executor = null;
     }
 
     private void write(ExportBatch batch, Callable<Filepath> rootProvider){
@@ -74,19 +64,18 @@ public class SpritePngExporter {
                     + "_frame" + frame.animationFrame + ".png";
                 var output = ExportPaths.uniquePng(directory.joinSegment(filename));
                 var image = SpriteSampler.upscale(frame.image, batch.filter, batch.upscale.factor);
-                try (OutputStream outputStream = output.openOutputStream()){
-                    if(!ImageIO.write(image, "PNG", outputStream))
+                try (var stream = output.openOutputStream()){
+                    if(!ImageIO.write(image, "PNG", stream))
                         throw new IOException("No PNG writer is available");
                 } finally {
                     if(image != frame.image) image.flush();
                 }
             }
-            Filepath completedDirectory = directory;
-            boolean copied = copyToClipboard(completedDirectory.toString());
-            log.debug("Exported {} billboard PNGs to {}", batch.frames.size(), completedDirectory);
+            boolean copied = copyToClipboard(directory.toString());
+            log.debug("Exported {} billboard PNGs to {}", batch.frames.size(), directory);
             String displayName = ColorUtil.wrapWithColorTag(batch.name.replace('_', ' '), Color.WHITE);
             notifyPlayer("Exported " + batch.frames.size() + " animation frames for " + displayName
-                + ": <u=ffffff>" + completedDirectory + "</u>"
+                + ": <u=ffffff>" + directory + "</u>"
                 + (copied ? " (path copied to clipboard)" : ""));
         } catch(Exception ex){
             log.debug("Unable to export billboard PNGs to {}", directory, ex);

@@ -39,29 +39,26 @@ public final class TextureResolver {
     }
 
     public TextureSample resolveTextureSample(int textureId, long now, int animatedTextureId){
-        var textureProvider = client.getTextureProvider();
-        if(textureProvider == null) return null;
-
-        var textures = textureProvider.getTextures();
+        var provider = client.getTextureProvider();
+        var textures = provider == null ? null : provider.getTextures();
         if(textures == null || textureId < 0 || textureId >= textures.length) return null;
 
-        Texture texture = textures[textureId];
-        int[] pixels = texture != null && texture.getPixels() != null ? texture.getPixels() : textureProvider.load(textureId);
+        var texture = textures[textureId];
+        int[] pixels = texture == null ? null : texture.getPixels();
+        if(pixels == null) pixels = provider.load(textureId);
         if(pixels == null || pixels.length == 0) return null;
 
-        int dimension = (int)round(sqrt(pixels.length));
-        if(dimension <= 0 || dimension*dimension != pixels.length) return null;
-
+        // Array length cannot change while the provider reuses the same buffer.
         var entry = cache.get(textureId);
-        if(entry == null || entry.pixels != pixels || entry.width != dimension || entry.height != dimension){
-            entry = new TextureCacheEntry(pixels, dimension, dimension, now);
+        if(entry == null || entry.pixels != pixels){
+            int side = (int)round(sqrt(pixels.length));
+            if(side*side != pixels.length) return null;
+            entry = new TextureCacheEntry(pixels, side, side, now);
             cache.put(textureId, entry);
-        } else {
-            entry.touch(now);
-        }
+        } else entry.touch(now);
 
-        float uOffset = texture != null ? normalizeTextureOffset(texture.getU(), entry.width) : 0f;
-        float vOffset = texture != null ? normalizeTextureOffset(texture.getV(), entry.height) : 0f;
+        float uOffset = texture != null ? normalizeOffset(texture.getU(), entry.width) : 0f;
+        float vOffset = texture != null ? normalizeOffset(texture.getV(), entry.height) : 0f;
         if(animatedTextureId == SCENE_TEXTURES){
             // The GPU scrolls UVs in the shader. The software provider updates its pixels.
             if(scrolls(texture) && client.isGpu()){
@@ -117,9 +114,9 @@ public final class TextureResolver {
         return new TextureUvs(uvScratch[0], uvScratch[1], uvScratch[2], uvScratch[3], uvScratch[4], uvScratch[5]);
     }
 
-    private static float normalizeTextureOffset(float offset, int dimension){
+    private static float normalizeOffset(float offset, int dimension){
         if(!Float.isFinite(offset)) return 0f;
 
-        return abs(offset) > 1 && dimension > 0 ? offset/dimension : offset;
+        return abs(offset) > 1 ? offset/dimension : offset;
     }
 }

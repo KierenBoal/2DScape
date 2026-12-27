@@ -14,47 +14,31 @@ public class PaintOrder {
 
         int size = entries.size();
         int[] parent = new int[size];
-        List<List<Entry<T>>> byRoot = new ArrayList<>(size);
-        for(int i=0; i<size; i++){
-            parent[i] = i;
-            byRoot.add(null);
-        }
-
+        Arrays.setAll(parent, i -> i);
         for(int i=0; i<size; i++){
             var left = entries.get(i).bounds;
             if(left == null) continue;
 
             for(int j=i+1; j<size; j++){
                 var right = entries.get(j).bounds;
-                if(right != null && left.intersects(right)) union(parent, i, j);
+                if(right != null && left.intersects(right)) parent[find(parent, j)] = find(parent, i);
             }
         }
 
+        // Keep root order for ties, independent of the order entries joined each group.
+        List<Group<T>> groups = new ArrayList<>(Collections.nCopies(size, null));
         for(int i=0; i<size; i++){
             int root = find(parent, i);
-            List<Entry<T>> members = byRoot.get(root);
-            if(members == null){
-                members = new ArrayList<>();
-                byRoot.set(root, members);
-            }
-            members.add(entries.get(i));
+            if(groups.get(root) == null) groups.set(root, new Group<>());
+            groups.get(root).add(entries.get(i));
         }
-
-        List<Group<T>> groups = new ArrayList<>();
-        for(var members : byRoot){
-            if(members != null) groups.add(Group.of(sortWithinGroup(members)));
-        }
-
-        groups.sort(Comparator
-            .comparingDouble(Group<T>::getDepth).reversed()
-            .thenComparingInt(Group::getTopY)
-            .thenComparingLong(Group::getStableOrder));
+        groups.removeIf(Objects::isNull);
+        groups.sort(Comparator.comparingDouble((Group<T> g) -> g.depth).reversed()
+            .thenComparingInt(g -> g.top).thenComparingLong(g -> g.order));
 
         List<T> ordered = new ArrayList<>(size);
-        for(var group : groups){
-            for(var entry : group.entries) ordered.add(entry.value);
-        }
-
+        for(var group : groups)
+            for(var entry : sortWithinGroup(group.entries)) ordered.add(entry.value);
         return ordered;
     }
 
@@ -74,18 +58,17 @@ public class PaintOrder {
 
     private <T> void applyTilePriorities(List<Entry<T>> entries){
         // A group of only players and NPCs needs no tile buckets.
-        int firstDifferentPriority = 1;
-        while(firstDifferentPriority < entries.size()
-            && entries.get(firstDifferentPriority).renderPriority == entries.get(0).renderPriority)
-            firstDifferentPriority++;
-        if(firstDifferentPriority >= entries.size()) return;
+        if(entries.size() < 2) return;
+        int first = entries.get(0).renderPriority, same = 1;
+        while(same < entries.size() && entries.get(same).renderPriority == first) same++;
+        if(same == entries.size()) return;
 
         Map<Long, TileLayers> byTile = new HashMap<>();
         for(int i=0; i < entries.size(); i++){
-            Entry<T> entry = entries.get(i);
+            var entry = entries.get(i);
             if(entry.priorityGroup == NO_PRIORITY_GROUP || entry.renderPriority == RENDER_PRIORITY_GROUND_ITEM)
                 continue;
-            TileLayers layers = byTile.computeIfAbsent(entry.priorityGroup, tile -> new TileLayers());
+            var layers = byTile.computeIfAbsent(entry.priorityGroup, tile -> new TileLayers());
             if(entry.renderPriority == RENDER_PRIORITY_ACTOR){
                 layers.firstActor = Math.min(layers.firstActor, i);
                 layers.lastActor = i;
@@ -99,7 +82,7 @@ public class PaintOrder {
         Map<Entry<T>, Integer> positions = new HashMap<>();
         boolean moved = false;
         for(int i=0; i < entries.size(); i++){
-            Entry<T> entry = entries.get(i);
+            var entry = entries.get(i);
             int position = 2*i;
             var layers = byTile.get(entry.priorityGroup);
             if(layers != null && entry.renderPriority == RENDER_PRIORITY_GROUND_ITEM){
@@ -128,12 +111,11 @@ public class PaintOrder {
             // Keep the established sprite order. Choose the slot with the fewest depth conflicts,
             // preferring the foreground when two slots fit equally well.
             int slot = next;
-            int conflictsChange = 0;
-            int bestChange = 0;
+            int change = 0, best = 0;
             for(int i=next; i < entries.size(); i++){
-                conflictsChange += compareByDepth(entries.get(i), projectile) <= 0 ? -1 : 1;
-                if(conflictsChange <= bestChange){
-                    bestChange = conflictsChange;
+                change += compareByDepth(entries.get(i), projectile) <= 0 ? -1 : 1;
+                if(change <= best){
+                    best = change;
                     slot = i+1;
                 }
             }
@@ -160,22 +142,11 @@ public class PaintOrder {
     }
 
     private int find(int[] parent, int index){
-        int root = index;
-        while(parent[root] != root) root = parent[root];
-
-        while(parent[index] != index){
-            int next = parent[index];
-            parent[index] = root;
-            index = next;
+        while(index != parent[index]){
+            parent[index] = parent[parent[index]];
+            index = parent[index];
         }
-
-        return root;
-    }
-
-    private void union(int[] parent, int left, int right){
-        int leftRoot = find(parent, left);
-        int rightRoot = find(parent, right);
-        if(leftRoot != rightRoot) parent[rightRoot] = leftRoot;
+        return index;
     }
 
     @RequiredArgsConstructor
@@ -191,30 +162,17 @@ public class PaintOrder {
 
     }
 
-    @RequiredArgsConstructor
     private static final class Group<T> {
-        private final List<Entry<T>> entries;
-        private final double depth;
-        private final int topY;
-        private final long stableOrder;
+        final List<Entry<T>> entries = new ArrayList<>();
+        double depth = Double.NEGATIVE_INFINITY;
+        int top = Integer.MAX_VALUE;
+        long order = Long.MAX_VALUE;
 
-        private static <T> Group<T> of(List<Entry<T>> entries){
-            double maxDepth = Double.NEGATIVE_INFINITY;
-            int minTopY = Integer.MAX_VALUE;
-            long minStableOrder = Long.MAX_VALUE;
-            for(var entry : entries){
-                maxDepth = Math.max(maxDepth, entry.depth);
-                minTopY = Math.min(minTopY, entry.bounds != null ? entry.bounds.y : entry.screenBottomY);
-                minStableOrder = Math.min(minStableOrder, entry.stableOrder);
-            }
-
-            return new Group<>(entries, maxDepth, minTopY, minStableOrder);
+        void add(Entry<T> entry){
+            entries.add(entry);
+            depth = Math.max(depth, entry.depth);
+            top = Math.min(top, entry.bounds == null ? entry.screenBottomY : entry.bounds.y);
+            order = Math.min(order, entry.stableOrder);
         }
-
-        private double getDepth(){ return depth; }
-
-        private int getTopY(){ return topY; }
-
-        private long getStableOrder(){ return stableOrder; }
     }
 }

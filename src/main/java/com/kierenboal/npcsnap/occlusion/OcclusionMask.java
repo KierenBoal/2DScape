@@ -11,6 +11,9 @@ import java.util.*;
 import net.runelite.api.TileObject;
 
 import static java.lang.Math.*;
+import static java.lang.Integer.numberOfTrailingZeros;
+import static java.util.Arrays.*;
+import static com.kierenboal.npcsnap.occlusion.OcclusionMask.CellResult.*;
 
 @lombok.experimental.FieldDefaults(level=lombok.AccessLevel.PRIVATE)
 public final class OcclusionMask {
@@ -19,30 +22,19 @@ public final class OcclusionMask {
         REFINE
     }
 
-    int[] heads = new int[0];
-    int[] next = new int[0];
-    int[] tintHeads = new int[0];
-    int[] nextTint = new int[0];
-    int[] candidates = new int[0];
-    int[] coverageRows = new int[0];
-    int[] coverageOffsets = new int[0];
-    int[] tints = new int[0];
+    // Each buffer grows independently from the shared zero-length arrays.
+    private static final int[] EMPTY = new int[0];
+    private static final float[] NO_DEPTHS = new float[0];
+    private static final boolean[] NO_FLAGS = new boolean[0];
+    int[] heads = EMPTY, next = EMPTY, tintHeads = EMPTY, nextTint = EMPTY;
+    int[] candidates = EMPTY, coverageRows = EMPTY, coverageOffsets = EMPTY, tints = EMPTY;
     int[] tintReferences = new int[8];
     float[] tintDepths = new float[8];
-    int rowCount;
-    float[] candidateNear = new float[0];
-    float[] candidateFar = new float[0];
-    float[] lower = new float[0];
-    float[] upper = new float[0];
-    int[] opaqueRef = new int[0];
-    boolean[] active = new boolean[0];
-    boolean[] fullRegion = new boolean[0];
-    int[] regionOffsets = new int[0];
-    int[] regionRows = new int[0];
-    int regionRowCount;
-    boolean[] rowCoverage = new boolean[0];
-    int[] firstCol = new int[0];
-    int[] lastColumn = new int[0];
+    float[] candidateNear = NO_DEPTHS, candidateFar = NO_DEPTHS, lower = NO_DEPTHS, upper = NO_DEPTHS;
+    int[] opaqueRef = EMPTY, regionOffsets = EMPTY, regionRows = EMPTY;
+    boolean[] active = NO_FLAGS, fullRegion = NO_FLAGS, rowCoverage = NO_FLAGS;
+    int[] firstCol = EMPTY, lastColumn = EMPTY;
+    int rowCount, regionRowCount;
     List<Occluder> occluders = Collections.emptyList();
     OcclusionRegions regions;
     Rectangle bounds;
@@ -88,7 +80,7 @@ public final class OcclusionMask {
             return;
         }
         // All active quality levels use power-of-two cells (4, 8, or 16 pixels).
-        cellShift = Integer.numberOfTrailingZeros(step);
+        cellShift = numberOfTrailingZeros(step);
         width = (bounds.width + step-1) / step;
         height = (bounds.height + step-1) / step;
         int size = width*height;
@@ -102,21 +94,21 @@ public final class OcclusionMask {
             fullRegion = new boolean[size];
             regionOffsets = new int[size];
         }
-        if(rowCoverage.length < height) rowCoverage = new boolean[height];
         if(firstCol.length < height){
+            rowCoverage = new boolean[height];
             firstCol = new int[height];
             lastColumn = new int[height];
         }
-        Arrays.fill(heads, 0, size, -1);
-        Arrays.fill(tintHeads, 0, size, -1);
-        Arrays.fill(lower, 0, size, Float.POSITIVE_INFINITY);
-        Arrays.fill(upper, 0, size, Float.POSITIVE_INFINITY);
-        Arrays.fill(active, 0, size, false);
-        Arrays.fill(fullRegion, 0, size, false);
-        Arrays.fill(regionOffsets, 0, size, -1);
-        Arrays.fill(rowCoverage, 0, height, false);
-        Arrays.fill(firstCol, 0, height, width);
-        Arrays.fill(lastColumn, 0, height, -1);
+        fill(heads, 0, size, -1);
+        fill(tintHeads, 0, size, -1);
+        fill(lower, 0, size, Float.POSITIVE_INFINITY);
+        fill(upper, 0, size, Float.POSITIVE_INFINITY);
+        fill(active, 0, size, false);
+        fill(fullRegion, 0, size, false);
+        fill(regionOffsets, 0, size, -1);
+        fill(rowCoverage, 0, height, false);
+        fill(firstCol, 0, height, width);
+        fill(lastColumn, 0, height, -1);
         // Mark each rectangle's cell span directly, rather than visiting every region per cell.
         for(var region : regions.rectangles()){
             int left = (region.x - bounds.x) / step;
@@ -128,11 +120,11 @@ public final class OcclusionMask {
             int afterFull = end == bounds.width ? width : end/step;
             for(int cy=top; cy<=bottom; cy++){
                 int py = bounds.y + cy*step, ch = min(step, bounds.y + bounds.height - py);
-                Arrays.fill(active, cy*width + left, cy*width + right+1, true);
+                fill(active, cy*width + left, cy*width + right+1, true);
                 firstCol[cy] = min(firstCol[cy], left);
                 lastColumn[cy] = max(lastColumn[cy], right);
                 if(firstFull < afterFull && py >= region.y && py + ch <= region.y + region.height)
-                    Arrays.fill(fullRegion, cy*width + firstFull, cy*width + afterFull, true);
+                    fill(fullRegion, cy*width + firstFull, cy*width + afterFull, true);
             }
         }
         if(debug)
@@ -341,7 +333,7 @@ public final class OcclusionMask {
             offset = regionOffsets[cell] = regionRowCount;
             regionRowCount += h;
             if(regionRows.length < regionRowCount){
-                regionRows = Arrays.copyOf(regionRows,
+                regionRows = copyOf(regionRows,
                     max(regionRowCount, max(256, regionRows.length*2)));
             }
             for(int row=0; row<h; row++) regionRows[offset + row] = regions.rowBits(x, y + row, w);
@@ -352,18 +344,18 @@ public final class OcclusionMask {
     private void ensureReferences(int required){
         if(required <= next.length) return;
         int capacity = max(required, max(256, next.length + next.length/2));
-        next = Arrays.copyOf(next, capacity);
-        candidates = Arrays.copyOf(candidates, capacity);
-        candidateNear = Arrays.copyOf(candidateNear, capacity);
-        candidateFar = Arrays.copyOf(candidateFar, capacity);
-        coverageOffsets = Arrays.copyOf(coverageOffsets, capacity);
-        tints = Arrays.copyOf(tints, capacity);
-        nextTint = Arrays.copyOf(nextTint, capacity);
+        next = copyOf(next, capacity);
+        candidates = copyOf(candidates, capacity);
+        candidateNear = copyOf(candidateNear, capacity);
+        candidateFar = copyOf(candidateFar, capacity);
+        coverageOffsets = copyOf(coverageOffsets, capacity);
+        tints = copyOf(tints, capacity);
+        nextTint = copyOf(nextTint, capacity);
     }
 
     private void ensureCoverageRows(int required){
         if(required > coverageRows.length)
-            coverageRows = Arrays.copyOf(coverageRows, max(required, max(256, coverageRows.length*2)));
+            coverageRows = copyOf(coverageRows, max(required, max(256, coverageRows.length*2)));
     }
 
     public boolean mightFullyCover(Rectangle region){
@@ -458,16 +450,16 @@ public final class OcclusionMask {
     }
 
     public CellResult classifySample(int sampleX, int y, double depth, TileObject ignored, SupportingFootprint ground){
-        if(!isFinite(depth)) return CellResult.VISIBLE;
+        if(!isFinite(depth)) return VISIBLE;
         int cell = sampleIndex(sampleX, y);
-        if(cell < 0) return CellResult.VISIBLE;
-        var result = CellResult.REFINE;
+        if(cell < 0) return VISIBLE;
+        var result = REFINE;
         if(heads[cell] == -1 || lower[cell] + occlusionDepthBias() >= depth){
-            result = CellResult.VISIBLE;
+            result = VISIBLE;
         } else if(fullRegion[cell] && opaqueInFront(cell, depth, ignored, ground)){
-            result = CellResult.OCCLUDED;
+            result = OCCLUDED;
         }
-        if(result != CellResult.REFINE) uniformCells++;
+        if(result != REFINE) uniformCells++;
         return result;
     }
 
@@ -535,8 +527,8 @@ public final class OcclusionMask {
             float value = occluder.coveredDepthAt(x, y);
             if(!Float.isFinite(value) || value + bias >= depth) continue;
             if(count == tintReferences.length){
-                tintReferences = Arrays.copyOf(tintReferences, count*2);
-                tintDepths = Arrays.copyOf(tintDepths, count*2);
+                tintReferences = copyOf(tintReferences, count*2);
+                tintDepths = copyOf(tintDepths, count*2);
             }
             // Small per-cell lists favour insertion sorting without per-pixel allocations.
             // Equal depths retain the original occluder order, not linked-list order.
@@ -577,10 +569,10 @@ public final class OcclusionMask {
     public CellResult refinedSampleTransmittance(int sampleX, int y, double depth, int[] output, TileObject ignored, SupportingFootprint ground){
         if(output == null || output.length < step)
             throw new IllegalArgumentException("Output must fit one occlusion sample row");
-        Arrays.fill(output, 0, step, 255);
-        if(!isFinite(depth)) return CellResult.VISIBLE;
+        fill(output, 0, step, 255);
+        if(!isFinite(depth)) return VISIBLE;
         int cell = sampleIndex(sampleX, y);
-        if(cell < 0) return CellResult.VISIBLE;
+        if(cell < 0) return VISIBLE;
         int localY = ((y - bounds.y) & (step-1));
         int x = bounds.x + sampleX*step;
         int rowWidth = min(step, bounds.x + bounds.width - x);
@@ -602,7 +594,7 @@ public final class OcclusionMask {
                 inFront = true;
             }
             for(; covered != 0; covered &= covered-1){
-                int offset = Integer.numberOfTrailingZeros(covered);
+                int offset = numberOfTrailingZeros(covered);
                 refinedPixels++;
                 if(!inFront){
                     float value = o.coveredDepthAt(x + offset, y);
@@ -613,8 +605,8 @@ public final class OcclusionMask {
                 if(output[offset] == 0) unblocked &= ~(1 << offset);
             }
         }
-        if(!anyOcclusion) return CellResult.VISIBLE;
-        return unblocked == 0 && fullRegion[cell] ? CellResult.OCCLUDED : CellResult.REFINE;
+        if(!anyOcclusion) return VISIBLE;
+        return unblocked == 0 && fullRegion[cell] ? OCCLUDED : REFINE;
     }
 
     public int sampleOffset(int x){ return ((x - bounds.x) & (step-1)); }
@@ -854,9 +846,11 @@ public final class OcclusionMask {
             if(abs(denominator) <= 1.0e-6d) return 0;
             double a = ax*(x - x2) + ay*(y - y2), b = bx*(x - x2) + by*(y - y2);
             int ea = edgeCoverage(a, ax*(w-1), ay*(h-1));
+            if(ea == 0) return 0;
             int eb = edgeCoverage(b, bx*(w-1), by*(h-1));
+            if(eb == 0) return 0;
             int ec = edgeCoverage(1d - a - b, (-ax - bx) * (w-1), (-ay - by) * (h-1));
-            return ea == 0 || eb == 0 || ec == 0 ? 0
+            return ec == 0 ? 0
                 : excludeThirdWeightZero || texture != null ? 1 : min(ea, min(eb, ec));
         }
 
@@ -898,24 +892,16 @@ public final class OcclusionMask {
             if(pixels == 0) return 0;
             if(!triangle){
                 for(int remaining=pixels; remaining != 0; remaining &= remaining-1){
-                    int dx = Integer.numberOfTrailingZeros(remaining);
+                    int dx = numberOfTrailingZeros(remaining);
                     if(shape.contains(x + dx, y)) bits |= 1 << dx;
                 }
                 return bits;
             }
             if(scanWholeRow && texture == null && !excludeThirdWeightZero){
-                double rowA = ay*(y - y2), rowB = by*(y - y2);
-                int first = Integer.numberOfTrailingZeros(pixels);
-                int span = 31 - Integer.numberOfLeadingZeros(pixels) - first;
-                double a = ax*(x + first - x2) + rowA;
-                int ea = edgeCoverage(a, ax*span, 0);
-                if(ea == 0) return 0;
-                double b = bx*(x + first - x2) + rowB;
-                int eb = edgeCoverage(b, bx*span, 0);
-                if(eb == 0) return 0;
-                int ec = edgeCoverage(1d - a - b, (-ax - bx) * span, 0);
-                if(ec == 0) return 0;
-                if(ea == 2 && eb == 2 && ec == 2) return pixels;
+                int first = numberOfTrailingZeros(pixels);
+                int last = 31 - Integer.numberOfLeadingZeros(pixels);
+                int span = coverage(x + first, y, last - first + 1, 1);
+                if(span != 1) return span == 0 ? 0 : pixels;
             }
             return triangleCoverageRow(x, y, pixels, debug, true);
         }
@@ -924,7 +910,7 @@ public final class OcclusionMask {
             double rowA = ay*(y - y2), rowB = by*(y - y2);
             int covered = 0;
             for(int remaining=pixels; remaining != 0; remaining &= remaining-1){
-                int dx = Integer.numberOfTrailingZeros(remaining);
+                int dx = numberOfTrailingZeros(remaining);
                 double a = ax*(x + dx - x2) + rowA, b = bx*(x + dx - x2) + rowB;
                 double c = 1d - a - b;
                 if(testEdges && !(a >= -1e-6 && b >= -1e-6 && (excludeThirdWeightZero ? c > 1e-6 : c >= -1e-6)))

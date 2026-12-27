@@ -24,6 +24,9 @@ public final class SpriteFrameBuffer {
 
     final OcclusionMask mask;
     final DepthSurfaceFactory depthSurfaceFactory;
+    // Shared by every body, shadow and highlight in a blit pass.
+    final Rectangle view = new Rectangle();
+    boolean debug, canSkip;
     final Rectangle clipped = new Rectangle();
     final Rectangle touched = new Rectangle();
     long skippedPixels;
@@ -77,8 +80,8 @@ public final class SpriteFrameBuffer {
         Arrays.fill(paintOrder, start, end, (char) 0);
     }
 
-    private void touch(Rectangle bounds, int viewportX, int viewportY){
-        int x = bounds.x - viewportX, y = bounds.y - viewportY;
+    private void touch(Rectangle bounds){
+        int x = bounds.x - view.x, y = bounds.y - view.y;
         if(touched.isEmpty()) touched.setBounds(x, y, bounds.width, bounds.height);
         else {
             touched.add(x, y);
@@ -119,9 +122,9 @@ public final class SpriteFrameBuffer {
         return true;
     }
 
-    private boolean coveredRectangle(int viewportX, int viewportY, int order){
+    private boolean coveredRectangle(int order){
         for(int y=0; y<clipped.height; y++){
-            int first = (clipped.y - viewportY + y) * width + clipped.x - viewportX;
+            int first = (clipped.y - view.y + y) * width + clipped.x - view.x;
             int end = first + clipped.width;
             for(int i=first; i<end; i = (i | (BLOCK_WIDTH-1)) + 1){
                 if(!coveredBlock(i, order)) return false;
@@ -144,39 +147,41 @@ public final class SpriteFrameBuffer {
         return mask.fullyCovers(clipped, nearest, draw.occlusionIgnoredTileObject, draw.supportingGround);
     }
 
-    /** Composites sprites supplied in ascending paint order, with all shadows behind them. */
-    public void blitAll(List<PreparedDraw> draws, int viewportX, int viewportY, int viewWidth,
-        int viewHeight, boolean debug, boolean canSkip){
-        for(int i=draws.size() - 1; i>=0; i--)
-            blitDraw(draws.get(i), viewportX, viewportY, viewWidth, viewHeight, debug, canSkip);
-        // The framebuffer blends front-to-back, so the lowest-priority layers go last.
-        for(int i=draws.size() - 1; i>=0; i--)
-            blitShadows(draws.get(i), viewportX, viewportY, viewWidth, viewHeight, debug, canSkip);
+    private void beginPass(int x, int y, int width, int height, boolean debug, boolean canSkip){
+        view.setBounds(x, y, width, height);
+        this.debug = debug;
+        this.canSkip = canSkip;
     }
 
-    public boolean blit(PreparedDraw draw, int viewportX, int viewportY, int viewWidth,
-        int viewHeight, boolean debug, boolean canSkip){
-        boolean hidden = blitDraw(draw, viewportX, viewportY, viewWidth, viewHeight, debug, canSkip);
-        blitShadows(draw, viewportX, viewportY, viewWidth, viewHeight, debug, canSkip);
+    /** Composites sprites supplied in ascending paint order, with all shadows behind them. */
+    public void blitAll(List<PreparedDraw> draws, int x, int y, int width, int height, boolean debug, boolean canSkip){
+        beginPass(x, y, width, height, debug, canSkip);
+        for(int i=draws.size()-1; i>=0; i--) blitDraw(draws.get(i));
+        // Front-to-back blending puts the lowest-priority layers last.
+        for(int i=draws.size()-1; i>=0; i--) blitShadows(draws.get(i));
+    }
+
+    public boolean blit(PreparedDraw draw, int x, int y, int width, int height, boolean debug, boolean canSkip){
+        beginPass(x, y, width, height, debug, canSkip);
+        boolean hidden = blitDraw(draw);
+        blitShadows(draw);
         return hidden;
     }
 
-    private void blitShadows(PreparedDraw draw, int viewportX, int viewportY, int viewWidth,
-        int viewHeight, boolean debug, boolean canSkip){
-        for(PreparedDraw shadow = draw == null ? null : draw.shadowDraw(); shadow != null; shadow = shadow.shadowDraw())
-            blitDraw(shadow, viewportX, viewportY, viewWidth, viewHeight, debug, canSkip);
+    private void blitShadows(PreparedDraw draw){
+        if(draw == null) return;
+        for(var shadow = draw.shadowDraw(); shadow != null; shadow = shadow.shadowDraw()) blitDraw(shadow);
     }
 
-    private boolean blitDraw(PreparedDraw draw, int viewportX, int viewportY, int viewWidth,
-        int viewHeight, boolean debug, boolean canSkip){
+    private boolean blitDraw(PreparedDraw draw){
         if(draw == null || draw.image == null || draw.bounds == null || draw.bounds.isEmpty()
             || !(draw.image.getRaster().getDataBuffer() instanceof DataBufferInt))
             return false;
 
-        int left = max(draw.bounds.x, viewportX);
-        int top = max(draw.bounds.y, viewportY);
-        int right = min(draw.bounds.x + draw.bounds.width, viewportX + viewWidth);
-        int bottom = min(draw.bounds.y + draw.bounds.height, viewportY + viewHeight);
+        int left = max(draw.bounds.x, view.x);
+        int top = max(draw.bounds.y, view.y);
+        int right = min(draw.bounds.x + draw.bounds.width, view.x + view.width);
+        int bottom = min(draw.bounds.y + draw.bounds.height, view.y + view.height);
         if(!debug) bottom = min(bottom, draw.surfaceOcclusionRow);
         clipped.setBounds(left, top, right - left, bottom - top);
         boolean highlight = draw.highlightWidth > 0;
@@ -188,7 +193,7 @@ public final class SpriteFrameBuffer {
         }
         boolean checkBlocks = canSkip && !debug && draw.paintOrder >= 0
             && draw.paintOrder <= Character.MAX_VALUE && clipped.width >= BLOCK_WIDTH*4;
-        boolean covered = checkBlocks && coveredRectangle(viewportX, viewportY, draw.paintOrder);
+        boolean covered = checkBlocks && coveredRectangle(draw.paintOrder);
         if(covered && !highlight){
             skippedPixels += (long)clipped.width*clipped.height;
             return true;
@@ -199,15 +204,14 @@ public final class SpriteFrameBuffer {
             return true;
         }
         if(!covered && !clipped.isEmpty()){
-            touch(clipped, viewportX, viewportY);
-            blitLayer(draw, viewportX, viewportY, viewWidth, debug, depth, checkBlocks);
+            touch(clipped);
+            blitLayer(draw, depth, checkBlocks);
         }
-        if(highlight) blitHighlight(draw, viewportX, viewportY, depth);
+        if(highlight) blitHighlight(draw, depth);
         return false;
     }
 
-    private void blitLayer(PreparedDraw draw, int viewportX, int viewportY,
-        int viewWidth, boolean drawMasked, DepthSurface depth, boolean checkBlocks){
+    private void blitLayer(PreparedDraw draw, DepthSurface depth, boolean checkBlocks){
         int clipLeft = clipped.x, clipRight = clipLeft + clipped.width;
         int clipTop = clipped.y, clipBottom = clipTop + clipped.height;
         int[] sourcePixels = SpriteColors.pixels(draw.image);
@@ -226,10 +230,10 @@ public final class SpriteFrameBuffer {
         }
         double nearestQuadDepth = quad == null ? Double.NaN : quad.nearestDepth();
         // Sheared rectangles translate whole rows and share one nearest-neighbour mapping.
-        boolean columns = sampler == null && quad == null && drawWidth > 0 && drawWidth <= viewWidth
+        boolean columns = sampler == null && quad == null && drawWidth > 0 && drawWidth <= view.width
             && (long)(clipRight - clipLeft) * (clipBottom - clipTop) >= 4L*drawWidth;
         if(columns && (width != mappedSourceWidth || drawWidth != mappedDrawWidth)){
-            if(sourceColumns.length < drawWidth) sourceColumns = new int[viewWidth];
+            if(sourceColumns.length < drawWidth) sourceColumns = new int[view.width];
             for(int column=0; column<drawWidth; column++)
                 sourceColumns[column] = (int)((long)column*width/drawWidth);
             mappedSourceWidth = width;
@@ -244,7 +248,7 @@ public final class SpriteFrameBuffer {
         for(int y=clipTop; y<clipBottom; y++){
             int sourceY = quad == null ? geometry.sourceYAt(y, sourceHeight) : 0;
             if(sourceY < 0 || sourceY >= sourceHeight) continue;
-            int targetRow = (y - viewportY) * viewWidth;
+            int targetRow = (y - view.y) * view.width - view.x;
             int sourceRow = sourceY*width;
             // Translate whole pixel rows, preserving the same nearest-neighbour
             // sampling at every slope, including zero. Compute the shear once per row.
@@ -264,29 +268,27 @@ public final class SpriteFrameBuffer {
             if(quad == null && maskedRow && !belowSurface){
                 if(startX < endX)
                     blitMaskedRow(draw, depth.depthAtRow(sourceHeight, y), y, sourcePixels, sourceRow,
-                        width, drawWidth, rowLeft, targetRow - viewportX, startX, endX,
-                        columns, drawMasked, checkBlocks, sampler, texelY);
+                        width, drawWidth, rowLeft, targetRow, startX, endX,
+                        columns, checkBlocks, sampler, texelY);
                 continue;
             }
             if(columns && !maskedRow && !belowSurface){
-                blitVisibleSpan(sourcePixels, sourceRow, rowLeft, targetRow - viewportX, startX, endX, drawPaintOrder);
+                blitVisibleSpan(sourcePixels, sourceRow, rowLeft, targetRow, startX, endX, drawPaintOrder);
                 continue;
             }
             for(int x=startX; x<endX; x++){
-                int targetIndex = targetRow + (x - viewportX);
+                int targetIndex = targetRow + x;
                 if(paintOrder[targetIndex] > drawPaintOrder){
-                    if(checkBlocks && (targetIndex & (BLOCK_WIDTH-1)) == 0
-                        && coveredBlock(targetIndex, drawPaintOrder)){
-                        int skip = min(BLOCK_WIDTH, endX - x);
-                        skippedPixels += skip;
-                        x += skip-1;
-                    }
+                    x += coveredRun(targetIndex, drawPaintOrder, endX - x, checkBlocks)-1;
                     continue;
                 }
 
-                int sourceX;
-                if(quad != null){
-                    if(maskedRow && !drawMasked){
+                int color;
+                if(quad == null){
+                    color = rowPixel(sourcePixels, sourceRow, x - rowLeft, width, drawWidth,
+                        columns, sampler, texelY);
+                } else {
+                    if(maskedRow && !debug){
                         int sample = mask.sampleX(x);
                         if(sample != cachedSampleX){
                             cachedSampleX = sample;
@@ -299,42 +301,17 @@ public final class SpriteFrameBuffer {
                         }
                     }
                     if(!quad.sample(x + 0.5, y + 0.5, projection)) continue;
-                    sourceX = min(width-1, (int)(projection.u*width));
-                    sourceY = min(sourceHeight-1, (int)(projection.v*sourceHeight));
-                    sourceRow = sourceY*width;
-                } else {
-                    int rowX = x - rowLeft;
-                    sourceX = columns ? sourceColumns[rowX] : (int)((long)rowX*width/drawWidth);
+                    color = sampler == null ? projection.pixel(sourcePixels, width, sourceHeight)
+                        : sampler.sample(projection.u*width, projection.v*sourceHeight);
                 }
-                int sourcePixel;
-                if(sampler == null){
-                    sourcePixel = sourcePixels[sourceRow + sourceX];
-                } else if(quad != null){
-                    sourcePixel = sampler.sample(projection.u*width, projection.v*sourceHeight);
-                } else {
-                    sourcePixel = sampler.sample((x - rowLeft + 0.5) * width/drawWidth, texelY);
-                }
-                int sourceAlpha = (sourcePixel >>> 24) & 0xFF;
-                if(sourceAlpha == 0) continue;
+                if((color >>> 24) == 0) continue;
                 if(belowSurface){
                     pixels[targetIndex] = blendPixel(pixels[targetIndex], DEBUG_OCCLUDED_PIXEL);
                     continue;
                 }
-
-                if(maskedRow){
-                    double pixelDepth = projection.depth;
-                    int transmittance = mask.transmittanceAt(x, y, pixelDepth, ignoredTileObject, draw.supportingGround);
-                    if(transmittance < 255){
-                        sourcePixel = applyOcclusion(draw, targetIndex, x, y, pixelDepth, sourcePixel, transmittance, drawMasked);
-                        if(transmittance == 0) continue;
-                    }
-                }
-
-                // Draws arrive nearest-to-farthest. The accumulated destination is therefore
-                // in front of this source pixel and must be composited over it. Reversing the
-                // blend arguments preserves transparent foreground layers instead of allowing
-                // later, farther pixels to draw on top of or replace them.
-                compositePixel(targetIndex, sourcePixel, sourceAlpha, drawPaintOrder);
+                int transmission = maskedRow ? mask.transmittanceAt(x, y, projection.depth,
+                    ignoredTileObject, draw.supportingGround) : 255;
+                paint(draw, targetIndex, x, y, projection.depth, color, transmission);
             }
         }
     }
@@ -343,16 +320,12 @@ public final class SpriteFrameBuffer {
     // draw its pixels without re-entering the projected-quad and mask logic.
     private void blitMaskedRow(PreparedDraw draw, double depth, int y, int[] source, int sourceRow,
         int width, int drawWidth, int rowLeft, int targetRow, int start, int end,
-        boolean columns, boolean debug, boolean checkBlocks, SpriteSampler sampler, double texelY){
+        boolean columns, boolean checkBlocks, SpriteSampler sampler, double texelY){
         int order = draw.paintOrder;
         for(int x=start; x<end;){
             int index = targetRow + x;
             if(paintOrder[index] > order){
-                if(checkBlocks && (index & (BLOCK_WIDTH-1)) == 0 && coveredBlock(index, order)){
-                    int skip = min(BLOCK_WIDTH, end - x);
-                    skippedPixels += skip;
-                    x += skip;
-                } else x++;
+                x += coveredRun(index, order, end - x, checkBlocks);
                 continue;
             }
             int cell = mask.sampleX(x);
@@ -378,21 +351,27 @@ public final class SpriteFrameBuffer {
             for(; x < after; x++){
                 index = targetRow + x;
                 if(paintOrder[index] > order) continue;
-                int offset = x - rowLeft;
-                int sx = columns ? sourceColumns[offset] : (int)((long)offset*width/drawWidth);
-                int color = sampler == null ? source[sourceRow + sx]
-                    : sampler.sample((offset + 0.5) * width/drawWidth, texelY);
-                int alpha = color >>> 24;
-                if(alpha == 0) continue;
+                int color = rowPixel(source, sourceRow, x - rowLeft, width, drawWidth, columns, sampler, texelY);
+                if((color >>> 24) == 0) continue;
                 int transmission = result == OcclusionMask.CellResult.VISIBLE ? 255
                     : result == OcclusionMask.CellResult.OCCLUDED ? 0 : transmissionRow[x - base];
-                if(transmission < 255){
-                    color = applyOcclusion(draw, index, x, y, depth, color, transmission, debug);
-                    if(transmission == 0) continue;
-                }
-                compositePixel(index, color, alpha, order);
+                paint(draw, index, x, y, depth, color, transmission);
             }
         }
+    }
+
+    private int coveredRun(int index, int order, int remaining, boolean checkBlocks){
+        if(!checkBlocks || (index & (BLOCK_WIDTH-1)) != 0 || !coveredBlock(index, order)) return 1;
+        int count = min(BLOCK_WIDTH, remaining);
+        skippedPixels += count;
+        return count;
+    }
+
+    private int rowPixel(int[] source, int row, int offset, int width, int drawWidth,
+        boolean columns, SpriteSampler sampler, double texelY){
+        if(sampler != null) return sampler.sample((offset + 0.5) * width/drawWidth, texelY);
+        int column = columns ? sourceColumns[offset] : (int)((long)offset*width/drawWidth);
+        return source[row + column];
     }
 
     private void blitVisibleSpan(int[] source, int sourceRow, int rowLeft, int targetRow,
@@ -408,29 +387,34 @@ public final class SpriteFrameBuffer {
     }
 
     private void compositePixel(int index, int color, int sourceAlpha, int order){
+        // The destination holds the nearer layers, so blend it over this source.
         pixels[index] = blendPixel(color, pixels[index]);
         if(sourceAlpha == 255) paintOrder[index] = (char) order;
     }
 
-    private int applyOcclusion(PreparedDraw draw, int index, int x, int y, double depth,
-        int color, int transmittance, boolean debug){
-        if(debug) pixels[index] = blendPixel(pixels[index], debugOcclusionPixel(transmittance));
-        return transmittance == 0 ? color : mask.tintTransmittedPixel(x, y, depth, color, transmittance,
-            draw.occlusionIgnoredTileObject, draw.supportingGround);
+    private void paint(PreparedDraw draw, int index, int x, int y, double depth, int color, int transmission){
+        int alpha = color >>> 24;
+        if(transmission < 255){
+            if(debug) pixels[index] = blendPixel(pixels[index], debugOcclusionPixel(transmission));
+            if(transmission == 0) return;
+            color = mask.tintTransmittedPixel(x, y, depth, color, transmission,
+                draw.occlusionIgnoredTileObject, draw.supportingGround);
+        }
+        compositePixel(index, color, alpha, draw.paintOrder);
     }
 
     /** For each row, remember the nearest opaque sprite pixel to each column.
      * Searching the neighbouring rows then gives the exact screen-space distance
      * and the surface depth of the closest silhouette point. */
-    private void blitHighlight(PreparedDraw draw, int viewportX, int viewportY, DepthSurface depth){
+    private void blitHighlight(PreparedDraw draw, DepthSurface depth){
         int radius = draw.highlightWidth;
-        var viewport = new Rectangle(viewportX, viewportY, width, height);
+        var viewport = new Rectangle(view.x, view.y, width, height);
         var region = new Rectangle(draw.bounds);
         region.grow(radius, radius);
         var output = viewport.intersection(region);
         output.height = min(output.height, (int)min(Integer.MAX_VALUE, (long)draw.surfaceOcclusionRow - output.y));
         if(output.isEmpty()) return;
-        touch(output, viewportX, viewportY);
+        touch(output);
         viewport.grow(radius, radius);
         region = region.intersection(viewport);
         int stride = region.width;
@@ -448,7 +432,7 @@ public final class SpriteFrameBuffer {
         for(int y=output.y; y < output.y + output.height; y++){
             int row = y - region.y;
             for(int x=output.x; x < output.x + output.width; x++){
-                int col = x - region.x, index = (y - viewportY) * width + x - viewportX;
+                int col = x - region.x, index = (y - view.y) * width + x - view.x;
                 int nearest = nearestX[row*stride + col];
                 if(nearest < 0){
                     // Solid run. Every pixel through its end is inside the silhouette.
@@ -501,15 +485,15 @@ public final class SpriteFrameBuffer {
             int y = region.y + row, offset = row*stride, nearest = Integer.MIN_VALUE/2;
             for(int x=0; x<stride; x++){
                 int canvasX = region.x + x;
-                int sx, sy;
-                if(geometry.projectedQuad != null && geometry.projectedQuad.sample(canvasX + 0.5, y + 0.5, projection)){
-                    sx = min(width-1, (int)(projection.u*width));
-                    sy = min(sourceHeight-1, (int)(projection.v*sourceHeight));
-                } else if(geometry.projectedQuad == null){
-                    sx = geometry.sourceXAt(canvasX, y, width);
-                    sy = geometry.sourceYAt(y, sourceHeight);
-                } else sx = sy = -1;
-                if(sx >= 0 && sy >= 0 && y < draw.surfaceOcclusionRow && source[sy*width + sx] >>> 24 != 0) nearest = x;
+                if(y < draw.surfaceOcclusionRow){
+                    int pixel = 0;
+                    if(geometry.projectedQuad == null){
+                        int sx = geometry.sourceXAt(canvasX, y, width), sy = geometry.sourceYAt(y, sourceHeight);
+                        if(sx >= 0 && sy >= 0) pixel = source[sy*width + sx];
+                    } else if(geometry.projectedQuad.sample(canvasX + 0.5, y + 0.5, projection))
+                        pixel = projection.pixel(source, width, sourceHeight);
+                    if(pixel >>> 24 != 0) nearest = x;
+                }
                 nearestX[offset + x] = nearest;
             }
             nearest = Integer.MAX_VALUE/2;

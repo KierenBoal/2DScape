@@ -81,6 +81,30 @@ public class BillboardGeometryUtilsTest
 	}
 
 	@Test
+	public void previewRoundsBeforeFloatConversionAndIgnoresInvalidVertices()
+	{
+		// At yaw 1, cosine is 65535 and sine is 25 in fixed-point units.
+		// X projects just below 1024.5, which rounds up if stored as a float first.
+		float[] x = {1024f, Float.NaN};
+		Model model = TestProxies.proxy(
+			Model.class,
+			TestProxies.method("getVerticesCount", 2),
+			TestProxies.method("getVerticesX", x),
+			TestProxies.method("getVerticesY", new float[] {-3f, 50f}),
+			TestProxies.method("getVerticesZ", new float[] {1351.64f, 0f})
+		);
+		RenderRequest request = new RenderRequest(null, model, null, 0, 0, 1, 0,
+			-1, -1, -1, -1, -1, VerticalAnchor.BOTTOM, false);
+		Rectangle bounds = new Rectangle();
+		Assert.assertEquals(-3f, SpriteGeometry.estimateBounds(request, bounds), 0f);
+		Assert.assertEquals(new Rectangle(1024, -3, 1, 1), bounds);
+
+		x[0] = Float.POSITIVE_INFINITY;
+		Assert.assertEquals(Float.NEGATIVE_INFINITY, SpriteGeometry.estimateBounds(request, bounds), 0f);
+		Assert.assertTrue(bounds.isEmpty());
+	}
+
+	@Test
 	public void transformVerticesAppliesZeroAndNonZeroWorldOffsets()
 	{
 		Model model = TestProxies.proxy(

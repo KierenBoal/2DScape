@@ -4,7 +4,7 @@ import java.awt.*;
 import java.util.List;
 import java.awt.image.BufferedImage;
 import java.util.*;
-import java.util.function.*;
+import java.util.function.Consumer;
 import javax.inject.*;
 import net.runelite.api.Client;
 import net.runelite.api.gameval.InterfaceID;
@@ -23,8 +23,7 @@ public final class ScreenFade {
     @Inject
     ScreenFade(Client client){
         this.client = client;
-        observers = List.of(new FadeObserver(InterfaceID.FADE_OVERLAY,
-            () -> readWidget(InterfaceID.FadeOverlay.FADER)));
+        observers = List.of(new FadeObserver());
     }
 
     public List<Overlay> observers(){ return observers; }
@@ -73,10 +72,10 @@ public final class ScreenFade {
             && widget.getOpacity() > 0 && widget.getOpacity() < 255 && widget.getWidth() > 0 && widget.getHeight() > 0;
     }
 
-    private Tint readWidget(int componentId){
+    private Tint readWidget(){
         // Scripts 948, 949 and 952 drive this rectangle. Its rendered values include
         // the game's interpolation, opaque holds, and any script argument changes.
-        var widget = client.getWidget(componentId);
+        var widget = client.getWidget(InterfaceID.FadeOverlay.FADER);
         if(widget == null || widget.isHidden()) return null;
         int transparency = widget.getOpacity();
         var bounds = widget.getBounds();
@@ -124,15 +123,16 @@ public final class ScreenFade {
 
     public static final class Tint {
         private final Rectangle bounds;
-        private final int transparency, red, green, blue;
+        // The red and blue weighted sums each fit in 16 bits.
+        private static final int RED_BLUE = 0xff00ff, GREEN = 0xff00;
+        private final int transparency, redBlue, green;
 
         private Tint(Rectangle bounds, int rgb, int transparency){
             this.bounds = new Rectangle(bounds);
             this.transparency = transparency;
             int opacity = 256 - transparency;
-            red = ((rgb >>> 16) & 255) * opacity;
-            green = ((rgb >>> 8) & 255) * opacity;
-            blue = (rgb & 255) * opacity;
+            redBlue = (rgb & RED_BLUE)*opacity;
+            green = (rgb & GREEN)*opacity;
         }
 
         void apply(int[] pixels, int stride, int x, int y, int left, int top, int right, int bottom){
@@ -145,31 +145,25 @@ public final class ScreenFade {
                 int rowStart = row*stride;
                 for(int i=rowStart + left, end = rowStart + right; i<end; i++){
                     int argb = pixels[i];
-                    int alpha = argb & 0xff000000;
-                    if(alpha != 0){
-                        int r = ((((argb >>> 16) & 255) * transparency) + red) >> 8;
-                        int g = ((((argb >>> 8) & 255) * transparency) + green) >> 8;
-                        int b = (((argb & 255) * transparency) + blue) >> 8;
-                        pixels[i] = alpha | (r << 16) | (g << 8) | b;
-                    }
+                    if(argb >>> 24 == 0) continue;
+                    int rb = ((argb & RED_BLUE)*transparency + redBlue) >>> 8;
+                    int g = ((argb & GREEN)*transparency + green) >>> 8;
+                    pixels[i] = (argb & 0xff000000) | (rb & RED_BLUE) | (g & GREEN);
                 }
             }
         }
     }
 
     private final class FadeObserver extends Overlay {
-        private final Supplier<Tint> sample;
-
-        FadeObserver(int interfaceId, Supplier<Tint> sample){
-            this.sample = sample;
+        FadeObserver(){
             setLayer(OverlayLayer.MANUAL);
             setPosition(OverlayPosition.DYNAMIC);
             setMovable(false);
-            drawAfterInterface(interfaceId);
+            drawAfterInterface(InterfaceID.FADE_OVERLAY);
         }
 
         @Override public Dimension render(Graphics2D graphics){
-            Tint tint = sample.get();
+            Tint tint = readWidget();
             if(tint != null) currentTint = tint;
             return null;
         }
