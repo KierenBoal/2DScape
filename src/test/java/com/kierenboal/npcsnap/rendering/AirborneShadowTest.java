@@ -80,7 +80,7 @@ public class AirborneShadowTest
 				{
 					if(masks[i]==null) continue;
 					DrawGeometry shadow=ShadowProjection.ground(masks[i],body,calculator,512,1024,-100,3,0,
-						ShadowLightVector.resolve(light,3210,3210,3200,3200,0),floor);
+						ShadowLightVector.resolve(light),floor);
 					assertNotNull(type+" / "+light,shadow);
 					Point planted=contact(shadow,masks[i]);
 					assertEquals(floor.x,planted.getX(),1); assertEquals(floor.y,planted.getY(),1);
@@ -99,7 +99,7 @@ public class AirborneShadowTest
 			for(ShadowLighting lighting:ShadowLighting.values())
 			{
 				ShadowExportImage image=ShadowExportImage.render(new SpriteCapture(source,root),lighting,Color.BLACK,
-					ShadowLightVector.resolve(lighting,3210,3210,3200,3200,0),-Math.PI/4,origin);
+					ShadowLightVector.resolve(lighting),-Math.PI/4,origin);
 				assertTrue(type+" / "+lighting,image.bounds.getMaxY()>=99);
 				assertTrue(image.image.getHeight()>source.getHeight());
 				for(int y=0;y<source.getHeight();y++) for(int x=0;x<source.getWidth();x++)

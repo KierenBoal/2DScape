@@ -2,7 +2,6 @@ package com.kierenboal.npcsnap.rendering;
 
 import com.kierenboal.npcsnap.ShadowLighting;
 import com.kierenboal.npcsnap.SpriteShadowType;
-import net.runelite.api.coords.LocalPoint;
 import com.kierenboal.npcsnap.occlusion.OcclusionMask;
 import java.awt.Color;
 import java.awt.Rectangle;
@@ -90,15 +89,14 @@ public class ShadowPresentationTest
 			assertEquals(400,lifted.projectedQuad.depthAt(0.5,0.5),1e-8);
 		}
 	}
-	@Test public void fixedAndCameraLightsUseDifferentReferenceFrames()
+	@Test
+	public void worldLightRotatesIntoTheExportView()
 	{
-		ShadowLightVector world=ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL,3210,3200,0,0,0);
-		ShadowLightVector rotated=ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL,3210,3200,0,0,Math.PI/2);
-		assertEquals(world.x,rotated.x,0); assertEquals(world.y,rotated.y,0);
-		assertNotEquals(world.view(0).x,world.view(Math.PI).x,1e-8);
-		ShadowLightVector a=ShadowLightVector.resolve(ShadowLighting.CAMERA_DIRECTIONAL,0,0,0,0,0).view(0);
-		ShadowLightVector b=ShadowLightVector.resolve(ShadowLighting.CAMERA_DIRECTIONAL,0,0,0,0,Math.PI/2).view(Math.PI/2);
-		assertEquals(a.x,b.x,1e-8); assertEquals(a.y,b.y,1e-8);
+		ShadowLightVector world = ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL);
+		ShadowLightVector view = world.view(Math.PI / 2);
+		assertEquals(world.y, view.x, 1e-8);
+		assertEquals(-world.x, view.y, 1e-8);
+		assertSame(ShadowLightVector.CENTERED, ShadowLightVector.resolve(ShadowLighting.DIRECTIONAL_DOWN));
 	}
  @Test public void groundProjectionRetainsContactAcrossCameraYawAndPitch() throws Exception
  {
@@ -119,7 +117,7 @@ public class ShadowPresentationTest
      com.kierenboal.npcsnap.TestProxies.method("getCameraPitch",(int)Math.round(pitch*net.runelite.api.Perspective.SINE14.length/(Math.PI*2))));
     DrawGeometry sprite=DrawGeometry.rectangular(new Rectangle(400,300,96,288));
     DrawGeometry shadow=ShadowProjection.ground(caster,sprite,new SceneProjection(client),
-     4096,4096,0,4,yaw,ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL,3200,3200,0,0,yaw), null);
+     4096,4096,0,4,yaw,ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL), null);
     assertNotNull(shadow);
     net.runelite.api.Point expected=sprite.canvasPoint(caster.centerX/caster.sourceWidth,(caster.feet+1.0)/caster.sourceHeight);
     net.runelite.api.Point actual=shadow.canvasPoint((caster.centerX-caster.offsetX)/caster.image.getWidth(),
@@ -128,30 +126,6 @@ public class ShadowPresentationTest
    }
  }
 
-	@Test public void lanternCentersWhenItsSourceIsMissingOrCoincident()
-	{
-		ShadowLightVector centered=ShadowLightVector.resolve(ShadowLighting.PLAYER_LANTERN,3200,3200,3200,3200,0);
-		assertEquals(0,Math.hypot(centered.x,centered.y),0);
-		ShadowLightVector absent=ShadowLightVector.resolve(ShadowLighting.PLAYER_LANTERN,3200,3200,Double.NaN,Double.NaN,0);
-		assertEquals(0,Math.hypot(absent.x,absent.y),0);
-	}
-
-	@Test
-	public void lanternDirectionFollowsRenderedPositionsWithinOneTile()
-	{
-		LocalPoint target = new LocalPoint(4096 + 96, 4096 + 64);
-		LocalPoint player = new LocalPoint(4096 + 32, 4096 + 64);
-		LocalPoint movingPlayer = new LocalPoint(4096 + 32, 4096 + 96);
-		ShadowLightVector stationary = ShadowLightVector.lantern(target, player);
-		ShadowLightVector moved = ShadowLightVector.lantern(target, movingPlayer);
-		assertEquals(0.25, stationary.x, 0);
-		assertEquals(0, stationary.y, 0);
-		assertEquals(stationary.x, moved.x, 0);
-		assertEquals(-0.125, moved.y, 0);
-		assertEquals(0.125, ShadowLightVector.lantern(new LocalPoint(4096 + 64, 4096 + 64), player).x, 0);
-		assertFalse(ShadowLightVector.lantern(target, target).usesGroundAlignedWidth());
-		assertSame(ShadowLightVector.CENTERED, ShadowLightVector.lantern(target, null));
-	}
 	@Test public void separateShadowCompositesBehindSpriteAndExpandsInterest()
 	{
 		SpriteFrameBuffer frame=new SpriteFrameBuffer(new OcclusionMask(),ignored->DepthSurface.invalid());
@@ -172,7 +146,7 @@ public class ShadowPresentationTest
 		for(SpriteShadowType type:SpriteShadowType.values()) for(ShadowLighting lighting:ShadowLighting.values())
 		{
 			SpriteCapture capture=new SpriteCapture(source,mask(source,type));
-			ShadowLightVector light=ShadowLightVector.resolve(lighting,3210,3210,3200,3200,0);
+			ShadowLightVector light=ShadowLightVector.resolve(lighting);
 			ShadowExportImage export=ShadowExportImage.render(capture,lighting,Color.MAGENTA,light,-Math.PI/4, null);
 			assertTrue(export.image.getWidth()>=source.getWidth()); assertTrue(export.image.getHeight()>=source.getHeight());
 			ShadowExportImage invisible=ShadowExportImage.render(capture,lighting,new Color(0,0,0,0),light,0, null);

@@ -667,7 +667,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		{
 			captureExportFrames(target, name, 0, frames);
 		}
-		return frames.isEmpty() ? null : new ExportBatch(name, frames);
+		return frames.isEmpty() ? null : new ExportBatch(name, frames, config.renderUpscale(), config.exportUpscale());
 	}
 
 	private void captureActorExport(SpriteTarget target, Actor actor, String name, List<ExportFrame> frames)
@@ -734,7 +734,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			return;
 		}
 
-		LocalPoint exportPlayer = lanternPlayerLocation(config.shadowLighting());
 		SpriteShadowType shadowType = shadowTypeFor(target);
 		boolean groundItem = target.type == TargetType.GROUND_ITEM;
 		int previousFrameCount = frames.size();
@@ -747,7 +746,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 				List<ExportRenderedPart> partImages = new ArrayList<>(requests.size());
 				for (RenderRequest request : requests)
 				{
-					ExportRenderedPart image = renderExportRequest(request, yaw, pitch, origin, exportPlayer, shadowType, vertices);
+					ExportRenderedPart image = renderExportRequest(request, yaw, pitch, origin, shadowType, vertices);
 					if (image != null)
 					{
 						partImages.add(image);
@@ -818,7 +817,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	}
 
 	private ExportRenderedPart renderExportRequest(RenderRequest request, int yaw, int pitch,
-		LocalPoint origin, LocalPoint exportPlayer, SpriteShadowType shadowType, SpriteVertices vertices)
+		LocalPoint origin, SpriteShadowType shadowType, SpriteVertices vertices)
 	{
 		Model model = request.model;
 		int vertexCount = model == null ? 0 : model.getVerticesCount();
@@ -839,7 +838,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		ShadowLighting lighting = config.shadowLighting();
 		double yawRadians = yaw * Math.PI * 2 / BILLBOARD_FULL_CIRCLE;
 		ShadowExportImage exported=ShadowExportImage.render(rendered,lighting,config.shadowColor(),
-			lightVector(lighting, request, exportPlayer, yawRadians).view(yawRadians),
+			ShadowLightVector.resolve(lighting).view(yawRadians),
 			pitch * Math.PI * 2 / BILLBOARD_FULL_CIRCLE, exportOrigin);
 		Rectangle exportBounds=new Rectangle(
 			imageBounds.x+(int)Math.floor(exported.bounds.x/qualityScale),
@@ -1372,7 +1371,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			Color hover = showHighlights ? highlights.color(interactionState.hovered, false, interactionState.hoverAttack, 0) : null;
 			Color interact = showHighlights ? highlights.color(interactionState.interacted, true, interactionState.attacked,
 				interactionState.clickAge(client.getGameCycle())) : null;
-			frameBuffer.begin(viewportWidth, viewportHeight);
+			frameBuffer.begin(viewportWidth, viewportHeight, config.renderUpscale());
 			Rectangle viewportBounds = new Rectangle(viewportX, viewportY, viewportWidth, viewportHeight);
 			prepareShadows(preparedDraws, viewportBounds);
 			// ABOVE_SCENE runs after preSceneDraw has supplied this frame's actual
@@ -3131,8 +3130,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 			return;
 		}
 		ShadowLighting lighting = config.shadowLighting();
-		LocalPoint lantern = lanternPlayerLocation(lighting);
-		double yaw = cameraYawRadians();
 		boolean gpu = client.isGpu();
 		double cameraX = gpu ? client.getCameraFpX() : client.getCameraX();
 		double cameraY = gpu ? client.getCameraFpY() : client.getCameraY();
@@ -3168,7 +3165,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		for (PreparedDraw draw : shadowCandidates)
 		{
 			Renderable renderable = draw.request.renderable;
-			draw.shadow = projectShadow(draw, billboardCache.get(renderable), lighting, lantern, yaw, color, viewport);
+			draw.shadow = projectShadow(draw, billboardCache.get(renderable), lighting, color, viewport);
 			if (draw.shadow != null)
 			{
 				shadowCasters.add(renderable);
@@ -3184,7 +3181,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 	}
 
 	private RenderResult projectShadow(PreparedDraw draw, CachedBillboard cached,
-		ShadowLighting lighting, LocalPoint lantern, double yaw, Color color, Rectangle viewport)
+		ShadowLighting lighting, Color color, Rectangle viewport)
 	{
 		RenderRequest request = draw.request;
 		ActorGroundAnchor actorGround = request.renderable instanceof Actor ? actorGroundAnchor((Actor) request.renderable) : null;
@@ -3203,7 +3200,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		{
 			mask = mask.directionalCaster();
 			if (mask == null) return null;
-			ShadowLightVector light = lightVector(lighting, request, lantern, yaw);
+			ShadowLightVector light = ShadowLightVector.resolve(lighting);
 			LocalPoint location = actorGround != null ? actorGround.localPoint : request.localPoint;
 			if (location == null) return null;
 			double groundZ = actorGround != null ? actorGround.height : SceneProjection.worldHeight(
@@ -3215,24 +3212,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess
 		}
 		return geometry != null && viewport.intersects(geometry.bounds)
 			? new RenderResult(geometry, mask.tinted(color), cached.bounds) : null;
-	}
-
-	private LocalPoint lanternPlayerLocation(ShadowLighting lighting)
-	{
-		return lighting == ShadowLighting.PLAYER_LANTERN
-			? WorldViewCoordinates.toMainWorld(client, client.getLocalPlayer()) : null;
-	}
-	private double cameraYawRadians()
-	{
-		return client.isGpu() ? client.getCameraFpYaw() : client.getCameraYaw()*Math.PI*2/Perspective.SINE14.length;
-	}
-	private ShadowLightVector lightVector(ShadowLighting lighting, RenderRequest request, LocalPoint player, double yaw)
-	{
-		if (lighting == ShadowLighting.PLAYER_LANTERN)
-		{
-			return ShadowLightVector.lantern(request.localPoint, player);
-		}
-		return ShadowLightVector.resolve(lighting, 0, 0, Double.NaN, Double.NaN, yaw);
 	}
 
 	private SpriteCacheKey buildCacheKey(RenderRequest request, int padding, double scale, int textureHash, long now)

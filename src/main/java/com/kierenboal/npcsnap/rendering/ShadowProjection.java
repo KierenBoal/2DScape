@@ -83,7 +83,6 @@ public final class ShadowProjection
 	static DrawGeometry groundQuad(CanvasPoint[] corners, SpriteShadowMask mask, ShadowLightVector light,
 		double anchorX, double anchorY, DrawGeometry sprite, Point spriteAnchor)
 	{
-		if (light.usesGroundAlignedWidth()) return quad(corners, mask);
 		double minimumWidth = 0;
 		if (mask.fullResolution || Math.hypot(light.x, light.y) > 1e-6)
 		{
@@ -141,16 +140,9 @@ public final class ShadowProjection
 		double length=Math.hypot(light.x,light.y);
 		if(length<1e-6)
 		{
-			// A directly overhead point light has no azimuth; retain a compact footprint.
+			// Down has no azimuth; retain a compact footprint.
 			double depth=mask.fullResolution ? Math.min(0.1,2.0/mask.visibleHeight)*scale : 1;
 			return new double[]{rx,ry,fx*depth,fy*depth};
-		}
-		if (light.usesGroundAlignedWidth())
-		{
-			// Both axes stay fixed in the ground plane during a camera orbit.
-			// Cap the cast before camera projection so it has a fixed world length.
-			double castScale = mask.fullResolution ? scale * Math.min(1, 0.5 / length) : scale;
-			return new double[]{light.y / length, -light.x / length, -castScale * light.x, -castScale * light.y};
 		}
 		// Treat the capture as an upright camera-facing sheet. Its horizontal
 		// axis remains camera-right; only height is displaced away from the light.

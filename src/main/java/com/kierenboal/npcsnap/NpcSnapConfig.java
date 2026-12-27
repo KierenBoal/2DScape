@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap;
 
+import com.kierenboal.npcsnap.export.ExportUpscale;
 import com.kierenboal.npcsnap.occlusion.OcclusionQuality;
 import java.awt.Color;
 import net.runelite.client.config.Alpha;
@@ -12,31 +13,31 @@ import net.runelite.client.config.Range;
 @ConfigGroup("npc-snap")
 public interface NpcSnapConfig extends Config
 {
-	@ConfigSection(name = "Frame rate & rotation", description = "Make movement and turning look more like an older game.", position = 4, closedByDefault = false)
+	@ConfigSection(name = "Rendering", description = "Configure sprite motion, rotation, and PNG export size.", position = 5, closedByDefault = false)
 	String snappingSection = "snappingSection";
 
-	@ConfigSection(name = "Render Targets", description = "Choose which things use the sprite look.", position = 5, closedByDefault = true)
+	@ConfigSection(name = "Render Targets", description = "Choose which things use the sprite look.", position = 6, closedByDefault = true)
 	String targetsSection = "targetsSection";
 
-	@ConfigSection(name = "World Object Render Targets", description = "Choose which kinds of world object use the sprite look. Needs Apply to world objects.", position = 6, closedByDefault = true)
+	@ConfigSection(name = "World Object Render Targets", description = "Choose which kinds of world object use the sprite look. Needs Apply to world objects.", position = 7, closedByDefault = true)
 	String worldObjectsSection = "worldObjectsSection";
 
-	@ConfigSection(name = "Rendering config", description = "Choose how the sprite look is drawn.", position = 7, closedByDefault = true)
+	@ConfigSection(name = "Rendering config", description = "Choose how the sprite look is drawn.", position = 8, closedByDefault = true)
 	String renderingSection = "renderingSection";
 
-	@ConfigSection(name = "Shadow and highlights", description = "Change the edges, shadows, and highlights on sprites.", position = 8, closedByDefault = true)
+	@ConfigSection(name = "Shadow and highlights", description = "Change the edges, shadows, and highlights on sprites.", position = 9, closedByDefault = true)
 	String spriteSection = "spriteSection";
 
-	@ConfigSection(name = "Interaction outline", description = "Configure hover and interaction outlines for sprites.", position = 9, closedByDefault = true)
+	@ConfigSection(name = "Interaction outline", description = "Configure hover and interaction outlines for sprites.", position = 10, closedByDefault = true)
 	String spriteInteractionOutlineSection = "spriteInteractionOutlineSection";
 
-	@ConfigSection(name = "Retro", description = "Add extra old-school visual effects to the game and interface.", position = 10, closedByDefault = true)
+	@ConfigSection(name = "Retro", description = "Add extra old-school visual effects to the game and interface.", position = 11, closedByDefault = true)
 	String retroSection = "retroSection";
 
-	@ConfigSection(name = "Debug visuals", description = "Visual information for finding problems with the plugin.", position = 11, closedByDefault = true)
+	@ConfigSection(name = "Debug visuals", description = "Visual information for finding problems with the plugin.", position = 12, closedByDefault = true)
 	String debugSection = "debugSection";
 
-	@ConfigSection(name = "Debug logging", description = "Log extra information for finding problems with the plugin.", position = 12, closedByDefault = true)
+	@ConfigSection(name = "Debug logging", description = "Log extra information for finding problems with the plugin.", position = 13, closedByDefault = true)
 	String debugLoggingSection = "debugLoggingSection";
 
 	@Range(min = 0, max = 100)
@@ -71,6 +72,12 @@ public interface NpcSnapConfig extends Config
 	default int numberOfYawRotationAngles()
 	{
 		return 4;
+	}
+
+	@ConfigItem(keyName = "exportUpscale", name = "Export upscale", description = "Multiply the width and height of exported PNGs by this amount.", section = snappingSection, position = 6)
+	default ExportUpscale exportUpscale()
+	{
+		return ExportUpscale.X16;
 	}
 
 	@ConfigItem(keyName = "applyToNpcs", name = "Apply to NPCs", description = "Use sprites for NPCs.", section = targetsSection, position = 0)
@@ -173,6 +180,12 @@ public interface NpcSnapConfig extends Config
 	default boolean showChangelogs()
 	{
 		return false;
+	}
+
+	@ConfigItem(keyName = "renderUpscale", name = "Render", description = "Choose how sprites, shadows, and PNG exports are filtered when enlarged.", position = 4)
+	default RenderUpscale renderUpscale()
+	{
+		return RenderUpscale.NEAREST_NEIGHBOR;
 	}
 
 	@Range(min = 1, max = 256)

@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.rendering;
 
+import com.kierenboal.npcsnap.RenderUpscale;
 import com.kierenboal.npcsnap.occlusion.OcclusionMask;
 
 import java.awt.Rectangle;
@@ -10,9 +11,49 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 public class BillboardFrameBufferTest
 {
+	@Test
+	public void filteredRectanglesAndProjectedQuadsMatchExportSampling() throws Exception
+	{
+		BufferedImage sprite = image(2, 2, new int[]{0xffff0000, 0, 0, 0xffffffff});
+		Rectangle source = new Rectangle(2, 2);
+		Rectangle bounds = new Rectangle(8, 8);
+		DrawGeometry quad = DrawGeometry.projected(ProjectedQuad.create(
+			point(0, 0, 100), point(8, 0, 100), point(8, 8, 100), point(0, 8, 100), source, source));
+		SpriteFrameBuffer frame = buffer();
+		for (RenderUpscale mode : RenderUpscale.values())
+		{
+			int[] expected = framePixels(SpriteSampler.upscale(sprite, mode, 4));
+			for (DrawGeometry geometry : new DrawGeometry[]{DrawGeometry.rectangular(bounds), quad})
+			{
+				PreparedDraw layer = draw(sprite, geometry, 1);
+				layer.result.rowSpans = com.kierenboal.npcsnap.state.CachedBillboard.opaqueRowSpans(sprite);
+				frame.begin(8, 8, mode);
+				frame.blit(layer, 0, 0, 8, 8, false, true);
+				int[] actual = framePixels(frame.image());
+				if (geometry.projectedQuad == null || mode == RenderUpscale.NEAREST_NEIGHBOR)
+				{
+					assertArrayEquals(mode.toString(), expected, actual);
+				}
+				else
+				{
+					// The homography can round interpolated channel halves in the other direction.
+					for (int i = 0; i < expected.length; i++)
+					{
+						for (int shift = 0; shift < 32; shift += 8)
+						{
+							int delta = ((expected[i] >>> shift) & 255) - ((actual[i] >>> shift) & 255);
+							assertTrue(mode + " pixel " + i + " channel " + shift, Math.abs(delta) <= 1);
+						}
+					}
+				}
+			}
+		}
+	}
+
 	@Test
 	public void offscreenBodyKeepsVisibleOutlineAndShadow()
 	{
@@ -139,6 +180,19 @@ public class BillboardFrameBufferTest
 		frame.blitAll(List.of(rear, front), 0, 0, 4, 1, false, true);
 
 		assertArrayEquals(new int[] {0xFFFF0000, 0xBFAA0000, 0x80000000, 0xFF00FF00}, framePixels(frame.image()));
+	}
+
+	@Test
+	public void selectedFilterSmoothsShadowAlphaBehindTheSprite()
+	{
+		PreparedDraw sprite = draw(image(1, 1, new int[]{0xff00ff00}), new Rectangle(3, 0, 1, 1), 2);
+		sprite.shadow = new RenderResult(DrawGeometry.rectangular(new Rectangle(0, 0, 4, 1)),
+			image(2, 1, new int[]{0x80000000, 0}), new Rectangle(2, 1));
+		SpriteFrameBuffer frame = buffer();
+		frame.begin(4, 1, RenderUpscale.BILINEAR);
+		frame.blitAll(List.of(sprite), 0, 0, 4, 1, false, true);
+
+		assertArrayEquals(new int[]{0x80000000, 0x60000000, 0x20000000, 0xff00ff00}, framePixels(frame.image()));
 	}
 
 	@Test

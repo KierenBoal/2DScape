@@ -83,7 +83,7 @@ public class FullSilhouetteShadowTest
 			for(ShadowLighting light:ShadowLighting.values())
 			{
 				ShadowExportImage.render(new SpriteCapture(source,root),light,Color.MAGENTA,
-					ShadowLightVector.resolve(light,3210,3210,3200,3200,0),-Math.PI/4, null);
+					ShadowLightVector.resolve(light),-Math.PI/4, null);
 				assertSame(cast,root.directionalCaster()); assertSame(tint,cast.tinted(Color.BLACK));
 			}
 		}
@@ -115,7 +115,7 @@ public class FullSilhouetteShadowTest
 			double yaw=view*Math.PI*2/views;
 			for(ShadowLighting light:ShadowLighting.values())
 			{
-				double[] basis=ShadowProjection.groundBasis(mask,yaw,ShadowLightVector.resolve(light,3210,3200,3200,3200,yaw));
+				double[] basis=ShadowProjection.groundBasis(mask,yaw,ShadowLightVector.resolve(light));
 				assertTrue(Double.isFinite(basis[2])); assertTrue(Double.isFinite(basis[3]));
 				assertEquals(1,Math.hypot(basis[0],basis[1]),1e-12);
 				assertTrue(Math.hypot(basis[2],basis[3])<=0.750001);

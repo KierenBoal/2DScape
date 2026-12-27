@@ -10,7 +10,6 @@ import java.awt.image.BufferedImage;
 import net.runelite.api.Client;
 import net.runelite.api.Perspective;
 import net.runelite.api.Point;
-import net.runelite.api.coords.LocalPoint;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -64,22 +63,19 @@ public class ShadowRotationTest
 	@Test public void cameraFacingCaptureWidthAndWorldCastDirectionUseIndependentAxes()
 	{
 		SpriteShadowMask mask=caster(SpriteShadowType.FLAT,1);
-		for(ShadowLighting mode:new ShadowLighting[]{ShadowLighting.WORLD_DIRECTIONAL,ShadowLighting.CAMERA_DIRECTIONAL})
+		for(int step=0;step<720;step++)
 		{
-			for(int step=0;step<720;step++)
-			{
-				double yaw=step*Math.PI/360;
-				ShadowLightVector light=ShadowLightVector.resolve(mode,3158,3484,3150,3482,yaw);
-				double[] basis=ShadowProjection.groundBasis(mask,yaw,light);
-				assertEquals(Math.cos(yaw),basis[0],1e-12);
-				assertEquals(Math.sin(yaw),basis[1],1e-12);
-				// Moving toward the silhouette's top must cast away from the light.
-				assertTrue(-basis[2]*light.x-basis[3]*light.y>0);
-				assertEquals(0,basis[2]*light.y-basis[3]*light.x,1e-12);
-				double[] adjacent=ShadowProjection.groundBasis(mask,yaw+1e-5,light);
-				assertEquals(basis[2],adjacent[2],1e-12);
-				assertEquals(basis[3],adjacent[3],1e-12);
-			}
+			double yaw=step*Math.PI/360;
+			ShadowLightVector light=ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL);
+			double[] basis=ShadowProjection.groundBasis(mask,yaw,light);
+			assertEquals(Math.cos(yaw),basis[0],1e-12);
+			assertEquals(Math.sin(yaw),basis[1],1e-12);
+			// Moving toward the silhouette's top must cast away from the light.
+			assertTrue(-basis[2]*light.x-basis[3]*light.y>0);
+			assertEquals(0,basis[2]*light.y-basis[3]*light.x,1e-12);
+			double[] adjacent=ShadowProjection.groundBasis(mask,yaw+1e-5,light);
+			assertEquals(basis[2],adjacent[2],1e-12);
+			assertEquals(basis[3],adjacent[3],1e-12);
 		}
 	}
 
@@ -104,66 +100,6 @@ public class ShadowRotationTest
 		}
 	}
 
-	@Test
-	public void pointLightsProjectTheSameGroundSilhouetteThroughoutTheCameraOrbit()
-	{
-		double pitch = 2064 * Math.PI * 2 / Perspective.SINE14.length;
-		int[] screenshotYaws = {0, 2761, 3956, 5801, 9289};
-		for (SpriteShadowType type : new SpriteShadowType[]{
-			SpriteShadowType.FLAT, SpriteShadowType.HARD, SpriteShadowType.RADIAL, SpriteShadowType.BLOB})
-		{
-			SpriteShadowMask mask = caster(type, 1);
-			for (int step = -screenshotYaws.length; step < 64; step++)
-			{
-				int yawUnits = step < 0 ? screenshotYaws[step + screenshotYaws.length] : step * Perspective.SINE14.length / 64;
-				double yaw = yawUnits * Math.PI * 2 / Perspective.SINE14.length;
-				SceneProjection calculator = new SceneProjection(camera(
-					4096 + Math.sin(yaw) * 1600, 4096 - Math.cos(yaw) * 1600, -1574, yaw, pitch));
-				CanvasPoint floor = calculator.projectCanvasPoint(4096, 4096, 0);
-				DrawGeometry sprite = DrawGeometry.rectangular(new Rectangle(400, 200, 48, 96));
-				for (ShadowLightVector light : new ShadowLightVector[]{
-					ShadowLightVector.resolve(ShadowLighting.PLAYER_LANTERN, 3210, 3230, 3200, 3200, yaw),
-					ShadowLightVector.lantern(new LocalPoint(4096, 4096), new LocalPoint(3976, 4024))})
-				{
-					double[] basis = ShadowProjection.groundBasis(mask, yaw, light);
-					assertEquals(1, Math.hypot(basis[0], basis[1]), 1e-12);
-					assertEquals(0, basis[0] * basis[2] + basis[1] * basis[3], 1e-12);
-					assertTrue(basis[0] * basis[3] - basis[1] * basis[2] < 0);
-					assertArrayEquals(ShadowProjection.groundBasis(mask, 0, light), basis, 1e-12);
-					double[] exportBasis = ShadowProjection.groundBasis(mask, 0, light.view(yaw));
-					for (int axis : new int[]{0, 2})
-					{
-						assertEquals(basis[axis] * Math.cos(yaw) + basis[axis + 1] * Math.sin(yaw), exportBasis[axis], 1e-12);
-						assertEquals(-basis[axis] * Math.sin(yaw) + basis[axis + 1] * Math.cos(yaw), exportBasis[axis + 1], 1e-12);
-					}
-
-					DrawGeometry shadow = ShadowProjection.ground(mask, sprite, calculator, 4096, 4096, 0, 2, yaw, light, floor);
-					assertNotNull(shadow);
-					double footU = (mask.centerX - mask.offsetX) / mask.image.getWidth();
-					double footV = (mask.feet + 1.0 - mask.offsetY) / mask.image.getHeight();
-					Point foot = shadow.canvasPoint(footU, footV);
-					assertEquals(floor.x, foot.getX(), 1);
-					assertEquals(floor.y, foot.getY(), 1);
-					for (double u : new double[]{0.1, 0.5, 0.9}) for (double v : new double[]{0, 0.4, 0.9})
-					{
-						double width = (u - footU) * mask.image.getWidth() * 2;
-						double height = (v - footV) * mask.image.getHeight() * 2;
-						double length = Math.hypot(light.x, light.y);
-						double scale = mask.visibleHeight / mask.projectionSpan() / length;
-						double cast = height * scale * (mask.fullResolution ? Math.min(length, 0.5) : length);
-						CanvasPoint expected = calculator.projectCanvasPoint(
-							4096 + (width * light.y / length) - cast * light.x,
-							4096 - (width * light.x / length) - cast * light.y, 0);
-						Point actual = shadow.canvasPoint(u, v);
-						assertEquals(expected.x, actual.getX(), 1);
-						assertEquals(expected.y, actual.getY(), 1);
-						assertEquals(expected.depth, shadow.projectedQuad.depthAt(u, v), 1e-8);
-					}
-				}
-			}
-		}
-	}
-
 	@Test public void loggedCameraAndOrbitKeepThicknessDirectionAndContactAcrossQualities()
 	{
 		double loggedYaw=4184*Math.PI*2/Perspective.SINE14.length;
@@ -181,29 +117,26 @@ public class ShadowRotationTest
 				SceneProjection calculator=new SceneProjection(client);
 				CanvasPoint receiver=calculator.projectCanvasPoint(5952,7744,-304);
 				assertNotNull(receiver);
-				for(ShadowLighting mode:new ShadowLighting[]{ShadowLighting.WORLD_DIRECTIONAL,ShadowLighting.CAMERA_DIRECTIONAL})
-				{
-					ShadowLightVector light=ShadowLightVector.resolve(mode,3158,3484,3150,3482,yaw);
-					double unit=117.0/mask.sourceWidth;
-					DrawGeometry draw=ShadowProjection.ground(mask,sprite,calculator,5952,7744,-304,
-						unit,yaw,light,receiver);
-					assertThicknessAndAnchor(draw,mask,receiver.x,receiver.y,ShadowProjection.minimumCastWidth(mask,sprite));
-					double height=(mask.feet+1-mask.offsetY)*mask.visibleHeight/mask.projectionSpan()*unit;
-					CanvasPoint expected=calculator.projectCanvasPoint(5952+height*light.x,7744+height*light.y,-304);
-					Point actual=draw.canvasPoint((mask.centerX-mask.offsetX)/mask.image.getWidth(),0);
-					double maxLength=mask.fullResolution ? 187*mask.visibleHeight/(double)mask.sourceHeight*0.5 : Double.POSITIVE_INFINITY;
-					double dx=expected.x-receiver.x,dy=expected.y-receiver.y;
-					double shorten=Math.min(1,maxLength/Math.hypot(dx,dy));
-					assertEquals(receiver.x+dx*shorten,actual.getX(),1);
-					assertEquals(receiver.y+dy*shorten,actual.getY(),1);
-					// The shadow's source-left to source-right must agree with the
-					// capture's camera-right axis, even when it is almost edge-on.
-					double footV=(mask.feet+1.0-mask.offsetY)/mask.image.getHeight();
-					Point left=draw.canvasPoint(0,footV),right=draw.canvasPoint(1,footV);
-					// This rectangular capture has screen-horizontal source-right.
-					// Exactly vertical edges may round to the same X coordinate.
-					assertTrue(right.getX()>=left.getX());
-				}
+				ShadowLightVector light=ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL);
+				double unit=117.0/mask.sourceWidth;
+				DrawGeometry draw=ShadowProjection.ground(mask,sprite,calculator,5952,7744,-304,
+					unit,yaw,light,receiver);
+				assertThicknessAndAnchor(draw,mask,receiver.x,receiver.y,ShadowProjection.minimumCastWidth(mask,sprite));
+				double height=(mask.feet+1-mask.offsetY)*mask.visibleHeight/mask.projectionSpan()*unit;
+				CanvasPoint expected=calculator.projectCanvasPoint(5952+height*light.x,7744+height*light.y,-304);
+				Point actual=draw.canvasPoint((mask.centerX-mask.offsetX)/mask.image.getWidth(),0);
+				double maxLength=mask.fullResolution ? 187*mask.visibleHeight/(double)mask.sourceHeight*0.5 : Double.POSITIVE_INFINITY;
+				double dx=expected.x-receiver.x,dy=expected.y-receiver.y;
+				double shorten=Math.min(1,maxLength/Math.hypot(dx,dy));
+				assertEquals(receiver.x+dx*shorten,actual.getX(),1);
+				assertEquals(receiver.y+dy*shorten,actual.getY(),1);
+				// The shadow's source-left to source-right must agree with the
+				// capture's camera-right axis, even when it is almost edge-on.
+				double footV=(mask.feet+1.0-mask.offsetY)/mask.image.getHeight();
+				Point left=draw.canvasPoint(0,footV),right=draw.canvasPoint(1,footV);
+				// This rectangular capture has screen-horizontal source-right.
+				// Exactly vertical edges may round to the same X coordinate.
+				assertTrue(right.getX()>=left.getX());
 			}
 		}
 	}
@@ -216,15 +149,11 @@ public class ShadowRotationTest
 			// Hide the body so only the exported cast contributes to these measurements.
 			SpriteCapture capture=new SpriteCapture(new BufferedImage(mask.sourceWidth,mask.sourceHeight,
 				BufferedImage.TYPE_INT_ARGB),mask);
-			for (ShadowLighting lighting : new ShadowLighting[]{
-				ShadowLighting.CAMERA_DIRECTIONAL, ShadowLighting.PLAYER_LANTERN})
 			for(int step=0;step<24;step++)
 			{
 				double yaw = step * Math.PI / 12;
-				ShadowLightVector light = lighting == ShadowLighting.CAMERA_DIRECTIONAL
-					? ShadowLightVector.resolve(lighting, 0, 0, 0, 0, yaw)
-					: ShadowLightVector.resolve(lighting, 3210, 3230, 3200, 3200, 0).view(yaw);
-				ShadowExportImage out=ShadowExportImage.render(capture,lighting,
+				ShadowLightVector light = ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL).view(yaw);
+				ShadowExportImage out=ShadowExportImage.render(capture,ShadowLighting.WORLD_DIRECTIONAL,
 					Color.MAGENTA,light,-Math.PI/8, null);
 				double dx=light.x,dy=-Math.sin(Math.PI/8)*light.y,length=Math.hypot(dx,dy);
 				double min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY;
@@ -262,7 +191,7 @@ public class ShadowRotationTest
 			double yaw=yawUnits*Math.PI*2/Perspective.SINE14.length;
 			SceneProjection calculator=new SceneProjection(camera(
 				4096+Math.sin(yaw)*2000,4096-Math.cos(yaw)*2000,-1600,yaw,Math.PI/4));
-			ShadowLightVector light=ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL,3210,3210,0,0,yaw);
+			ShadowLightVector light=ShadowLightVector.resolve(ShadowLighting.WORLD_DIRECTIONAL);
 			CanvasPoint floor=calculator.projectCanvasPoint(4096,4096,0);
 			DrawGeometry sprite=DrawGeometry.rectangular(new Rectangle(400,200,24,192));
 			double scale=mask.visibleHeight/mask.projectionSpan();

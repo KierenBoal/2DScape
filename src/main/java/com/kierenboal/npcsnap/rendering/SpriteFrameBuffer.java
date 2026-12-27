@@ -2,6 +2,7 @@ package com.kierenboal.npcsnap.rendering;
 
 import static com.kierenboal.npcsnap.rendering.TriangleRasterizer.blendPixel;
 
+import com.kierenboal.npcsnap.RenderUpscale;
 import lombok.RequiredArgsConstructor;
 
 import com.kierenboal.npcsnap.occlusion.OcclusionMask;
@@ -55,9 +56,16 @@ public final class SpriteFrameBuffer
 	private int[] nearestX = new int[0];
 	private int width;
 	private int height;
+	private RenderUpscale upscale = RenderUpscale.NEAREST_NEIGHBOR;
 
 	public void begin(int width, int height)
 	{
+		begin(width, height, RenderUpscale.NEAREST_NEIGHBOR);
+	}
+
+	public void begin(int width, int height, RenderUpscale upscale)
+	{
+		this.upscale = upscale;
 		skippedPixels = 0;
 		ensureCapacity(width, height);
 		if (provedBlocks)
@@ -262,10 +270,21 @@ public final class SpriteFrameBuffer
 			? draw.geometry
 			: DrawGeometry.rectangular(draw.bounds);
 		int drawWidth = geometry.unskewedBounds.width;
+		int drawHeight = geometry.unskewedBounds.height;
 		ProjectedQuad quad = geometry.projectedQuad;
+		SpriteSampler sampler = null;
+		if (upscale != RenderUpscale.NEAREST_NEIGHBOR)
+		{
+			double scaleX = (quad == null ? drawWidth : quad.axisLength(true)) / sourceWidth;
+			double scaleY = (quad == null ? drawHeight : quad.axisLength(false)) / sourceHeight;
+			if (scaleX > 1 || scaleY > 1)
+			{
+				sampler = new SpriteSampler(sourcePixels, sourceWidth, sourceHeight, upscale, scaleX, scaleY);
+			}
+		}
 		double nearestQuadDepth = quad == null ? Double.NaN : quad.nearestDepth();
 		// Sheared rectangles translate whole rows and share one nearest-neighbour mapping.
-		boolean cachedColumns = quad == null && drawWidth > 0 && drawWidth <= viewportWidth
+		boolean cachedColumns = sampler == null && quad == null && drawWidth > 0 && drawWidth <= viewportWidth
 			&& (long) (clipRight - clipLeft) * (clipBottom - clipTop) >= 4L * drawWidth;
 		if (cachedColumns && (sourceWidth != mappedSourceWidth || drawWidth != mappedDrawWidth))
 		{
@@ -305,19 +324,20 @@ public final class SpriteFrameBuffer
 			int cachedSampleX = Integer.MIN_VALUE;
 			int endX = quad == null ? Math.min(clipRight, rowLeft + drawWidth) : clipRight;
 			int startX = quad == null ? Math.max(clipLeft, rowLeft) : clipLeft;
-			if (quad == null && draw.result.rowSpans != null)
+			if (sampler == null && quad == null && draw.result.rowSpans != null)
 			{
 				int first = draw.result.rowSpans[2 * sourceY], after = draw.result.rowSpans[2 * sourceY + 1];
 				if (first == after) continue;
 				if (first > 0) startX = Math.max(startX, rowLeft + (int) (((long) first * drawWidth + sourceWidth - 1) / sourceWidth));
 				if (after < sourceWidth) endX = Math.min(endX, rowLeft + (int) (((long) after * drawWidth + sourceWidth - 1) / sourceWidth));
 			}
+			double texelY = sampler == null ? 0 : (y + 0.5 - geometry.unskewedBounds.y) * sourceHeight / drawHeight;
 			if (quad == null && rowHasOcclusion && !belowSurface)
 			{
 				if (startX < endX)
 					blitMaskedRow(draw, billboardDepth.depthAtRow(sourceHeight, y), y, sourcePixels, sourceRow,
 						sourceWidth, drawWidth, rowLeft, destinationRow - viewportX, startX, endX,
-						cachedColumns, drawOccludedPixels, checkBlocks);
+						cachedColumns, drawOccludedPixels, checkBlocks, sampler, texelY);
 				continue;
 			}
 			if (cachedColumns && !rowHasOcclusion && !belowSurface)
@@ -371,7 +391,19 @@ public final class SpriteFrameBuffer
 					int rowX = x - rowLeft;
 					sourceX = cachedColumns ? sourceColumns[rowX] : (int) ((long) rowX * sourceWidth / drawWidth);
 				}
-				int sourcePixel = sourcePixels[sourceRow + sourceX];
+				int sourcePixel;
+				if (sampler == null)
+				{
+					sourcePixel = sourcePixels[sourceRow + sourceX];
+				}
+				else if (quad != null)
+				{
+					sourcePixel = sampler.sample(projectedSample.u * sourceWidth, projectedSample.v * sourceHeight);
+				}
+				else
+				{
+					sourcePixel = sampler.sample((x - rowLeft + 0.5) * sourceWidth / drawWidth, texelY);
+				}
 				int sourceAlpha = (sourcePixel >>> 24) & 0xFF;
 				if (sourceAlpha == 0)
 				{
@@ -407,7 +439,7 @@ public final class SpriteFrameBuffer
 	// draw its pixels without re-entering the projected-quad and mask logic.
 	private void blitMaskedRow(PreparedDraw draw, double depth, int y, int[] source, int sourceRow,
 		int sourceWidth, int drawWidth, int rowLeft, int destinationRow, int start, int end,
-		boolean cachedColumns, boolean debug, boolean checkBlocks)
+		boolean cachedColumns, boolean debug, boolean checkBlocks, SpriteSampler sampler, double texelY)
 	{
 		int order = draw.paintOrder;
 		for (int x = start; x < end;)
@@ -454,7 +486,8 @@ public final class SpriteFrameBuffer
 				if (paintOrder[index] > order) continue;
 				int offset = x - rowLeft;
 				int sx = cachedColumns ? sourceColumns[offset] : (int) ((long) offset * sourceWidth / drawWidth);
-				int color = source[sourceRow + sx];
+				int color = sampler == null ? source[sourceRow + sx]
+					: sampler.sample((offset + 0.5) * sourceWidth / drawWidth, texelY);
 				int alpha = color >>> 24;
 				if (alpha == 0) continue;
 				int transmission = result == OcclusionMask.CellResult.VISIBLE ? 255

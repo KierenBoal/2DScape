@@ -23,7 +23,7 @@ public class BillboardPaintOrderTest
 	}
 
 	@Test
-	public void sameTilePriorityStillKeepsGroundItemsUnderActors()
+	public void groundItemsMoveBehindSameTileActorsWithoutSwappingActors()
 	{
 		long sameTile = 1234L;
 		List<String> ordered = PaintOrder.sort(Arrays.asList(
@@ -32,7 +32,24 @@ public class BillboardPaintOrderTest
 			new PaintOrder.Entry<>("ground", new Rectangle(42, 54, 20, 12), 0, sameTile, 66, 90.0d, false, 1L)
 		));
 
-		Assert.assertEquals(Arrays.asList("ground", "other actor", "actor"), ordered);
+		Assert.assertEquals(Arrays.asList("ground", "actor", "other actor"), ordered);
+	}
+
+	@Test
+	public void sameTileEffectsStayAboveActorsWithoutSwappingActors()
+	{
+		long tile = 1234L;
+		long otherTile = tile + 1;
+		Rectangle bounds = new Rectangle(40, 20, 24, 50);
+		List<String> ordered = PaintOrder.sort(Arrays.asList(
+			new PaintOrder.Entry<>("effect", bounds, 2, tile, 45, 100, false, 1),
+			new PaintOrder.Entry<>("far actor", bounds, 1, tile, 50, 100, false, 2),
+			new PaintOrder.Entry<>("other actor", bounds, 1, otherTile, 55, 100, false, 3),
+			new PaintOrder.Entry<>("near actor", bounds, 1, tile, 60, 100, false, 4),
+			new PaintOrder.Entry<>("item", bounds, 0, tile, 65, 100, false, 5)
+		));
+
+		Assert.assertEquals(Arrays.asList("item", "far actor", "other actor", "near actor", "effect"), ordered);
 	}
 
 	@Test

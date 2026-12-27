@@ -36,14 +36,18 @@ public class SpriteShadowMigrationTest
 	}
 
 	@Test
-	public void migratesGlobalPointWithoutALegacyShadowType()
+	public void migratesRemovedLightingWithoutALegacyShadowType()
 	{
-		Map<String, String> profile = new HashMap<>();
-		profile.put("shadowLighting", "GLOBAL_POINT");
-		migrate(profile);
-		assertEquals("WORLD_DIRECTIONAL", profile.get("shadowLighting"));
+		for (String lighting : new String[]{"GLOBAL_POINT", "PLAYER_LANTERN", "CAMERA_DIRECTIONAL"})
+		{
+			Map<String, String> profile = new HashMap<>();
+			profile.put("shadowLighting", lighting);
+			migrate(profile);
+			migrate(profile);
+			assertEquals("WORLD_DIRECTIONAL", profile.get("shadowLighting"));
+			assertNull(profile.get("shadowType"));
+		}
 		assertEquals(32, new NpcSnapConfig() {}.maxShadows());
-		assertNull(profile.get("shadowType"));
 	}
 
 	@Test
@@ -51,10 +55,10 @@ public class SpriteShadowMigrationTest
 	{
 		Map<String, String> profile = new HashMap<>();
 		profile.put("shadowType", "LEGACY");
-		profile.put("shadowLighting", "PLAYER_LANTERN");
+		profile.put("shadowLighting", "DIRECTIONAL_DOWN");
 		migrate(profile);
 		assertEquals("FLAT", profile.get("shadowType"));
-		assertEquals("PLAYER_LANTERN", profile.get("shadowLighting"));
+		assertEquals("DIRECTIONAL_DOWN", profile.get("shadowLighting"));
 		profile.put("shadowType", "OFF");
 		migrate(profile);
 		assertEquals("OFF", profile.get("shadowType"));

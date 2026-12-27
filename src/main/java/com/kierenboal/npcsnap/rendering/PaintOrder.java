@@ -1,5 +1,9 @@
 package com.kierenboal.npcsnap.rendering;
 
+import static com.kierenboal.npcsnap.BillboardConstants.RENDER_PRIORITY_ACTOR;
+import static com.kierenboal.npcsnap.BillboardConstants.RENDER_PRIORITY_EFFECT;
+import static com.kierenboal.npcsnap.BillboardConstants.RENDER_PRIORITY_GROUND_ITEM;
+
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -125,27 +129,61 @@ public final class PaintOrder
 			return;
 		}
 
-		Map<Long, List<Entry<T>>> byTile = new HashMap<>();
-		for (Entry<T> entry : entries)
+		Map<Long, TileLayers> byTile = new HashMap<>();
+		for (int i = 0; i < entries.size(); i++)
 		{
-			if (entry.priorityGroup != NO_PRIORITY_GROUP)
+			Entry<T> entry = entries.get(i);
+			if (entry.priorityGroup == NO_PRIORITY_GROUP || entry.renderPriority == RENDER_PRIORITY_GROUND_ITEM)
 			{
-				byTile.computeIfAbsent(entry.priorityGroup, tile -> new ArrayList<>()).add(entry);
+				continue;
+			}
+			TileLayers layers = byTile.computeIfAbsent(entry.priorityGroup, tile -> new TileLayers());
+			if (entry.renderPriority == RENDER_PRIORITY_ACTOR)
+			{
+				layers.firstActor = Math.min(layers.firstActor, i);
+				layers.lastActor = i;
+			}
+			else if (entry.renderPriority == RENDER_PRIORITY_EFFECT)
+			{
+				layers.firstEffect = Math.min(layers.firstEffect, i);
 			}
 		}
-		for (List<Entry<T>> tileEntries : byTile.values())
+
+		// Leave room between original positions for items and effects that need to move.
+		// Actors keep their screen order, even when another tile shares the overlap group.
+		Map<Entry<T>, Integer> positions = new HashMap<>();
+		boolean moved = false;
+		for (int i = 0; i < entries.size(); i++)
 		{
-			tileEntries.sort(Comparator.comparingInt(entry -> entry.renderPriority));
-		}
-		// Refill each tile's positions in reverse so removing from its list stays constant time.
-		for (int i = entries.size() - 1; i >= 0; i--)
-		{
-			List<Entry<T>> tileEntries = byTile.get(entries.get(i).priorityGroup);
-			if (tileEntries != null)
+			Entry<T> entry = entries.get(i);
+			int position = 2 * i;
+			TileLayers layers = byTile.get(entry.priorityGroup);
+			if (layers != null && entry.renderPriority == RENDER_PRIORITY_GROUND_ITEM)
 			{
-				entries.set(i, tileEntries.remove(tileEntries.size() - 1));
+				int firstAbove = layers.lastActor >= 0 ? layers.firstActor : layers.firstEffect;
+				if (firstAbove < i)
+				{
+					position = 2 * firstAbove - 1;
+				}
 			}
+			else if (layers != null && entry.renderPriority == RENDER_PRIORITY_EFFECT && i < layers.lastActor)
+			{
+				position = 2 * layers.lastActor + 1;
+			}
+			moved |= position != 2 * i;
+			positions.put(entry, position);
 		}
+		if (moved)
+		{
+			entries.sort(Comparator.comparingInt(positions::get));
+		}
+	}
+
+	private static final class TileLayers
+	{
+		private int firstActor = Integer.MAX_VALUE;
+		private int firstEffect = Integer.MAX_VALUE;
+		private int lastActor = -1;
 	}
 
 	private static <T> List<Entry<T>> insertProjectilesByDepth(List<Entry<T>> entries, List<Entry<T>> projectiles)

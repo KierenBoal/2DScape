@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.RenderUpscale;
 import com.kierenboal.npcsnap.rendering.BillboardDepthSurfaceFixture;
 import com.kierenboal.npcsnap.rendering.SceneProjection;
 import com.kierenboal.npcsnap.rendering.DepthSurface;
@@ -51,10 +52,16 @@ public class BillboardOcclusionMaskTest
 		pixel.setRGB(0, 0, 0xffffffff);
 		for (DrawGeometry geometry : Arrays.asList(DrawGeometry.rectangular(sprite), DrawGeometry.projected(quad)))
 		{
-			frame.begin(sprite.width, sprite.height);
-			frame.blit(new PreparedDraw(null, new RenderResult(geometry, pixel, sprite), 1, null), 0, 0, sprite.width, sprite.height, false, false);
-			for (int x = 0; x < sprite.width; x++)
-				assertEquals(wall.contains(x, 3) ? 0 : 0xffffffff, frame.image().getRGB(x, 3));
+			for (RenderUpscale mode : RenderUpscale.values())
+			{
+				frame.begin(sprite.width, sprite.height, mode);
+				frame.blit(new PreparedDraw(null, new RenderResult(geometry, pixel, sprite), 1, null),
+					0, 0, sprite.width, sprite.height, false, false);
+				for (int x = 0; x < sprite.width; x++)
+				{
+					assertEquals(mode.toString(), wall.contains(x, 3) ? 0 : 0xffffffff, frame.image().getRGB(x, 3));
+				}
+			}
 		}
 	}
 

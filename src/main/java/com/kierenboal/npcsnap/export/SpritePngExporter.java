@@ -1,12 +1,15 @@
 package com.kierenboal.npcsnap.export;
 
+import com.kierenboal.npcsnap.rendering.SpriteSampler;
 import java.awt.Color;
 import java.awt.Toolkit;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.StringSelection;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -24,6 +27,7 @@ import net.runelite.client.util.Filepath;
 @Singleton
 public class SpritePngExporter
 {
+	private static final long MAX_EXPORT_PIXELS = 16L * 1024 * 1024;
 	private final Client client;
 	private final ClientThread clientThread;
 	private ExecutorService executor;
@@ -73,6 +77,15 @@ public class SpritePngExporter
 		Filepath directory = null;
 		try
 		{
+			// Leave heap space for the captured frames, PNG encoder, and running client.
+			long pixelBudget = Math.min(MAX_EXPORT_PIXELS, Runtime.getRuntime().maxMemory() / 32);
+			int maximum = maximumScale(batch.frames, pixelBudget);
+			if (batch.upscale.factor > maximum)
+			{
+				String suggestion = maximum == 0 ? "The original frames exceed the export size limit."
+					: "Set Export upscale to " + maximum + "× or lower.";
+				throw new IOException("Frames are too large at " + batch.upscale + ". " + suggestion);
+			}
 			Filepath root = rootProvider.call();
 			root.createDirectories();
 			directory = ExportPaths.uniqueExportDirectory(root, LocalDateTime.now(), batch.name);
@@ -86,11 +99,19 @@ public class SpritePngExporter
 				String filename = batch.name + "_Pitch" + frame.pitch + "_Yaw" + frame.yaw
 					+ "_frame" + frame.animationFrame + ".png";
 				Filepath output = ExportPaths.uniquePng(directory.joinSegment(filename));
+				BufferedImage image = SpriteSampler.upscale(frame.image, batch.filter, batch.upscale.factor);
 				try (OutputStream outputStream = output.openOutputStream())
 				{
-					if (!ImageIO.write(frame.image, "PNG", outputStream))
+					if (!ImageIO.write(image, "PNG", outputStream))
 					{
 						throw new IOException("No PNG writer is available");
+					}
+				}
+				finally
+				{
+					if (image != frame.image)
+					{
+						image.flush();
 					}
 				}
 			}
@@ -107,6 +128,25 @@ public class SpritePngExporter
 			log.debug("Unable to export billboard PNGs to {}", directory, ex);
 			notifyPlayer("2DScape sprite export failed: " + ex.getMessage());
 		}
+	}
+
+	static int maximumScale(List<ExportFrame> frames, long pixelBudget)
+	{
+		long largestFrame = 0;
+		for (ExportFrame frame : frames)
+		{
+			largestFrame = Math.max(largestFrame, (long) frame.image.getWidth() * frame.image.getHeight());
+		}
+		int maximum = 0;
+		for (ExportUpscale scale : ExportUpscale.values())
+		{
+			if (largestFrame > pixelBudget / (scale.factor * scale.factor))
+			{
+				break;
+			}
+			maximum = scale.factor;
+		}
+		return maximum;
 	}
 
 	private boolean copyToClipboard(String value)

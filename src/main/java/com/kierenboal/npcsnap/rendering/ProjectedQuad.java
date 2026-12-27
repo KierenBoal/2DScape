@@ -107,6 +107,17 @@ public final class ProjectedQuad
 		return forward[6] * u + forward[7] * v + forward[8];
 	}
 
+	/** Screen-space length of a texture axis, estimated at the center of the quad. */
+	double axisLength(boolean horizontal)
+	{
+		int axis = horizontal ? 0 : 1;
+		double depth = depthAt(0.5, 0.5);
+		double x = (0.5 * (forward[0] + forward[1]) + forward[2]) / depth;
+		double y = (0.5 * (forward[3] + forward[4]) + forward[5]) / depth;
+		return Math.hypot(forward[axis] - x * forward[6 + axis],
+			forward[3 + axis] - y * forward[6 + axis]) / depth;
+	}
+
 	public Point canvasPoint(double u, double v)
 	{
 		double depth = depthAt(u, v);

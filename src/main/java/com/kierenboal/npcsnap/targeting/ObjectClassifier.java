@@ -3,6 +3,7 @@ package com.kierenboal.npcsnap.targeting;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
+import com.kierenboal.npcsnap.BillboardConstants;
 import com.kierenboal.npcsnap.NpcSnapConfig;
 
 import net.runelite.api.*;
@@ -180,20 +181,20 @@ public final class ObjectClassifier
 	{
 		if (classifiedType == null)
 		{
-			return -1;
+			return BillboardConstants.RENDER_PRIORITY_NONE;
 		}
 
 		switch (classifiedType)
 		{
 			case GROUND_ITEM:
-				return 0;
+				return BillboardConstants.RENDER_PRIORITY_GROUND_ITEM;
 			case NPC:
 			case PLAYER:
-				return 1;
+				return BillboardConstants.RENDER_PRIORITY_ACTOR;
 			case EFFECT:
-				return 2;
+				return BillboardConstants.RENDER_PRIORITY_EFFECT;
 			default:
-				return -1;
+				return BillboardConstants.RENDER_PRIORITY_NONE;
 		}
 	}
 

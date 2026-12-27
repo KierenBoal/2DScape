@@ -16,7 +16,8 @@ final class SpriteShadowMigration
 
 	static void migrate(Function<String, String> read, BiConsumer<String, String> write, Consumer<String> remove)
 	{
-		if ("GLOBAL_POINT".equals(read.apply("shadowLighting")))
+		String lighting = read.apply("shadowLighting");
+		if ("GLOBAL_POINT".equals(lighting) || "PLAYER_LANTERN".equals(lighting) || "CAMERA_DIRECTIONAL".equals(lighting))
 		{
 			write.accept("shadowLighting", ShadowLighting.WORLD_DIRECTIONAL.name());
 		}
