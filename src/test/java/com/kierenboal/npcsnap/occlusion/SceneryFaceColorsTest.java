@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.GamePalette;
+import com.kierenboal.npcsnap.rendering.ModelFaces;
 import net.runelite.api.Model;
 import org.junit.Test;
 
@@ -11,7 +13,7 @@ public class SceneryFaceColorsTest
 	@Test
 	public void rendererBinCentresAndBrightnessMatchReferencePurple()
 	{
-		SceneryFaceColors colors = new SceneryFaceColors();
+		GamePalette colors = new GamePalette();
 		// HSL (48, 6, 32): the renderer's linear RGB is
 		// (0.26904296875, 0.046875, 0.453125), before applying gamma.
 		colors.brightness(1d);
@@ -31,22 +33,22 @@ public class SceneryFaceColorsTest
 	@Test
 	public void litFaceColourWinsOverDarkerOrMoreSaturatedUnlitColour()
 	{
-		SceneryFaceColors colors = new SceneryFaceColors();
+		GamePalette colors = new GamePalette();
 		for (short unlit : new short[] {0, (short) 0xC708})
 		{
-			assertEquals(0x591687, colors.faceTintRgb(0,
-				new int[] {0xC320}, new int[] {0}, new int[] {-1}, new short[] {unlit}, -1, -1, -1, 0));
+			assertEquals(0x591687, colors.sceneRgb(0, colors(
+				new int[] {0xC320}, new int[] {0}, new int[] {-1}, new short[] {unlit}), -1));
 		}
 	}
 
 	@Test
 	public void smoothFacesAverageLitRgbAfterGammaAndMissingLitDataFallsBack()
 	{
-		SceneryFaceColors colors = new SceneryFaceColors();
-		assertEquals(0x3B0E5A, colors.faceTintRgb(0,
-			new int[] {0xC320}, new int[] {0}, new int[] {0xC320}, null, -1, -1, -1, 0));
-		assertEquals(0x591687, colors.faceTintRgb(0, null, null, null, new short[] {(short) 0xC320}, -1, -1, -1, 0));
-		assertEquals(0xFFFFFF, colors.faceTintRgb(0, null, null, null, null, -1, -1, -1, 0));
+		GamePalette colors = new GamePalette();
+		assertEquals(0x3B0E5A, colors.sceneRgb(0, colors(
+			new int[] {0xC320}, new int[] {0}, new int[] {0xC320}, null), -1));
+		assertEquals(0x591687, colors.sceneRgb(0, colors(null, null, null, new short[] {(short) 0xC320}), -1));
+		assertEquals(0xFFFFFF, colors.sceneRgb(0, colors(null, null, null, null), -1));
 	}
 
 	@Test
@@ -66,8 +68,12 @@ public class SceneryFaceColorsTest
 		SceneryModelSnapshot captured = SceneryModelSnapshot.capture(model);
 		lit[0] = 0;
 		amount[0] = 0;
-		assertEquals(0x591687, new SceneryFaceColors().faceTintRgb(0,
-			captured.colors1, captured.colors2, captured.colors3, captured.unlitColors,
-			captured.overrideHue, captured.overrideSaturation, captured.overrideLuminance, captured.overrideAmount));
+		assertEquals(0x591687, new GamePalette().sceneRgb(0, captured.faces, -1));
+		assertEquals(new GamePalette().rgb(0xC310), new GamePalette().sceneRgb(0, captured.faces, 7));
+	}
+
+	static ModelFaces colors(int[] first, int[] second, int[] third, short[] unlit)
+	{
+		return new ModelFaces(1, null, null, null, first, second, third, unlit, null, null, ModelFaces.UNTINTED);
 	}
 }

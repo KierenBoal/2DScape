@@ -46,9 +46,7 @@ public class SpritePngExporter {
     private void write(ExportBatch batch, Callable<Filepath> rootProvider){
         Filepath directory = null;
         try {
-            // Leave heap space for the captured frames, PNG encoder, and running client.
-            long pixelBudget = Math.min(MAX_EXPORT_PIXELS, Runtime.getRuntime().maxMemory() / 32);
-            int maximum = maximumScale(batch.frames, pixelBudget);
+            int maximum = maximumScale(batch.frames, MAX_EXPORT_PIXELS);
             if(batch.upscale.factor > maximum){
                 String suggestion = maximum == 0 ? "The original frames exceed the export size limit."
                     : "Set Export upscale to " + maximum + "× or lower.";
@@ -60,7 +58,7 @@ public class SpritePngExporter {
             directory.createDirectory();
             for(var frame : batch.frames){
                 if(Thread.currentThread().isInterrupted()) throw new IOException("Export cancelled");
-                String filename = batch.name + "_Pitch" + frame.pitch + "_Yaw" + frame.yaw
+                String filename = batch.icon ? batch.name + ".png" : batch.name + "_Pitch" + frame.pitch + "_Yaw" + frame.yaw
                     + "_frame" + frame.animationFrame + ".png";
                 var output = ExportPaths.uniquePng(directory.joinSegment(filename));
                 var image = SpriteSampler.upscale(frame.image, batch.filter, batch.upscale.factor);
@@ -72,13 +70,14 @@ public class SpritePngExporter {
                 }
             }
             boolean copied = copyToClipboard(directory.toString());
-            log.debug("Exported {} billboard PNGs to {}", batch.frames.size(), directory);
+            log.debug("Exported {} sprite PNGs to {}", batch.frames.size(), directory);
             String displayName = ColorUtil.wrapWithColorTag(batch.name.replace('_', ' '), Color.WHITE);
-            notifyPlayer("Exported " + batch.frames.size() + " animation frames for " + displayName
+            String description = batch.icon ? displayName : batch.frames.size() + " animation frames for " + displayName;
+            notifyPlayer("Exported " + description
                 + ": <u=ffffff>" + directory + "</u>"
                 + (copied ? " (path copied to clipboard)" : ""));
         } catch(Exception ex){
-            log.debug("Unable to export billboard PNGs to {}", directory, ex);
+            log.debug("Unable to export sprite PNGs to {}", directory, ex);
             notifyPlayer("2DScape sprite export failed: " + ex.getMessage());
         }
     }

@@ -1,7 +1,7 @@
 package com.kierenboal.npcsnap.rendering;
 
 import java.awt.image.*;
-import net.runelite.api.Model;
+import java.util.function.IntUnaryOperator;
 
 import static java.lang.Math.*;
 
@@ -14,9 +14,18 @@ public class SpriteColors {
         return ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
     }
 
+    /** Interpolate RGB only, rounding each channel to the nearest byte. */
+    public int mixRgb(int first, int second, int weight){
+        int rgb = 0;
+        for(int shift=0; shift<24; shift+=8){
+            int sum = (first >>> shift & 255)*weight + (second >>> shift & 255)*(255-weight);
+            rgb |= ((sum+127)/255) << shift;
+        }
+        return rgb;
+    }
+
     public int resolveFaceArgb(int face, int[] colors1, int[] colors2, int[] colors3,
-        short[] unlitColors, int alpha, Model model){
-        Model override = model != null && model.getOverrideAmount() > 0 ? model : null;
+        short[] unlitColors, int alpha, IntUnaryOperator override){
         int unlit = unlitColors != null && face < unlitColors.length && unlitColors[face] != -1
             ? faceRgb(Short.toUnsignedInt(unlitColors[face]), override) : NO_COLOR;
         int lit = decodedLitFaceRgb(face, colors1, colors2, colors3, override);
@@ -27,18 +36,11 @@ public class SpriteColors {
         return max(0, min(255, alpha)) << 24 | rgb;
     }
 
-    private int decodedLitFaceRgb(int face, int[] colors1, int[] colors2, int[] colors3, Model model){
+    private int decodedLitFaceRgb(int face, int[] colors1, int[] colors2, int[] colors3, IntUnaryOperator tint){
         if(!hasLighting(colors1, face) || colors3 == null || face >= colors3.length) return NO_COLOR;
-        if(colors3[face] == -1) return faceRgb(colors1[face], model);
+        if(colors3[face] == -1) return faceRgb(colors1[face], tint);
         if(colors3[face] < 0 || !hasLighting(colors2, face)) return NO_COLOR;
-        return averageRgb(faceRgb(colors1[face], model), faceRgb(colors2[face], model), faceRgb(colors3[face], model));
-    }
-
-    int applyHslOverride(int hsl, Model model){
-        int amount = model.getOverrideAmount();
-        if(amount <= 0 || hsl < 0) return hsl;
-        return overridePackedHsl(hsl, model.getOverrideHue(), model.getOverrideSaturation(),
-            model.getOverrideLuminance(), amount);
+        return averageRgb(faceRgb(colors1[face], tint), faceRgb(colors2[face], tint), faceRgb(colors3[face], tint));
     }
 
     public int overridePackedHsl(int hsl, int hue, int saturation, int luminance, int amount){
@@ -69,6 +71,10 @@ public class SpriteColors {
             ? Byte.toUnsignedInt(transparencies[face]) : 0;
     }
 
+    public int faceTransmittance(int face, byte[] alpha, byte modelTransparency){
+        return combineTransmittance(faceTransmittance(face, alpha), modelTransparency);
+    }
+
     public int combineTransmittance(int faceTransparency, byte modelTransparency){
         // Match RuneLite's ModelUploader when applying the model-wide fade.
         int modelValue = Byte.toUnsignedInt(modelTransparency);
@@ -95,11 +101,12 @@ public class SpriteColors {
             int product = (pixel >>> shift & 255)*(shade >>> shift & 255);
             result |= (product/255) << shift;
         }
-        return NpcSnapColorBanding.snapTexturePixel(result, bands);
+        // Item icons apply their light boost and banding once, after rasterization.
+        return bands == 0 ? result : NpcSnapColorBanding.snapTexturePixel(result, bands);
     }
 
-    private boolean hasLighting(int[] faceColors, int face){
-        return faceColors != null && face < faceColors.length && faceColors[face] >= 0;
+    boolean hasLighting(int[] faceColors, int face){
+        return faceColors != null && face >= 0 && face < faceColors.length && faceColors[face] >= 0;
     }
 
     public int averageRgb(int a, int b, int c){
@@ -116,9 +123,8 @@ public class SpriteColors {
         return max == 0 ? 0f : (float)(max - min) / max*(max/255f);
     }
 
-    private int faceRgb(int packedHsl, Model model){
-        int hsl = model != null ? applyHslOverride(packedHsl, model) : packedHsl;
-        return PackedHsl.RGB[hsl & 0xffff];
+    private int faceRgb(int hsl, IntUnaryOperator tint){
+        return PackedHsl.RGB[tint.applyAsInt(hsl) & 0xffff];
     }
 
     private static final class PackedHsl {

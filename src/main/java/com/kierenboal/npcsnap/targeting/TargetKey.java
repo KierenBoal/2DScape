@@ -18,20 +18,19 @@ public final class TargetKey {
         return of(type, renderableEntityId(type, entity), point, plane, identityHashCode(entity));
     }
 
-    public static TargetKey forActorSpotAnim(ActorSpotAnim spot, Actor actor, LocalPoint point, int plane){
-        return of(TargetType.ACTOR_SPOT_ANIM, spot.getId(), point, plane,
-            identityHashCode(spot) ^ identityHashCode(actor));
+    static TargetKey forTarget(TargetType type, Renderable entity, Actor owner, TileObject object,
+        LocalPoint point, int plane){
+        if(object != null || (type == TargetType.TILE_OBJECT && entity == null))
+            return of(type, object == null ? -1 : object.getId(), point, plane, identityHashCode(object));
+        if(owner != null)
+            return of(type, ((ActorSpotAnim) entity).getId(), point, plane, identityHashCode(entity) ^ identityHashCode(owner));
+        return forRenderable(type, entity, point, plane);
     }
 
     public static TargetKey forGroundItem(TileItem item, TrackedGroundItem groundItem){
         LocalPoint point = groundItem != null ? groundItem.localPoint : null;
         int plane = groundItem != null ? groundItem.plane : -1;
         return of(TargetType.GROUND_ITEM, item.getId(), point, plane, identityHashCode(item));
-    }
-
-    public static TargetKey forTileObject(TileObject object, LocalPoint point, int plane){
-        int objectId = object != null ? object.getId() : -1;
-        return of(TargetType.TILE_OBJECT, objectId, point, plane, identityHashCode(object));
     }
 
     private static TargetKey of(TargetType type, int id, LocalPoint point, int plane, int identityHash){

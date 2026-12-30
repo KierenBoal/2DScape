@@ -34,7 +34,6 @@ public final class CachedBillboard extends TimedCacheEntry.Base {
     private final long lastRedrawMillis;
     private int debugRedrawFramesRemaining = 3;
     private Set<RedrawReason> debugRedrawReasons = Collections.singleton(RedrawReason.INITIAL_DRAW);
-    private boolean debugFrameInvalidated;
     private Color debugFrameInvalidatedColor;
 
     public CachedBillboard(SpriteCacheKey key, Rectangle bounds, Rectangle contentBounds,
@@ -64,7 +63,6 @@ public final class CachedBillboard extends TimedCacheEntry.Base {
         capturedReasons.addAll(reasons);
         debugRedrawReasons = Collections.unmodifiableSet(capturedReasons);
         debugRedrawFramesRemaining = 3;
-        debugFrameInvalidated = false;
         debugFrameInvalidatedColor = null;
     }
 
@@ -79,14 +77,7 @@ public final class CachedBillboard extends TimedCacheEntry.Base {
     public Set<RedrawReason> debugRedrawReasons(){ return debugRedrawReasons; }
 
     public void markDebugFrameInvalidated(Color color){
-        debugFrameInvalidated = true;
-        debugFrameInvalidatedColor = color;
-    }
-
-    public boolean consumeDebugFrameInvalidated(){
-        boolean wasInvalidated = debugFrameInvalidated;
-        debugFrameInvalidated = false;
-        return wasInvalidated;
+        debugFrameInvalidatedColor = color == null ? Color.MAGENTA : color;
     }
 
     public Color consumeDebugFrameInvalidatedColor(){

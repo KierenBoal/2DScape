@@ -15,7 +15,6 @@ import static java.lang.Math.*;
 @Singleton
 public class NpcSnapDebug {
     private static final Color BILLBOARD_RED = new Color(255,0,0,220);
-    private static final Color READY_TO_REDRAW_MAGENTA = new Color(255,0,255,255);
     private static final Color READY_TO_REDRAW_LOW_PRIORITY = new Color(128,0,128,255);
     private static final Color TEXT_BACKGROUND = new Color(0,0,0,170);
     private static final Color TEXT_FOREGROUND = Color.WHITE;
@@ -27,13 +26,23 @@ public class NpcSnapDebug {
     private final NpcSnapConfig config;
 
     // Rows are immutable and replaced together when a new timing snapshot is published.
-    private final Map<MetricRow, String[]> metricLabels = new WeakHashMap<>();
+    private List<MetricRow> visibleRows;
+    private String[][] labels;
+    private Set<MetricRow> hotspots;
 
     @Inject
     public NpcSnapDebug(NpcSnapConfig config){ this.config = config; }
 
-    void recordBillboardRedraw(CachedBillboard current, Collection<RedrawReason> reasons){
-        current.markDebugFrameRedrawn(reasons);
+    void draw(Graphics2D graphics, PreparedDraw draw, CachedBillboard cached){
+        // Age debug state even with the overlay disabled, so re-enabling it cannot replay old redraws.
+        int width = cached == null ? 0 : cached.consumeDebugRedrawOutlineWidth();
+        Color ready = cached == null ? null : cached.consumeDebugFrameInvalidatedColor();
+        if(!config.debugShowFrameRedraws() && !config.debugDrawBillboardOutline()) return;
+
+        int seed = cached == null ? 0 : Long.hashCode(cached.lastRedrawMillis()) ^ System.identityHashCode(draw.request.renderable);
+        drawBillboardDebugForeground(graphics, draw.geometry, draw.paintOrder, width, seed, ready,
+            cached == null ? Collections.emptySet() : cached.debugRedrawReasons());
+        drawShadowBounds(graphics, draw.shadow);
     }
 
     void drawShadowBounds(Graphics2D graphics, RenderResult shadow){
@@ -51,17 +60,18 @@ public class NpcSnapDebug {
         }
     }
 
-    void drawBillboardDebugForeground(Graphics2D graphics, RenderDebug detail){
-        Rectangle bounds = detail.geometry != null ? detail.geometry.bounds : null;
+    void drawBillboardDebugForeground(Graphics2D graphics, DrawGeometry geometry, int order,
+        int width, int seed, Color ready, Collection<RedrawReason> redrawReasons){
+        Rectangle bounds = geometry != null ? geometry.bounds : null;
         if(bounds == null) return;
 
         boolean drawBounds = config.debugDrawBillboardOutline();
         if(drawBounds){
-            if(detail.geometry.isSheared() || detail.geometry.projectedQuad != null){
+            if(geometry.isSheared() || geometry.projectedQuad != null){
                 var stroke = graphics.getStroke();
                 graphics.setStroke(new BasicStroke(1));
                 graphics.setColor(BILLBOARD_RED);
-                graphics.drawPolygon(detail.geometry.polygon());
+                graphics.drawPolygon(geometry.polygon());
                 graphics.setStroke(stroke);
             } else {
                 drawDebugRect(graphics, bounds, 1,0,1, BILLBOARD_RED);
@@ -69,20 +79,16 @@ public class NpcSnapDebug {
         }
 
         if(config.debugShowFrameRedraws()){
-            if(detail.readyToRedraw){
-                Color color = detail.readyToRedrawColor != null ? detail.readyToRedrawColor : READY_TO_REDRAW_MAGENTA;
-                drawDebugRect(graphics, bounds, 2,-2,4, color);
-            }
-            int width = detail.redrawOutlineWidth;
+            if(ready != null) drawDebugRect(graphics, bounds, 2,-2,4, ready);
             if(width > 0){
-                drawDebugRect(graphics, bounds, width, width/2, -width, frameRedrawColor(detail));
-                String reasons = RedrawReason.format(detail.redrawReasons);
+                drawDebugRect(graphics, bounds, width, width/2, -width, frameRedrawColor(seed));
+                String reasons = RedrawReason.format(redrawReasons);
                 if(!reasons.isEmpty()) drawRedrawReasons(graphics, reasons, bounds);
             }
         }
 
         if(drawBounds){
-            drawCenteredText(graphics, Integer.toString(detail.paintOrder),
+            drawCenteredText(graphics, Integer.toString(order),
                 bounds.x + bounds.width/2, bounds.y + bounds.height/2);
         }
     }
@@ -121,9 +127,16 @@ public class NpcSnapDebug {
         int lineHeight = metrics.getHeight();
         int capacity = max(0, (viewport.height-16 - padding*2) / max(1, lineHeight) - 1);
         rows = rows.subList(0, min(rows.size(), capacity));
-        var labels = new String[rows.size()+1][];
-        labels[0] = METRIC_HEADERS;
-        for(int i=0; i<rows.size(); i++) labels[i+1] = metricLabels.computeIfAbsent(rows.get(i), this::metricValues);
+        if(!rows.equals(visibleRows)){
+            visibleRows = List.copyOf(rows);
+            labels = new String[rows.size()+1][];
+            labels[0] = METRIC_HEADERS;
+            for(int i=0; i<rows.size(); i++) labels[i+1] = metricValues(rows.get(i));
+            hotspots = new HashSet<>();
+            rows.stream().filter(row -> row.depth > 0)
+                .sorted(Comparator.comparingDouble((MetricRow row) -> row.percentOfOverall).reversed())
+                .limit(HOTSPOT_METRIC_COUNT).forEachOrdered(hotspots::add);
+        }
 
         int x = viewport.x+8, y = viewport.y+8;
         int[] left = new int[METRIC_HEADERS.length];
@@ -137,12 +150,11 @@ public class NpcSnapDebug {
         graphics.setColor(TEXT_BACKGROUND);
         graphics.fillRect(x, y, next - x + padding - gap, lineHeight*labels.length + padding*2);
         int baseline = y + padding + metrics.getAscent();
-        boolean[] hotspots = highestTotalTimeRows(rows);
         for(int i=0; i<labels.length; i++){
             graphics.setColor(i == 0 ? METRIC_VALUE_FOREGROUND : rows.get(i-1).color);
             for(int col=0; col<left.length; col++){
                 if(col == 1) graphics.setColor(METRIC_VALUE_FOREGROUND);
-                if(col == left.length-1 && i > 0 && hotspots[i-1]) graphics.setColor(METRIC_HOTSPOT_FOREGROUND);
+                if(col == left.length-1 && i > 0 && hotspots.contains(rows.get(i-1))) graphics.setColor(METRIC_HOTSPOT_FOREGROUND);
                 graphics.drawString(labels[i][col], left[col], baseline);
             }
             baseline += lineHeight;
@@ -164,19 +176,6 @@ public class NpcSnapDebug {
         return font.deriveFont(Font.BOLD, 12f);
     }
 
-    private boolean[] highestTotalTimeRows(List<MetricRow> rows){
-        boolean[] hotspots = new boolean[rows.size()];
-        List<Integer> candidates = new ArrayList<>();
-        for(int index=0; index < rows.size(); index++){
-            var row = rows.get(index);
-            if(row != null && row.depth > 0) candidates.add(index);
-        }
-        candidates.sort(Comparator.comparingDouble((Integer index) -> rows.get(index).percentOfOverall).reversed());
-        for(int index=0; index < min(HOTSPOT_METRIC_COUNT, candidates.size()); index++)
-            hotspots[candidates.get(index)] = true;
-        return hotspots;
-    }
-
     private String[] metricValues(MetricRow row){
         return new String[] {
             " ".repeat(max(0, row.depth)*2) + row.name,
@@ -187,8 +186,7 @@ public class NpcSnapDebug {
         };
     }
 
-    private Color frameRedrawColor(RenderDebug detail){
-        int seed = detail.redrawColorSeed;
+    private static Color frameRedrawColor(int seed){
         int first = brightChannel(seed, 0);
         int second = brightChannel(seed, 8);
         switch(floorMod(seed, 7)){
@@ -205,12 +203,12 @@ public class NpcSnapDebug {
 
     static Color readyToRedrawColor(double score, double minScore, double maxScore){
         if(!Double.isFinite(score) || !Double.isFinite(minScore) || !Double.isFinite(maxScore))
-            return READY_TO_REDRAW_MAGENTA;
+            return Color.MAGENTA;
 
         double ratio = maxScore <= minScore ? 1d : (score - minScore) / (maxScore - minScore);
         ratio = max(0d, min(1d, ratio));
         int low = READY_TO_REDRAW_LOW_PRIORITY.getRed();
-        int channel = low + (int)round((READY_TO_REDRAW_MAGENTA.getRed() - low)*ratio);
+        int channel = low + (int)round((Color.MAGENTA.getRed() - low)*ratio);
         return new Color(channel, 0, channel);
     }
 
@@ -290,15 +288,5 @@ public class NpcSnapDebug {
             graphics.drawString(line, lineX, lineY);
         }
         graphics.setFont(oldFont);
-    }
-
-    @lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
-    static final class RenderDebug {
-        private final DrawGeometry geometry;
-        private final int paintOrder, redrawOutlineWidth, redrawColorSeed;
-        private final boolean readyToRedraw;
-        private final Color readyToRedrawColor;
-        private final Collection<RedrawReason> redrawReasons;
-
     }
 }

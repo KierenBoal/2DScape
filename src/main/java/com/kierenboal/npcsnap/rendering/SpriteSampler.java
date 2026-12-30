@@ -16,7 +16,7 @@ public final class SpriteSampler {
     private final XbrSampler xbr;
     private final ColorSum sum = new ColorSum();
 
-    SpriteSampler(int[] pixels, int width, int height, RenderUpscale mode, double scaleX, double scaleY){
+    public SpriteSampler(int[] pixels, int width, int height, RenderUpscale mode, double scaleX, double scaleY){
         this.pixels = pixels;
         this.width = width;
         this.height = height;
@@ -45,7 +45,7 @@ public final class SpriteSampler {
         return output;
     }
 
-    int sample(double x, double y){
+    public int sample(double x, double y){
         switch(mode){
             case XBR: return xbr.sample(x, y);
             case BICUBIC_MITCHELL:

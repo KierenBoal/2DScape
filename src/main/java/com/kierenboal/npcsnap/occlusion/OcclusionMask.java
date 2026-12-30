@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.SpriteColors;
 import static java.lang.Double.isFinite;
 
 import com.kierenboal.npcsnap.rendering.TextureSample;
@@ -111,8 +112,7 @@ public final class OcclusionMask {
         fill(lastColumn, 0, height, -1);
         // Mark each rectangle's cell span directly, rather than visiting every region per cell.
         for(var region : regions.rectangles()){
-            int left = (region.x - bounds.x) / step;
-            int right = (region.x + region.width-1 - bounds.x) / step;
+            int left = (region.x - bounds.x) / step, right = (region.x + region.width-1 - bounds.x) / step;
             int top = max(0, (region.y - bounds.y) / step);
             int bottom = min(height-1, floorDiv(region.y + region.height-1 - bounds.y, step));
             int firstFull = (region.x - bounds.x + step-1) / step;
@@ -175,8 +175,7 @@ public final class OcclusionMask {
                 minIntercept = min(i0, min(i1, i2)) - 1;
                 maxIntercept = max(i0, max(i1, i2)) + 1;
             }
-            float near = o.vertical ? 0 : o.depthBound(0,1, true);
-            float far = o.vertical ? 0 : o.depthBound(0,1, false);
+            float near = o.vertical ? 0 : o.depthBound(0,1, true), far = o.vertical ? 0 : o.depthBound(0,1, false);
             // Depth varies most across long grazing triangles. Bound reciprocal depth
             // over each cell so samples wholly behind or in front need no pixel-depth tests.
             boolean boundDepth = narrowRows && o.depth0 > 0 && o.depth1 > 0 && o.depth2 > 0;
@@ -361,8 +360,7 @@ public final class OcclusionMask {
     public boolean mightFullyCover(Rectangle region){
         if(coveredCellCount == 0 || proofBudget == 0 || region.isEmpty() || !bounds.contains(region))
             return false;
-        int firstCol = (region.x - bounds.x) / step;
-        int lastColumn = (region.x + region.width-1 - bounds.x) / step;
+        int firstCol = (region.x - bounds.x) / step, lastColumn = (region.x + region.width-1 - bounds.x) / step;
         int firstRow = (region.y - bounds.y) / step*width;
         int lastRow = (region.y + region.height-1 - bounds.y) / step*width;
         return heads[firstRow + firstCol] != -1 && heads[firstRow + lastColumn] != -1
@@ -413,7 +411,7 @@ public final class OcclusionMask {
                             if(remaining == 0) return false;
                             remaining--;
                             if(tints[ref] == 0 && candidateFar[ref] + occlusionDepthBias() < nearestDepth
-                                && !occluders.get(candidates[ref]).excludedBy(ignored, ground))
+                                && !candidate(ref).excludedBy(ignored, ground))
                                 missing &= ~coverageBits(ref, row);
                         }
                         if(missing != 0) return false;
@@ -446,7 +444,7 @@ public final class OcclusionMask {
 
     private boolean opaqueInFront(int cell, double nearest, TileObject ignored, SupportingFootprint ground){
         return upper[cell] + occlusionDepthBias() < nearest
-            && !occluders.get(candidates[opaqueRef[cell]]).excludedBy(ignored, ground);
+            && !candidate(opaqueRef[cell]).excludedBy(ignored, ground);
     }
 
     public CellResult classifySample(int sampleX, int y, double depth, TileObject ignored, SupportingFootprint ground){
@@ -463,13 +461,17 @@ public final class OcclusionMask {
         return result;
     }
 
+    private Occluder candidate(int ref){ return occluders.get(candidates[ref]); }
+
+    private int sampleRow(int y){ return (y - bounds.y) & (step-1); }
+
     private int coverageBits(int ref, int row){
         int offset = coverageOffsets[ref];
         return offset < 0 ? -offset : coverageRows[offset + row];
     }
 
     private boolean coversPixel(int reference, int x, int y){
-        return (coverageBits(reference, ((y - bounds.y) & (step-1))) & (1 << (((x - bounds.x) & (step-1))))) != 0;
+        return (coverageBits(reference, sampleRow(y)) & (1 << sampleOffset(x))) != 0;
     }
 
     /**
@@ -480,14 +482,13 @@ public final class OcclusionMask {
         int cell = index(x, y);
         if(cell < 0 || !isFinite(depth) || lower[cell] + occlusionDepthBias() >= depth) return 255;
         refinedPixels++;
-        int localX = ((x - bounds.x) & (step-1)), localY = ((y - bounds.y) & (step-1));
-        int bit = 1 << localX;
+        int localY = sampleRow(y), bit = 1 << sampleOffset(x);
         int transmittance = 255;
         for(int ref=heads[cell]; ref != -1; ref = next[ref]){
             candidateTests++;
             if(candidateNear[ref] + occlusionDepthBias() >= depth || (coverageBits(ref, localY) & bit) == 0)
                 continue;
-            var occluder = occluders.get(candidates[ref]);
+            var occluder = candidate(ref);
             if(occluder.excludedBy(ignored, ground)) continue;
             if(candidateFar[ref] + occlusionDepthBias() >= depth){
                 float value = occluder.coveredDepthAt(x, y);
@@ -508,20 +509,19 @@ public final class OcclusionMask {
         // The transmittance query already proved that a translucent face covers this pixel.
         int ref = tintHeads[index(x, y)];
         if(ref >= 0 && nextTint[ref] == -1)
-            return blendTint(pixel, occluders.get(candidates[ref]).tintRgb, transmittance);
+            return blendTint(pixel, candidate(ref).tintRgb, transmittance);
         return tintPixel(x, y, depth, pixel, ignored, ground);
     }
 
     public int tintPixel(int x, int y, double depth, int pixel, TileObject ignored, SupportingFootprint ground){
         int cell = index(x, y);
         if(cell < 0 || !isFinite(depth)) return pixel;
-        int localX = ((x - bounds.x) & (step-1)), localY = ((y - bounds.y) & (step-1));
-        int bit = 1 << localX;
+        int localY = sampleRow(y), bit = 1 << sampleOffset(x);
         int count = 0;
         float bias = occlusionDepthBias();
         for(int ref=tintHeads[cell]; ref != -1; ref = nextTint[ref]){
             if(candidateNear[ref] + bias >= depth || (coverageBits(ref, localY) & bit) == 0) continue;
-            var occluder = occluders.get(candidates[ref]);
+            var occluder = candidate(ref);
             if(occluder.excludedBy(ignored, ground)) continue;
             // Exact depth is needed for layer ordering even when the whole face is known to be in front.
             float value = occluder.coveredDepthAt(x, y);
@@ -546,21 +546,13 @@ public final class OcclusionMask {
         }
         for(int i=0; i<count; i++){
             int ref = tintReferences[i];
-            pixel = blendTint(pixel, occluders.get(candidates[ref]).tintRgb, tints[ref]);
+            pixel = blendTint(pixel, candidate(ref).tintRgb, tints[ref]);
         }
         return pixel;
     }
 
     private static int blendTint(int pixel, int tintRgb, int transmittance){
-        int opacity = 255 - transmittance;
-        int red = blendChannel((pixel >>> 16) & 0xFF, (tintRgb >>> 16) & 0xFF, transmittance, opacity);
-        int green = blendChannel((pixel >>> 8) & 0xFF, (tintRgb >>> 8) & 0xFF, transmittance, opacity);
-        int blue = blendChannel(pixel & 0xFF, tintRgb & 0xFF, transmittance, opacity);
-        return (pixel & 0xFF000000) | (red << 16) | (green << 8) | blue;
-    }
-
-    private static int blendChannel(int source, int tint, int transmittance, int opacity){
-        return (source*transmittance + tint*opacity+127) / 255;
+        return (pixel & 0xff000000) | SpriteColors.mixRgb(pixel, tintRgb, transmittance);
     }
 
     private static int multiplyTransmittance(int left, int right){ return (left*right+127) / 255; }
@@ -573,7 +565,7 @@ public final class OcclusionMask {
         if(!isFinite(depth)) return VISIBLE;
         int cell = sampleIndex(sampleX, y);
         if(cell < 0) return VISIBLE;
-        int localY = ((y - bounds.y) & (step-1));
+        int localY = sampleRow(y);
         int x = bounds.x + sampleX*step;
         int rowWidth = min(step, bounds.x + bounds.width - x);
         int unblocked = fullRegion[cell] ? (1 << rowWidth) - 1 : regions.rowBits(x, y, rowWidth);
@@ -584,7 +576,7 @@ public final class OcclusionMask {
             if(candidateNear[ref] + bias >= depth) continue;
             int covered = coverageBits(ref, localY) & unblocked;
             if(covered == 0) continue;
-            var o = occluders.get(candidates[ref]);
+            var o = candidate(ref);
             if(o.excludedBy(ignored, ground)) continue;
             boolean inFront = candidateFar[ref] + bias < depth;
             if(!inFront && o.vertical){
@@ -609,7 +601,7 @@ public final class OcclusionMask {
         return unblocked == 0 && fullRegion[cell] ? OCCLUDED : REFINE;
     }
 
-    public int sampleOffset(int x){ return ((x - bounds.x) & (step-1)); }
+    public int sampleOffset(int x){ return (x - bounds.x) & (step-1); }
     SampleDebug debugAt(int x, int y, TileObject ignored, SupportingFootprint footprint){
         int cell = index(x, y);
         if(cell < 0) return new SampleDebug(Float.NaN, null, null, false);
@@ -867,8 +859,7 @@ public final class OcclusionMask {
             double limitC = excludeThirdWeightZero ? nextUp(1e-6) : -1e-6;
             // Keep a full pixel of slack around each crossing, then select the
             // integer endpoints inside that interval and verify them exactly.
-            double crossingA = x2 + (-1e-6 - rowA) * inverseAx;
-            double crossingB = x2 + (-1e-6 - rowB) * inverseBx;
+            double crossingA = x2 + (-1e-6 - rowA) * inverseAx, crossingB = x2 + (-1e-6 - rowB) * inverseBx;
             double crossingC = x2 + (limitC - (1 - rowA - rowB)) * inverseCx;
             if(inverseAx > 0) left = max(left, (int)ceil(crossingA-1));
             if(inverseBx > 0) left = max(left, (int)ceil(crossingB-1));
@@ -898,8 +889,7 @@ public final class OcclusionMask {
                 return bits;
             }
             if(scanWholeRow && texture == null && !excludeThirdWeightZero){
-                int first = numberOfTrailingZeros(pixels);
-                int last = 31 - Integer.numberOfLeadingZeros(pixels);
+                int first = numberOfTrailingZeros(pixels), last = 31 - Integer.numberOfLeadingZeros(pixels);
                 int span = coverage(x + first, y, last - first + 1, 1);
                 if(span != 1) return span == 0 ? 0 : pixels;
             }

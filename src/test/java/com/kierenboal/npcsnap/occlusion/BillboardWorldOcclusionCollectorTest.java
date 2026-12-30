@@ -47,11 +47,11 @@ public class BillboardWorldOcclusionCollectorTest
 	public void modelTransparencyCombinesWithFaceTransparencyLikeTheRenderer()
 	{
 		byte[] faces = {0, (byte) 128, (byte) 253, (byte) 255};
-		assertEquals(255, WorldOcclusionCollector.faceTransmittance(0, null, (byte) 255));
-		assertEquals(126, WorldOcclusionCollector.faceTransmittance(0, faces, (byte) 128));
-		assertEquals(190, WorldOcclusionCollector.faceTransmittance(1, faces, (byte) 128));
-		assertEquals(253, WorldOcclusionCollector.faceTransmittance(2, faces, (byte) 254));
-		assertEquals(255, WorldOcclusionCollector.faceTransmittance(3, faces, (byte) 128));
+		assertEquals(255, SpriteColors.faceTransmittance(0, null, (byte) 255));
+		assertEquals(126, SpriteColors.faceTransmittance(0, faces, (byte) 128));
+		assertEquals(190, SpriteColors.faceTransmittance(1, faces, (byte) 128));
+		assertEquals(253, SpriteColors.faceTransmittance(2, faces, (byte) 254));
+		assertEquals(255, SpriteColors.faceTransmittance(3, faces, (byte) 128));
 	}
 
 	@Test
@@ -70,10 +70,11 @@ public class BillboardWorldOcclusionCollectorTest
 		assertTrue(SpriteColors.isInvisibleFace(3, colors, transparencies));
 		assertFalse(SpriteColors.isInvisibleFace(4, colors, transparencies));
 		assertFalse(SpriteColors.isInvisibleFace(0, null, null));
-		assertEquals(0, WorldOcclusionCollector.faceTransmittance(0, null));
-		assertEquals(128, WorldOcclusionCollector.faceTransmittance(4, transparencies));
-		assertEquals(255, WorldOcclusionCollector.faceTransmittance(3, transparencies));
-		assertEquals(0xFFFFFF, new SceneryFaceColors().faceTintRgb(0, null, null, null, null, -1, -1, -1, 0));
+		assertEquals(0, SpriteColors.faceTransmittance(0, null));
+		assertEquals(128, SpriteColors.faceTransmittance(4, transparencies));
+		assertEquals(255, SpriteColors.faceTransmittance(3, transparencies));
+		assertEquals(0xFFFFFF, new com.kierenboal.npcsnap.rendering.GamePalette().sceneRgb(0,
+			SceneryFaceColorsTest.colors(null, null, null, null), -1));
 	}
 	@Test
 	public void directCandidatePlanesStartAtTheCurrentPlane()

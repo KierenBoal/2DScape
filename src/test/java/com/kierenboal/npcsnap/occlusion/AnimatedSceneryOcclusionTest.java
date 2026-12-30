@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.TestProxies;
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.rendering.TextureResolver;
 import com.kierenboal.npcsnap.rendering.SceneProjection;
@@ -46,9 +47,9 @@ public class AnimatedSceneryOcclusionTest
 			fixture.setModel(120, 128), 0, 512, 0, 1024);
 		SceneryModelSnapshot moved = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
 		assertNotSame(first.geometry, moved.geometry);
-		assertSame(first.colors3, moved.colors3);
-		assertSame(first.transparencies, moved.transparencies);
-		assertNotSame(fixture.colors, moved.colors3);
+		assertSame(first.faces.colors3, moved.faces.colors3);
+		assertSame(first.faces.alpha, moved.faces.alpha);
+		assertNotSame(fixture.colors, moved.faces.colors3);
 		assertEquals(128, fixture.collect().transmittanceAt(460, 250, 2000, null, null));
 
 		fixture.begin();
@@ -57,10 +58,10 @@ public class AnimatedSceneryOcclusionTest
 		fixture.callbacks.get().drawDynamic(null, fixture.scene, fixture.firstObject, fixture.first,
 			fixture.shared, 0, 512, 0, 1024);
 		SceneryModelSnapshot changed = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
-		assertNotSame(moved.colors3, changed.colors3);
-		assertEquals(1234, moved.colors3[0]);
-		assertEquals(1000, changed.colors3[0]);
-		assertEquals(96, changed.transparencies[0]);
+		assertNotSame(moved.faces.colors3, changed.faces.colors3);
+		assertEquals(1234, moved.faces.colors3[0]);
+		assertEquals(1000, changed.faces.colors3[0]);
+		assertEquals(96, changed.faces.alpha[0]);
 
 		fixture.visibility.unload(fixture.scene);
 		fixture.begin();
@@ -68,8 +69,8 @@ public class AnimatedSceneryOcclusionTest
 			fixture.shared, 0, 512, 0, 1024);
 		SceneryModelSnapshot reloaded = fixture.visibility.snapshot(fixture.scene).drawnModels.get(fixture.first);
 		assertNotSame(changed.geometry, reloaded.geometry);
-		assertNotSame(changed.colors3, reloaded.colors3);
-		assertArrayEquals(changed.colors3, reloaded.colors3);
+		assertNotSame(changed.faces.colors3, reloaded.faces.colors3);
+		assertArrayEquals(changed.faces.colors3, reloaded.faces.colors3);
 	}
 
 	@Test
@@ -96,12 +97,12 @@ public class AnimatedSceneryOcclusionTest
 			method("getFaceIndices3", new int[] {0}), method("getFaceColors1", first), method("getFaceColors3", third),
 			method("getFaceTransparencies", alpha), methodSupplier("getTransparency", modelAlpha::get));
 		SceneryModelSnapshot opaque = SceneryModelSnapshot.capture(model);
-		assertNull(opaque.colors1);
-		assertEquals(-2, opaque.colors3[0]);
+		assertNull(opaque.faces.colors1);
+		assertEquals(-2, opaque.faces.colors3[0]);
 		modelAlpha.set((byte) 128);
 		SceneryModelSnapshot translucent = SceneryModelSnapshot.capture(model);
 		first[0] = 789;
-		assertEquals(123, translucent.colors1[0]);
+		assertEquals(123, translucent.faces.colors1[0]);
 	}
 
 	@Test
@@ -316,7 +317,7 @@ public class AnimatedSceneryOcclusionTest
 		{
 			Rectangle region = new Rectangle(300, 100, 400, 220);
 			MaskFixture.addInterest(collector, region, new Rectangle(0, 0, 800, 600));
-			collector.collectTerrainOccluders(view, List.of(new WorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)),
+			collector.collectTerrainOccluders(view, List.of(TestProxies.trace(new LocalPoint(512, 1024), 0)),
 				OcclusionQuality.HIGH, Set.of(), Set.of());
 			OcclusionMask mask = new OcclusionMask();
 			MaskFixture.prepare(mask, collector.occluders(), OcclusionQuality.HIGH, 0, 0, 800, 600, region);

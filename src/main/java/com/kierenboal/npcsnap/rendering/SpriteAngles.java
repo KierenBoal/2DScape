@@ -4,10 +4,8 @@ import static java.lang.Math.*;
 
 @lombok.experimental.UtilityClass
 public class SpriteAngles {
-    public final int LEGACY_FULL_CIRCLE = 2048;
-    public final int BILLBOARD_FULL_CIRCLE = 16384;
-    public final int CAMERA_FULL_CIRCLE = BILLBOARD_FULL_CIRCLE;
-    public final int ACTOR_FULL_CIRCLE = LEGACY_FULL_CIRCLE;
+    public final int LEGACY_FULL_CIRCLE = 2048, BILLBOARD_FULL_CIRCLE = 16384;
+    public final int CAMERA_FULL_CIRCLE = BILLBOARD_FULL_CIRCLE, ACTOR_FULL_CIRCLE = LEGACY_FULL_CIRCLE;
     public final int PROJECTILE_FULL_CIRCLE = LEGACY_FULL_CIRCLE;
     public final int MAX_PITCH = angleToBillboardUnits(512, LEGACY_FULL_CIRCLE);
     public final int GROUND_ITEM_MIN_PITCH = angleToBillboardUnits(128, LEGACY_FULL_CIRCLE);

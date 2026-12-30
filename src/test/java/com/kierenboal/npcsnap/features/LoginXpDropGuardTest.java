@@ -15,13 +15,12 @@ public class LoginXpDropGuardTest
 	{
 		SkillingActivityTracker tracker = new SkillingActivityTracker();
 		tracker.seedXp(Skill.WOODCUTTING, 100);
-		LoginXpDropGuard guard = new LoginXpDropGuard();
-		guard.onLoggedIn();
+		tracker.onLoggedIn();
 
-		assertTrue(guard.shouldIgnore(change(Skill.WOODCUTTING, 110), GameState.LOGGED_IN, tracker));
-		assertTrue(guard.shouldIgnore(change(Skill.WOODCUTTING, 120), GameState.LOGGED_IN, tracker));
-		guard.advanceTick();
-		assertFalse(guard.shouldIgnore(change(Skill.WOODCUTTING, 130), GameState.LOGGED_IN, tracker));
+		assertTrue(tracker.ignoreLoginDrop(change(Skill.WOODCUTTING, 110), GameState.LOGGED_IN));
+		assertTrue(tracker.ignoreLoginDrop(change(Skill.WOODCUTTING, 120), GameState.LOGGED_IN));
+		tracker.advanceTick();
+		assertFalse(tracker.ignoreLoginDrop(change(Skill.WOODCUTTING, 130), GameState.LOGGED_IN));
 	}
 
 	@Test
@@ -29,17 +28,16 @@ public class LoginXpDropGuardTest
 	{
 		SkillingActivityTracker tracker = new SkillingActivityTracker();
 		tracker.seedXp(Skill.WOODCUTTING, 100);
-		LoginXpDropGuard guard = new LoginXpDropGuard();
-		guard.onLoggedIn();
+		tracker.onLoggedIn();
 
-		assertFalse(guard.shouldIgnore(change(Skill.WOODCUTTING, 100), GameState.LOGGED_IN, tracker));
-		assertFalse(guard.shouldIgnore(change(Skill.ATTACK, 110), GameState.LOGGED_IN, tracker));
-		assertFalse(guard.shouldIgnore(change(Skill.WOODCUTTING, 110), GameState.LOGIN_SCREEN, tracker));
+		assertFalse(tracker.ignoreLoginDrop(change(Skill.WOODCUTTING, 100), GameState.LOGGED_IN));
+		assertFalse(tracker.ignoreLoginDrop(change(Skill.ATTACK, 110), GameState.LOGGED_IN));
+		assertFalse(tracker.ignoreLoginDrop(change(Skill.WOODCUTTING, 110), GameState.LOGIN_SCREEN));
 		for (int i = 0; i < 11; i++)
 		{
-			guard.advanceTick();
+			tracker.advanceTick();
 		}
-		assertFalse(guard.shouldIgnore(change(Skill.WOODCUTTING, 110), GameState.LOGGED_IN, tracker));
+		assertFalse(tracker.ignoreLoginDrop(change(Skill.WOODCUTTING, 110), GameState.LOGGED_IN));
 	}
 
 	@Test
@@ -47,11 +45,25 @@ public class LoginXpDropGuardTest
 	{
 		SkillingActivityTracker tracker = new SkillingActivityTracker();
 		tracker.seedXp(Skill.WOODCUTTING, 100);
-		LoginXpDropGuard guard = new LoginXpDropGuard();
-		guard.onLoggedIn();
-		guard.onLoggedOut();
+		tracker.onLoggedIn();
+		tracker.onLoggedOut();
 
-		assertFalse(guard.shouldIgnore(change(Skill.WOODCUTTING, 110), GameState.LOGGED_IN, tracker));
+		assertFalse(tracker.ignoreLoginDrop(change(Skill.WOODCUTTING, 110), GameState.LOGGED_IN));
+	}
+
+	@Test
+	public void lastEligibleTickIncludesTheWholeBurst()
+	{
+		SkillingActivityTracker tracker = new SkillingActivityTracker();
+		tracker.onLoggedIn();
+		for (int tick = 0; tick < 10; tick++) tracker.advanceTick();
+		tracker.seedXp(Skill.MINING, 100);
+		assertTrue(tracker.ignoreLoginDrop(change(Skill.MINING, 101), GameState.LOGGED_IN));
+		tracker.clear();
+		tracker.seedXp(Skill.MINING, 101);
+		assertTrue(tracker.ignoreLoginDrop(change(Skill.MINING, 102), GameState.LOGGED_IN));
+		tracker.advanceTick();
+		assertFalse(tracker.ignoreLoginDrop(change(Skill.MINING, 103), GameState.LOGGED_IN));
 	}
 
 	private static StatChanged change(Skill skill, int xp)

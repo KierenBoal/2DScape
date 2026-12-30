@@ -38,7 +38,7 @@ public class ScreenFadeTest
 		for (int t = 0; t < 255; t++)
 		{
 			transparency.set(t);
-			fade.observers().get(0).render(null);
+			fade.render(null);
 			int[] pixels = original.clone();
 			fade.currentTint().apply(pixels, pixels.length, 0, 0, 0, 0, pixels.length, 1);
 			assertEquals(original[0], pixels[0]);
@@ -59,7 +59,7 @@ public class ScreenFadeTest
 	public void nativeFadeAndSpritesProduceTheSameColorInEitherDrawOrder()
 	{
 		ScreenFade fade = fade(widget(new Rectangle(0, 0, 4, 4), Color.BLACK, 128));
-		Overlay observer = fade.observers().get(0);
+		Overlay observer = fade;
 		assertEquals(OverlayLayer.MANUAL, observer.getLayer());
 		assertEquals(InterfaceID.FADE_OVERLAY, observer.getDrawHooks().get(0) >>> Short.SIZE);
 
@@ -122,7 +122,7 @@ public class ScreenFadeTest
 		assertArrayEquals(new int[] {0xffc08040, 0xff604020, 0xff604020}, beforeInterface);
 
 		hidden.set(true);
-		fade.observers().get(0).render(null);
+		fade.render(null);
 		assertNotNull(fade.currentTint());
 		fade.beginFrame();
 		assertNull(fade.currentTint());
@@ -142,7 +142,7 @@ public class ScreenFadeTest
 		ScreenFade fade = gpuFade(widget, 0, 0, 4, 4);
 		fade.beginFrame();
 		assertNull(fade.currentTint());
-		fade.observers().get(0).render(null);
+		fade.render(null);
 		assertNotNull(fade.currentTint());
 	}
 
@@ -150,7 +150,7 @@ public class ScreenFadeTest
 	public void tintPreservesAlphaAndOnlyChangesPixelsWithinFadeBounds()
 	{
 		ScreenFade fade = fade(widget(new Rectangle(12, 21, 2, 1), Color.WHITE, 128));
-		fade.observers().get(0).render(null);
+		fade.render(null);
 		int[] pixels = {0xff204060, 0x80204060, 0, 0xff204060};
 		fade.currentTint().apply(pixels, 4, 11, 21, 0, 0, 4, 1);
 		assertArrayEquals(new int[] {0xff204060, 0x808f9faf, 0, 0xff204060}, pixels);
@@ -165,7 +165,7 @@ public class ScreenFadeTest
 			methodSupplier("isHidden", hidden::get), methodSupplier("getOpacity", transparency::get),
 			method("getBounds", new Rectangle(0, 0, 4, 4)), method("getTextColor", 0)));
 		ScreenFade fade = new ScreenFade(proxy(Client.class, methodSupplier("getWidget", widget::get)));
-		Overlay observer = fade.observers().get(0);
+		Overlay observer = fade;
 		for (int value : new int[] {0, 0, 128, 0, 254})
 		{
 			transparency.set(value);
@@ -194,7 +194,7 @@ public class ScreenFadeTest
 	public void tintedOverheadsRespectTheOriginalClipAndClearTheReusableLayer()
 	{
 		ScreenFade fade = fade(widget(new Rectangle(2, 2, 1, 1), Color.WHITE, 0));
-		fade.observers().get(0).render(null);
+		fade.render(null);
 		BufferedImage canvas = new BufferedImage(5, 5, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D graphics = canvas.createGraphics();
 		try

@@ -16,6 +16,11 @@ public final class SceneProjection {
     private final Client client;
     private Camera frameCamera;
 
+    // Bounds, actor bearings and shadows follow Perspective's CPU/GPU origin.
+    public static double cameraX(Client c){ return c.isGpu() ? c.getCameraFpX() : c.getCameraX(); }
+    public static double cameraY(Client c){ return c.isGpu() ? c.getCameraFpY() : c.getCameraY(); }
+    public static double cameraZ(Client c){ return c.isGpu() ? c.getCameraFpZ() : c.getCameraZ(); }
+
     public void beginFrame(){
         // BeforeRender precedes the scene's final camera, viewport and zoom setup.
         frameCamera = null;
@@ -42,7 +47,6 @@ public final class SceneProjection {
     private static final class Camera implements CanvasProjection {
         final boolean gpu, nativeGpu;
         final double sceneNearDepth;
-        final int yaw, pitch;
         final int fixedYawSin, fixedYawCos, fixedPitchSin, fixedPitchCos;
         final double x, y, z, yawSin, yawCos, pitchSin, pitchCos, scale;
         final double distanceX, distanceY, distanceZ;
@@ -57,8 +61,8 @@ public final class SceneProjection {
             x = gpu ? distanceX : client.getCameraX();
             y = gpu ? distanceY : client.getCameraY();
             z = gpu ? distanceZ : client.getCameraZ();
-            yaw = floorMod(client.getCameraYaw(), Perspective.SINE14.length);
-            pitch = floorMod(client.getCameraPitch(), Perspective.SINE14.length);
+            int yaw = floorMod(client.getCameraYaw(), Perspective.SINE14.length);
+            int pitch = floorMod(client.getCameraPitch(), Perspective.SINE14.length);
             fixedYawSin = Perspective.SINE14[yaw]; fixedYawCos = Perspective.COSINE14[yaw];
             fixedPitchSin = Perspective.SINE14[pitch]; fixedPitchCos = Perspective.COSINE14[pitch];
             yawSin = gpu ? sin(client.getCameraFpYaw()) : fixedYawSin/65536d;
@@ -295,15 +299,6 @@ public final class SceneProjection {
                 right*camera.pitchSin/depth,
                 forward*camera.pitchMagnitudeSquared() / depth)
             : null;
-    }
-
-    public int cameraYawIndex(){ return angleIndex(camera().yaw); }
-
-    public int cameraPitchIndex(){ return angleIndex(camera().pitch); }
-
-    private static int angleIndex(int angle){
-        int units = SpriteAngles.CAMERA_FULL_CIRCLE, size = Perspective.SINE.length;
-        return floorMod((int)round(floorMod(angle, units)*(double)size/units), size);
     }
 
     public double projectionScale(){ return camera().scale; }

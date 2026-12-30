@@ -10,7 +10,15 @@ public final class TriangleRasterizer {
     static void rasterizeTriangle(int[] pixels, int width, int height,
         float x0, float y0, float x1, float y1, float x2, float y2,
         int argb, TextureSample texture, TextureUvs uv, int bands){
+        rasterizeTriangle(pixels, width, height, x0, y0, x1, y1, x2, y2,
+            argb, argb, argb, texture, uv, bands);
+    }
+
+    static void rasterizeTriangle(int[] pixels, int width, int height,
+        float x0, float y0, float x1, float y1, float x2, float y2,
+        int argb, int shade1, int shade2, TextureSample texture, TextureUvs uv, int bands){
         if(texture == null && argb >>> 24 == 0) return;
+        boolean flat = argb == shade1 && argb == shade2;
 
         float area = edge(x0, y0, x1, y1, x2, y2);
         if(abs(area) < MIN_TRIANGLE_AREA) return;
@@ -33,11 +41,11 @@ public final class TriangleRasterizer {
             for(int x=minX; x<=maxX; x++, index++){
                 float w2 = 1f - w0 - w1;
                 if(w0 >= 0 && w1 >= 0 && w2 >= 0){
-                    int color = argb;
+                    int color = flat ? argb : interpolateRgb(argb, shade1, shade2, w0, w1, w2);
                     if(texture != null){
                         int texel = texture.pixel(w0*uv.u0 + w1*uv.u1 + w2*uv.u2,
                             w0*uv.v0 + w1*uv.v1 + w2*uv.v2);
-                        color = texel == 0 ? 0 : SpriteColors.modulateTexturePixel(texel, argb, bands);
+                        color = texel == 0 ? 0 : SpriteColors.modulateTexturePixel(texel, color, bands);
                     }
                     if(color != 0) pixels[index] = blendPixel(pixels[index], color);
                 }
@@ -48,6 +56,15 @@ public final class TriangleRasterizer {
             rowW0 += dy0;
             rowW1 += dy1;
         }
+    }
+
+    private static int interpolateRgb(int a, int b, int c, float w0, float w1, float w2){
+        int color = a & 0xff000000;
+        for(int shift=0; shift<24; shift+=8){
+            int channel = round(w0*(a >>> shift & 255)+w1*(b >>> shift & 255)+w2*(c >>> shift & 255));
+            color |= channel << shift;
+        }
+        return color;
     }
 
     public static int blendPixel(int destination, int source){

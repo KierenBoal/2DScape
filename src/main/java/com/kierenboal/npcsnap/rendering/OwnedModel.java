@@ -8,7 +8,7 @@ import net.runelite.api.*;
 @Getter
 public final class OwnedModel implements Model {
     @Getter(AccessLevel.NONE)
-    @Delegate(excludes=Captured.class)
+    @Delegate
     private final Model source;
     private final float[] verticesX, verticesY, verticesZ;
     private final int[] faceIndices1, faceIndices2, faceIndices3;
@@ -63,38 +63,4 @@ public final class OwnedModel implements Model {
 
     public Model getModel(){ return this; }
     public AABB getAABB(int orientation){ return null; }
-
-    private interface Captured {
-        float[] getVerticesX();
-        float[] getVerticesY();
-        float[] getVerticesZ();
-        int[] getFaceIndices1();
-        int[] getFaceIndices2();
-        int[] getFaceIndices3();
-        int[] getFaceColors1();
-        int[] getFaceColors2();
-        int[] getFaceColors3();
-        int[] getTexIndices1();
-        int[] getTexIndices2();
-        int[] getTexIndices3();
-        int[] getVertexNormalsX();
-        int[] getVertexNormalsY();
-        int[] getVertexNormalsZ();
-        short[] getFaceTextures();
-        short[] getUnlitFaceColors();
-        byte[] getFaceTransparencies();
-        byte[] getFaceRenderPriorities();
-        byte[] getFaceBias();
-        byte[] getTextureFaces();
-        int getVerticesCount();
-        int getFaceCount();
-        int getModelHeight();
-        byte getTransparency();
-        byte getOverrideAmount();
-        byte getOverrideHue();
-        byte getOverrideSaturation();
-        byte getOverrideLuminance();
-        Model getModel();
-        AABB getAABB(int orientation);
-    }
 }

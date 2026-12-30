@@ -13,20 +13,15 @@ import java.util.*;
 import javax.inject.Inject;
 import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
-import net.runelite.api.gameval.SpriteID.IconStat50x50;
-import net.runelite.api.gameval.SpriteID.Staticons2;
 import net.runelite.client.game.*;
 
 import static java.lang.Math.*;
-import static net.runelite.api.SpriteID.*;
 
+@lombok.RequiredArgsConstructor(onConstructor_=@Inject, access=lombok.AccessLevel.PACKAGE)
 public class SkillingThoughtBubbleOverlay {
-    public static final long FADE_IN_MILLIS = 500L;
-    public static final long FADE_OUT_MILLIS = 2_500L;
     private static final Color BUBBLE_FILL = new Color(255,255,255,150);
     private static final Color BUBBLE_OUTLINE = new Color(255,255,255,215);
-    private static final int ICON_SIZE = 24;
-    private static final int ICON_GAP = 4;
+    private static final int ICON_SIZE = 24, ICON_GAP = 4;
     private static final int BUBBLE_PADDING = 8;
     private static final int MIN_BUBBLE_SIZE = 44;
     private static final int HEAD_GAP = 34;
@@ -45,28 +40,13 @@ public class SkillingThoughtBubbleOverlay {
     private final SkillingActivityTracker tracker;
     private final SpriteManager spriteManager;
     private final SkillIconManager skillIconManager;
-    private final SkillingBubbleAnimation animation;
     private final Map<Skill, BufferedImage> skillImages = new EnumMap<>(Skill.class);
     private final WorldViewVisibility views;
     @Inject private ScreenFade screenFade;
 
-    @Inject
-    SkillingThoughtBubbleOverlay(
-        Client client, NpcSnapConfig config, SkillingActivityTracker tracker,
-        SpriteManager spriteManager, SkillIconManager skillIconManager,
-        WorldViewVisibility views){
-        this.client = client;
-        this.views = views;
-        this.config = config;
-        this.tracker = tracker;
-        this.spriteManager = spriteManager;
-        this.skillIconManager = skillIconManager;
-        this.animation = tracker.animation();
-    }
-
     public void render(Graphics2D graphics, List<PreparedDraw> draws, ScreenFade.Tint tint){
         if(!config.enableSkillingBubbles()){
-            animation.clear();
+            tracker.clearAnimation();
             return;
         }
 
@@ -77,7 +57,7 @@ public class SkillingThoughtBubbleOverlay {
         List<Skill> activeSkills = tracker.getAnimatedSkills(now);
         if(activeSkills.isEmpty()) return;
 
-        float alpha = animation.bubbleProgress(now);
+        float alpha = tracker.bubbleProgress(now);
         if(alpha <= 0) return;
 
         Point anchor = getBubbleAnchor(player, draws);
@@ -113,12 +93,12 @@ public class SkillingThoughtBubbleOverlay {
         try {
             graphics.transform(bubbleTransform);
             double totalWeight = 0d;
-            for(Skill skill : activeSkills) totalWeight += animation.skillAlpha(skill, now);
+            for(Skill skill : activeSkills) totalWeight += tracker.skillAlpha(skill, now);
             int iconsWidth = max(0, (int)round(totalWeight*(ICON_SIZE + ICON_GAP) - ICON_GAP));
             int bubbleWidth = max(MIN_BUBBLE_SIZE, iconsWidth + BUBBLE_PADDING*2);
             int bubbleHeight = MIN_BUBBLE_SIZE;
             double time = now/1000d;
-            float introProgress = animation.bubbleProgress(now);
+            float introProgress = tracker.bubbleProgress(now);
             var resting = chooseBubblePlacement(player, anchor, bubbleWidth, bubbleHeight, bubbleTransform);
             var animated = interpolatePlacement(anchor, resting, bubbleWidth, bubbleHeight, introProgress);
             int bubbleX = animated.x + (int)round(sin(time*1.2) * 1.2);
@@ -133,7 +113,7 @@ public class SkillingThoughtBubbleOverlay {
             double iconX = bubbleX + (bubbleWidth - iconsWidth) / 2d;
             int iconY = bubbleY + (bubbleHeight - ICON_SIZE) / 2;
             for(Skill skill : activeSkills){
-                float iconAlpha = animation.skillAlpha(skill, now);
+                float iconAlpha = tracker.skillAlpha(skill, now);
                 double slotWidth = iconAlpha*(ICON_SIZE + ICON_GAP);
                 graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha*iconAlpha));
                 var image = getSkillImage(skill);
@@ -162,8 +142,7 @@ public class SkillingThoughtBubbleOverlay {
         if(width <= 0 || imageHeight <= 0) return;
 
         double scale = min((double)maxWidth/width, (double)maxHeight/imageHeight);
-        int drawWidth = max(1, (int)round(width*scale));
-        int drawHeight = max(1, (int)round(imageHeight*scale));
+        int drawWidth = max(1, (int)round(width*scale)), drawHeight = max(1, (int)round(imageHeight*scale));
         int drawX = x + (maxWidth - drawWidth) / 2, drawY = y + (maxHeight - drawHeight) / 2;
         graphics.drawImage(image, drawX, drawY, drawWidth, drawHeight, null);
     }
@@ -180,10 +159,8 @@ public class SkillingThoughtBubbleOverlay {
     }
 
     private static Rectangle interpolatePlacement(Point anchor, Rectangle target, int bubbleWidth, int bubbleHeight, float progress){
-        int startX = anchor.getX() - bubbleWidth/2;
-        int startY = anchor.getY() - bubbleHeight - INTRO_CLOUD_GAP;
-        int x = round(startX + (target.x - startX) * progress);
-        int y = round(startY + (target.y - startY) * progress);
+        int startX = anchor.getX() - bubbleWidth/2, startY = anchor.getY() - bubbleHeight - INTRO_CLOUD_GAP;
+        int x = round(startX + (target.x - startX) * progress), y = round(startY + (target.y - startY) * progress);
         return new Rectangle(x, y, bubbleWidth, bubbleHeight);
     }
 
@@ -250,8 +227,7 @@ public class SkillingThoughtBubbleOverlay {
     private static void drawTrailCircle(Graphics2D graphics, int startX, int startY, int endX, int endY, double progress, int size, double time){
         double dx = endX - startX, dy = endY - startY;
         double length = max(1d, sqrt(dx*dx + dy*dy));
-        double perpendicularX = -dy/length;
-        double perpendicularY = dx/length;
+        double perpendicularX = -dy/length, perpendicularY = dx/length;
         double offset = sin(time*1.4 + progress*4d) * 2d;
         int centerX = (int)round(startX + dx*progress + perpendicularX*offset);
         int centerY = (int)round(startY + dy*progress + perpendicularY*offset);
@@ -296,31 +272,9 @@ public class SkillingThoughtBubbleOverlay {
     }
 
     private BufferedImage loadSkillImage(Skill skill){
-        var gameSprite = spriteManager.getSprite(skillSpriteId(skill), 0);
+        var gameSprite = spriteManager.getSprite(tracker.spriteId(skill), 0);
         if(gameSprite != null) return gameSprite;
 
         return skillIconManager.getSkillImage(skill);
-    }
-
-    static int skillSpriteId(Skill skill){
-        switch(skill){
-            case AGILITY: return SKILL_AGILITY;
-            case HERBLORE: return SKILL_HERBLORE;
-            case THIEVING: return SKILL_THIEVING;
-            case CRAFTING: return SKILL_CRAFTING;
-            case FLETCHING: return SKILL_FLETCHING;
-            case MINING: return SKILL_MINING;
-            case SMITHING: return SKILL_SMITHING;
-            case FISHING: return SKILL_FISHING;
-            case COOKING: return SKILL_COOKING;
-            case FIREMAKING: return SKILL_FIREMAKING;
-            case WOODCUTTING: return SKILL_WOODCUTTING;
-            case RUNECRAFT: return SKILL_RUNECRAFT;
-            case FARMING: return SKILL_FARMING;
-            case HUNTER: return SKILL_HUNTER;
-            case CONSTRUCTION: return SKILL_CONSTRUCTION;
-            case SAILING: return Staticons2.SAILING;
-            default: return IconStat50x50._0 + skill.ordinal();
-        }
     }
 }

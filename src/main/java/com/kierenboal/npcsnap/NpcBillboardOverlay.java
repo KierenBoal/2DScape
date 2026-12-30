@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap;
 
+import static java.lang.Integer.MIN_VALUE;
 import static java.util.Collections.*;
 import java.awt.*;
 import java.util.List;
@@ -35,7 +36,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
     private static final int BILLBOARD_FULL_CIRCLE = SpriteAngles.BILLBOARD_FULL_CIRCLE;
     private final SpriteShadowRenderer.Scratch shadowScratch =
         new SpriteShadowRenderer.Scratch();
-    private static final int OUTLINE_PADDING = 1;
+    OutlineRenderer frameStyle;
     private static final int FALLBACK_MAX_DRAW_SIZE = 8192;
     final Client client;
     final ItemManager itemManager;
@@ -71,11 +72,9 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
     @lombok.experimental.PackagePrivate final RetroProjectileTracker retroProjectiles;
     final Map<TargetKey, FrameUpdatePlan> plans = new HashMap<>();
     final Map<TargetKey, UpdateSnapshot> snapshots = new HashMap<>();
-    final Set<TargetKey> attachedEffects = new HashSet<>();
     final Map<Actor, ActorFrameObservation> actorFrames = new IdentityHashMap<>();
     final Map<Actor, ActorGroundAnchor> anchors = new IdentityHashMap<>();
     boolean anchorsActive;
-    final Set<TargetKey> compositeResizes = new HashSet<>();
     final Map<Actor, Boolean> resizeChecks = new IdentityHashMap<>();
     final OutlineRenderer.Scratch outlineScratch = new OutlineRenderer.Scratch();
 
@@ -85,12 +84,11 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
     final OcclusionDebugSampler occlusionDebug = new OcclusionDebugSampler(mask, this::depthSurface);
     final Set<Renderable> casters = IdentitySets.create();
     final List<PreparedDraw> sortedCasters = new ArrayList<>();
-    int selectionCycle = Integer.MIN_VALUE;
+    int selectionCycle = MIN_VALUE;
     final InteractionState interaction = new InteractionState();
     final ActorStackTracker stacks = new ActorStackTracker();
     final ActorDrawOrderTracker drawOrder = new ActorDrawOrderTracker();
-    int lastLightBoost = Integer.MIN_VALUE;
-    int lastRetroBoost = Integer.MIN_VALUE;
+    int lastLightBoost = MIN_VALUE, lastRetroBoost = MIN_VALUE;
     final RenderRequestFactory factory;
     final SceneVisibility sceneVisibility;
     RetroModelCompatibility retroModels;
@@ -149,6 +147,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
                 return null;
             }
 
+            frameStyle = new OutlineRenderer(config, config.billboardColorBands());
             // The scene has now established the camera and viewport for this draw.
             camera.beginRender();
             anchors.clear();
@@ -180,6 +179,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
 
             return null;
         } finally {
+            frameStyle = null;
             camera.endRender();
             anchorsActive=false;
             anchors.clear();
@@ -288,8 +288,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
 
     private void clearFrameSnapshots(){
         snapshots.clear();
-        attachedEffects.clear();
-        compositeResizes.clear();
     }
 
     /** A varbit changed, so farming patches and similar objects may show a new form. */
@@ -315,7 +313,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
     void invalidateModelCompatibility(){
         clearBillboardCache();
         clearActiveSnapshots();
-        selectionCycle = Integer.MIN_VALUE;
+        selectionCycle = MIN_VALUE;
         collector.clear();
     }
 
@@ -401,7 +399,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
                 observations.clear();
             }
             visibility.clearSelections();
-            selectionCycle = Integer.MIN_VALUE;
+            selectionCycle = MIN_VALUE;
         }
     }
 
@@ -602,6 +600,12 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         return ExportPaths.sanitizeName(client.getObjectDefinition(id).getName(), "Object_" + id);
     }
 
+    ShadowExportImage equipmentSprite(Player player, int yaw, int pitch){
+        var request = factory.buildActor(player);
+        return request == null ? null : renderExportRequest(request, yaw, pitch, null,
+            SpriteShadowType.OFF, new SpriteVertices());
+    }
+
     private ShadowExportImage renderExportRequest(RenderRequest request, int yaw, int pitch,
         LocalPoint origin, SpriteShadowType shadowType, SpriteVertices vertices){
         var model = request.model;
@@ -706,11 +710,10 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         Set<Renderable> drawable = IdentitySets.create();
         Set<Actor> drawableActors = IdentitySets.create();
         for(var draw : draws){
-            if(draw != null && draw.request != null && draw.request.renderable instanceof Actor
-                && draw.image != null && draw.bounds != null && !draw.bounds.isEmpty()
-                && overheads.shouldReplace((Actor) draw.request.renderable)){
-                drawable.add(draw.request.renderable);
-                drawableActors.add((Actor) draw.request.renderable);
+            var actor = draw == null ? null : draw.overheadActor();
+            if(actor != null && draw.image != null && overheads.shouldReplace(actor)){
+                drawable.add(actor);
+                drawableActors.add(actor);
             }
         }
         overheads.updateDrawableActors(drawableActors);
@@ -739,7 +742,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
 
     private static final class CrowdActor {
         final UpdateState state;
-        int lastAttempt = Integer.MIN_VALUE;
+        int lastAttempt = MIN_VALUE;
         int signature, bottomY;
         ModelBounds.ActorMeasurement measurement;
 
@@ -905,11 +908,9 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             if(result == null) return;
 
             markRedrawDebug(target);
-            PreparedDraw draw = held != null
-                ? new PreparedDraw(request, result, paintOrder, null,
-                    held.surfaceRow, held.measurement, held.modelHeight)
-                : new PreparedDraw(request, result, paintOrder, null,
-                    NpcSurfaceClip.firstOccludedRow(client, camera, request), null, 0);
+            int row = held != null ? held.surfaceRow : NpcSurfaceClip.firstOccludedRow(client, camera, request);
+            var draw = new PreparedDraw(request, result, paintOrder, null, row,
+                held == null ? null : held.measurement, held == null ? 0 : held.modelHeight);
             addDraw(draws, target, draw);
         }
     }
@@ -958,25 +959,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             markInvalidated(target, NpcSnapDebug.readyToRedrawColor(entry.score, updateQueue.minScore, updateQueue.maxScore));
     }
 
-    private void drawRenderDebug(Graphics2D graphics, RenderResult result, RenderRequest request, int paintOrder,
-        RenderResult shadow){
-        var cached = request != null ? cache.get(request.renderable) : null;
-        int redrawWidth = cached != null ? cached.consumeDebugRedrawOutlineWidth() : 0;
-        boolean invalidated = cached != null && cached.consumeDebugFrameInvalidated();
-        Color invalidatedColor = cached != null ? cached.consumeDebugFrameInvalidatedColor() : null;
-        if(!config.debugShowFrameRedraws() && !config.debugDrawBillboardOutline()) return;
-        var renderDebug = new NpcSnapDebug.RenderDebug(
-            result.geometry, paintOrder,
-            redrawWidth,
-            cached != null ? Long.hashCode(cached.lastRedrawMillis()) ^ System.identityHashCode(request.renderable) : 0,
-            invalidated,
-            invalidatedColor,
-            cached != null ? cached.debugRedrawReasons() : emptySet()
-        );
-        debug.drawBillboardDebugForeground(graphics, renderDebug);
-        debug.drawShadowBounds(graphics, shadow);
-    }
-
     private void markInvalidated(SpriteTarget target, Color color){
         if(target == null) return;
 
@@ -1022,7 +1004,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             collector.clearInterest();
             var quality = OcclusionQuality.normalize(config.billboardOcclusionQuality());
             Set<TileObject> billboardedObjects = IdentitySets.create();
-            List<WorldOcclusionCollector.TraceTarget> liveTraces = new ArrayList<>(draws.size());
+            List<RenderRequest> liveTraces = new ArrayList<>(draws.size());
             for(var draw : draws){
                 var object = draw.occlusionIgnoredTileObject;
                 var owner = object != null ? object : draw.request.renderable;
@@ -1034,7 +1016,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
                 }
                 if(quality == OcclusionQuality.OFF) continue;
                 if(collector.addDrawInterest(draw, viewport))
-                    liveTraces.add(new WorldOcclusionCollector.TraceTarget(draw.request.localPoint, draw.request.plane));
+                    liveTraces.add(draw.request);
                 if(object != null && (!gpuScenery
                     || scenery.isReplaced(object)
                     || suppressedTiles.containsCurrent(object)
@@ -1066,7 +1048,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
 
             frameBuffer.present(graphics, viewport.x, viewport.y, tint);
             for(var draw : draws)
-                drawRenderDebug(graphics, draw.result, draw.request, draw.paintOrder, draw.shadow);
+                debug.draw(graphics, draw, draw.request == null ? null : cache.get(draw.request.renderable));
         } finally {
             mask.clearFrame();
             collector.releaseOccluders();
@@ -1143,12 +1125,12 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         if(isTileTarget(target)){
             // Sprite bottoms include projecting roofs, padding and animated vertices.
             // Use the object's world anchor so redraws cannot swap overlapping sprites.
-            int anchorY = Integer.MIN_VALUE;
+            int anchorY = MIN_VALUE;
             for(var part : target.parts()){
                 var anchor = camera.projectCanvasPoint(part.localPoint, part.plane, 0);
                 if(anchor != null && Double.isFinite(anchor.y)) anchorY = max(anchorY, (int)round(anchor.y));
             }
-            if(anchorY != Integer.MIN_VALUE) return anchorY;
+            if(anchorY != MIN_VALUE) return anchorY;
         }
         return previewBounds != null ? previewBounds.y + previewBounds.height : Integer.MAX_VALUE;
     }
@@ -1198,7 +1180,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         float lowestY = estimateBounds(request, sourceBounds);
         if(!isUsableSourceBounds(sourceBounds)) return null;
 
-        var bounds = expandedBounds(sourceBounds, outlinePadding());
+        var bounds = expandedBounds(sourceBounds, style().padding());
         if(request.renderable instanceof NPC){
             float bodyBottom = airborneBodyBottom(model);
             if(Float.isFinite(bodyBottom)) lowestY = bodyBottom;
@@ -1267,7 +1249,10 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             if(failedTiles.contains(target.tileObject) && !isCached(target)) return;
             failedTiles.remove(target.tileObject);
             visibility.activeTileObjects.add(target.tileObject);
-            activateObjectParts(target);
+            for(var part : target.parts()){
+                if(part != null && part.renderable != null && cache.contains(part.renderable))
+                    visibility.activeBillboards.add(part.renderable);
+            }
         }
     }
 
@@ -1288,17 +1273,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         }
     }
 
-    private void activateObjectParts(SpriteTarget target){
-        if(target == null) return;
-
-        for(var part : target.parts()){
-            if(part != null && part.renderable != null && cache.contains(part.renderable))
-                visibility.activeBillboards.add(part.renderable);
-        }
-    }
-
     private int selectionPriority(SpriteTarget target){
-        if(target == null) return Integer.MIN_VALUE;
+        if(target == null) return MIN_VALUE;
 
         int score = target.getRenderPriority() * 10;
         Actor owner = ownerActor(target);
@@ -1361,15 +1337,15 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             var key = entry.key;
             var target = byKey.get(key);
 
-            var snapshot = snapshots.get(key);
+            var snapshot = Objects.requireNonNull(snapshots.get(key));
             var state = entry.state;
             boolean resized = settings.limitFrames
-                && (state.resized(snapshot, settings.resizePercent) || compositeResizes.contains(key)
+                && (state.resized(snapshot, settings.resizePercent) || snapshot.compositeResize
                     || (target.renderable instanceof Actor && shouldForceActorResizeRedraw((Actor) target.renderable)));
             boolean stateChange = state.hasCaptureException(snapshot,
                 settings.limitFrames ? settings.resizePercent : 0);
             boolean hasCached = isCached(target);
-            if(hasCached && target.type == TargetType.ACTOR_SPOT_ANIM && attachedEffects.contains(key)){
+            if(hasCached && target.type == TargetType.ACTOR_SPOT_ANIM && snapshot.attachedEffect){
                 // A cast captured while the owner was held can differ from its scheduled view.
                 var effect = cache.get(target.renderable);
                 if(effect != null && 31*effect.key.relativeYaw + effect.key.relativePitch != snapshot.viewHash){
@@ -1408,7 +1384,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             boolean hasCached = isCached(target);
             var snapshot = updateSnapshot(target, settings, hasCached);
             Actor owner = ownerActor(target);
-            boolean resized = state.resized(snapshot, settings.resizePercent) || compositeResizes.contains(key);
+            boolean resized = state.resized(snapshot, settings.resizePercent) || snapshot.compositeResize;
             entry.score = UpdateScore.compute(hasCached, resized, owner == localPlayer, owner == priorityActor,
                 target.type == TargetType.ACTOR_SPOT_ANIM, state, snapshot, cycle, queueIndex);
             state.observe(snapshot);
@@ -1446,10 +1422,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         Map<OccupiedTileKey, Actor> leaders = new HashMap<>();
         Map<Actor, SpriteTarget> actorTargets = new IdentityHashMap<>();
         Map<OccupiedTileKey, List<Actor>> occupancy = new HashMap<>();
-        boolean npcs = config.applyToNpcs();
-        boolean players = config.applyToPlayers();
-        boolean effects = config.applyToGraphicsObjects();
-        boolean projectiles = config.applyToProjectiles();
+        boolean npcs = config.applyToNpcs(), players = config.applyToPlayers();
+        boolean effects = config.applyToGraphicsObjects(), projectiles = config.applyToProjectiles();
         boolean retro = projectiles && (config.useRetroRangeProjectiles() || config.useRetroMageProjectiles());
         var shooterTile = retro ? actorTile(localPlayer) : null;
         boolean stackedShooter = false;
@@ -1798,7 +1772,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             if(isTileTarget(target)) return tileSnapshot(target, settings);
             // Schedule against the live pose. Only bind to a held body after the budget is assigned.
             var request = target.type == TargetType.ACTOR_SPOT_ANIM ? factory.build(target) : frameRequest(target);
-            if(request != null && request.attachmentOwner != null) attachedEffects.add(target.targetKey);
             return request != null ? captureSnapshot(request, target.getDepth(), settings.limitFrames, settings, hasCached)
                 : UpdateSnapshot.forDepth(target.getDepth());
         });
@@ -1809,34 +1782,21 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         int view = 31*(request.renderable instanceof Projectile ? orientation.relativeYaw() : request.relativeYaw)
             + request.relativePitch;
         // World-plane pitch and shadows are presentation transforms of this capture.
+        int offset = textureResolver.animatedTextureOffsetStateHash(request.model, request.animatedTextureId, System.currentTimeMillis());
+        boolean measure = settings.resizePercent > 0;
         boolean actor = request.renderable instanceof Actor;
-        boolean measureBounds = settings.resizePercent > 0;
-        var snapshot = UpdateSnapshot.forCapture(request, depth,
-            textureResolver.animatedTextureOffsetStateHash(request.model, request.animatedTextureId, System.currentTimeMillis()),
-            view, animated, measureBounds && !actor);
-        var geometry = snapshot.geometry;
-        if(actor && (measureBounds || hasCached)){
-            var measurement = ModelBounds.measureActor(request.model, measureBounds);
-            geometry = measurement.bounds;
-            if(hasCached){
-                // Retain scalars only. A subsequent getModel can overwrite this actor's buffers.
-                int surfaceRow = NpcSurfaceClip.firstOccludedRow(client, camera, request);
-                actorFrames.put((Actor) request.renderable, new ActorFrameObservation(request.withModel(null),
-                    measurement, max(0, request.renderable.getModelHeight()), surfaceRow));
-            }
-        }
+        var measurement = actor && (measure || hasCached) ? ModelBounds.measureActor(request.model, measure) : null;
+        var bounds = measurement != null ? measurement.bounds
+            : measure ? ModelBounds.sample(request.model, request.renderable instanceof Projectile) : null;
         int style = request.model instanceof OwnedModel ? settings.replacementStyle : settings.nativeStyle;
-        return new UpdateSnapshot(depth, snapshot.positionKey, snapshot.animationHash, snapshot.modelStateHash,
-            snapshot.textureStateHash, snapshot.viewHash, snapshot.animated, snapshot.animationIdentityHash,
-            31*snapshot.appearanceHash + style, geometry);
-    }
-
-    private static int captureStyleHash(int hash, int quality, int color, int padding, boolean[] flags){
-        hash = 31*hash + quality;
-        hash = 31*hash + color;
-        hash = 31*hash + padding;
-        for(boolean flag : flags) hash = 31*hash + (flag ? 1 : 0);
-        return hash;
+        var snapshot = UpdateSnapshot.forCapture(request, depth, offset, view, animated, style, bounds);
+        if(actor && hasCached){
+            // Retain scalars only. A subsequent getModel can overwrite this actor's buffers.
+            int surfaceRow = NpcSurfaceClip.firstOccludedRow(client, camera, request);
+            actorFrames.put((Actor) request.renderable, new ActorFrameObservation(request.withModel(null),
+                measurement, max(0, request.renderable.getModelHeight()), surfaceRow));
+        }
+        return snapshot;
     }
 
     private final class FrameCaptureSettings {
@@ -1848,14 +1808,10 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         private final int nativeStyle, replacementStyle;
 
         private FrameCaptureSettings(){
-            var shadowType = config.shadowType();
-            int base = shadowType.ordinal() + 31*config.billboardColorBands();
-            int quality = RenderQuality.key(qualityScale), color = config.billboardSpriteOutlineColor().getRGB(), padding = outlinePadding();
-            boolean[] flags = {config.enableBillboardHighlightOutline(), config.enableBillboardShadowOutline(),
-                config.enableBillboardSpriteOutline(), shadowType != SpriteShadowType.OFF,
-                config.enableBillboardHighlightInline(), config.enableBillboardShadowInline(), config.enableBillboardSpriteInline()};
-            nativeStyle = captureStyleHash(base + config.billboardLightBoostPercent(), quality, color, padding, flags);
-            replacementStyle = captureStyleHash(base + config.retroNpcSwapperBrightness(), quality, color, padding, flags);
+            var style = style();
+            int quality = RenderQuality.key(qualityScale);
+            nativeStyle = style.captureHash(config.billboardLightBoostPercent(), quality);
+            replacementStyle = style.captureHash(config.retroNpcSwapperBrightness(), quality);
         }
     }
 
@@ -1866,22 +1822,12 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         private final int modelHeight, surfaceRow;
     }
 
-    private boolean usesObjectCadence(SpriteTarget target, boolean limitFrames){
-        if(!limitFrames) return false;
-        if(UpdateScheduler.usesTileObjectAnimationCadence(target.parts(), true)) return true;
-        for(var part : target.parts()){
-            Model model = part.renderable instanceof Model ? (Model) part.renderable
-                : part.renderable != null ? part.renderable.getModel() : null;
-            if(model != null && model.getFaceTextures() != null) return true;
-        }
-        return false;
-    }
-
     private UpdateSnapshot tileSnapshot(SpriteTarget target, FrameCaptureSettings settings){
         if(target.observedTileObject == null) return UpdateSnapshot.empty();
         long position = 0;
         int animation = 1, identity = 1, model = 1, appearance = target.tileObject.getId(), texture = 1, view = 1;
-        boolean animated = usesObjectCadence(target, settings.limitFrames);
+        boolean animated = UpdateScheduler.usesTileObjectAnimationCadence(target.parts(), settings.limitFrames);
+        boolean resized = false;
         for(var part : target.parts()){
             var request = factory.build(target, part);
             if(request == null) continue;
@@ -1896,10 +1842,10 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             var cached = cache.get(part.renderable);
             if(animated && cached != null && snapshot.geometry != null
                 && snapshot.geometry.exceeds(cached.modelBounds, settings.resizePercent))
-                compositeResizes.add(target.targetKey);
+                resized = true;
         }
         return new UpdateSnapshot(target.getDepth(), position, animation, model, texture, view,
-            animated, identity, appearance, null);
+            animated, identity, appearance, null, false, resized);
     }
 
     private SpriteShadowType shadowFor(SpriteTarget target){
@@ -1911,28 +1857,20 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         List<FaceDraw> faces, Rectangle bounds, double qualityScaleOverride,
         SpriteShadowType shadowType){
         double quality = RenderQuality.clamp(qualityScaleOverride);
-        int width = max(1, (int)round(bounds.width*quality));
-        int height = max(1, (int)round(bounds.height*quality));
+        int width = max(1, (int)round(bounds.width*quality)), height = max(1, (int)round(bounds.height*quality));
         if(!isUsableDrawSize(width, height)) return null;
 
         faces.sort(Comparator.comparingDouble(FaceDraw::getDepth).reversed());
         var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         int[] imagePixels = SpriteColors.pixels(image);
-        int bands = config.billboardColorBands();
+        var style = style();
         for(var face : faces){
             FaceRasterizer.rasterizeFace(imagePixels, width, height,
-                bounds, quality, face, bands);
+                bounds, quality, face, style.bands);
         }
 
         var projectedShadow = SpriteShadowRenderer.capture(imagePixels, width, height, shadowType, shadowScratch);
-        if(hasAnyEdgeEffect()){
-            OutlineRenderer.applyOutline(image, outlineScratch,
-                config.enableBillboardHighlightOutline(), config.enableBillboardShadowOutline(),
-                config.enableBillboardSpriteOutline(), config.enableBillboardHighlightInline(),
-                config.enableBillboardShadowInline(), config.enableBillboardSpriteInline(),
-                config.billboardSpriteOutlineColor());
-        }
-
+        style.applyOutline(image, outlineScratch);
         return new SpriteCapture(image,projectedShadow);
     }
 
@@ -1995,30 +1933,22 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         byte modelTransparency = model.getTransparency();
         if(modelTransparency == (byte)255) return null;
         float[] spriteX = vertices.x, spriteY = vertices.y, spriteDepth = vertices.depth;
-        int faceCount = model.getFaceCount();
-        List<FaceDraw> faces = new ArrayList<>(faceCount);
-        int[] faceIndices1 = model.getFaceIndices1(), faceIndices2 = model.getFaceIndices2();
-        int[] faceIndices3 = model.getFaceIndices3();
-        int[] faceColors1 = model.getFaceColors1();
-        int[] faceColors2 = model.getFaceColors2(), faceColors3 = model.getFaceColors3();
-        short[] unlitFaceColors = model.getUnlitFaceColors();
-        byte[] transparencies = model.getFaceTransparencies();
-        short[] textures = model.getFaceTextures();
+        var mesh = new ModelFaces(model);
+        List<FaceDraw> faces = new ArrayList<>(mesh.count);
         float[] modelY = Float.isFinite(bodyBottom) ? model.getVerticesY() : null;
         int textureStateHash = 1;
         int lightBoostPercent = SpriteBrightness.effectiveLightBoostPercent(client, config, model);
 
-        for(int face=0; face<faceCount; face++){
-            int a = faceIndices1[face], b = faceIndices2[face];
-            int c = faceIndices3[face];
-            if(SpriteColors.isInvisibleFace(face, faceColors3, transparencies)) continue;
+        for(int face=0; face<mesh.count; face++){
+            int a = mesh.a[face], b = mesh.b[face], c = mesh.c[face];
+            if(mesh.invisible(face)) continue;
             if(modelY != null && max(modelY[a], max(modelY[b], modelY[c])) > bodyBottom) continue;
             if(cullBackFaces && isBackFace(spriteX, spriteY, spriteDepth, a, b, c)) continue;
 
-            int faceTransparency = SpriteColors.faceTransmittance(face, transparencies);
-            int textureId = textures != null && face < textures.length ? Short.toUnsignedInt(textures[face]) : 0xFFFF;
-            int rawColor = SpriteColors.resolveFaceArgb(face, faceColors1, faceColors2, faceColors3,
-                unlitFaceColors, 255 - faceTransparency, textureId == 0xFFFF ? model : null);
+            int faceTransparency = mesh.transmittance(face);
+            int textureId = mesh.texture(face);
+            int rawColor = SpriteColors.resolveFaceArgb(face, mesh.colors1, mesh.colors2, mesh.colors3,
+                mesh.unlit, 255 - faceTransparency, mesh.tint(textureId));
             if(SpriteColors.isSkippedCapeArtifactFaceColor(rawColor)) continue;
             int alpha = 255 - SpriteColors.combineTransmittance(faceTransparency, modelTransparency);
             int color = SpriteColors.applyLightBoost((alpha << 24) | (rawColor & 0xFFFFFF), lightBoostPercent);
@@ -2026,7 +1956,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             double depth = (spriteDepth[a] + spriteDepth[b] + spriteDepth[c]) / 3.0;
             TextureSample sample = null;
             TextureUvs uvs = null;
-            if(textureId != 0xFFFF){
+            if(textureId >= 0){
                 sample = textureResolver.resolveTextureSample(textureId, now, request.animatedTextureId);
                 uvs = textureResolver.computeTextureUvs(model, face);
                 if(sample != null && uvs != null){
@@ -2102,7 +2032,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
 
             var modelBounds = ModelBounds.sample(model, entity instanceof Projectile);
             cached = new CachedBillboard(key, imageBounds, sourceBounds, capture, now, modelBounds, lowestY);
-            debug.recordBillboardRedraw(cached, plan.redrawReasons);
+            cached.markDebugFrameRedrawn(plan.redrawReasons);
             cache.put(entity, cached);
             resizeChecks.remove(entity);
         } else {
@@ -2141,9 +2071,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             return;
         }
         var lighting = config.shadowLighting();
-        boolean gpu = client.isGpu();
-        double cameraX = gpu ? client.getCameraFpX() : client.getCameraX();
-        double cameraY = gpu ? client.getCameraFpY() : client.getCameraY();
+        double cameraX = SceneProjection.cameraX(client);
+        double cameraY = SceneProjection.cameraY(client);
         sortedCasters.clear();
         for(var draw : draws){
             var entity = draw.request.renderable;
@@ -2209,7 +2138,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
     }
 
     private SpriteCacheKey cacheKey(RenderRequest request, int padding, double scale, int textureHash, long now){
-        return SpriteCacheKey.create(request, config, padding, config.billboardColorBands(), RenderQuality.key(scale), textureHash,
+        return SpriteCacheKey.create(request, style(), padding, RenderQuality.key(scale), textureHash,
             textureResolver.animatedTextureOffsetStateHash(request.model, request.animatedTextureId, now),
             SpriteBrightness.effectiveLightBoostPercent(client, config, request.model));
     }
@@ -2385,24 +2314,13 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         return base != null ? base : center != null ? center : top;
     }
 
-    private int outlinePadding(){
-        return config.enableBillboardHighlightOutline()
-            || config.enableBillboardShadowOutline()
-            || config.enableBillboardSpriteOutline()
-            || (config.shadowType() != SpriteShadowType.OFF)
-            ? OUTLINE_PADDING
-            : 0;
+    // Exports outside a frame must read the current profile.
+    private OutlineRenderer style(){
+        return frameStyle != null ? frameStyle : new OutlineRenderer(config, config.billboardColorBands());
     }
 
     private int outlinePadding(double quality){
-        return RenderQuality.rasterSafePadding(outlinePadding(), quality);
-    }
-
-    private boolean hasAnyEdgeEffect(){
-        return outlinePadding() > 0
-            || config.enableBillboardHighlightInline()
-            || config.enableBillboardShadowInline()
-            || config.enableBillboardSpriteInline();
+        return RenderQuality.rasterSafePadding(style().padding(), quality);
     }
 
     private ObjectObservation observeObject(TileObject object){ return observeObject(object, null); }

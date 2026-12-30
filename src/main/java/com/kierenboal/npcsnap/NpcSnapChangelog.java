@@ -8,8 +8,7 @@ import java.util.stream.Collectors;
 final class NpcSnapChangelog {
     static final String LAST_SEEN_VERSION_KEY = "lastSeenVersion";
     static final String BASELINE_VERSION = "1.0.0";
-    private static final int MAX_RELEASES = 5;
-    private static final int MAX_ANNOUNCEMENT_LINES = 10;
+    private static final int MAX_RELEASES = 5, MAX_ANNOUNCEMENT_LINES = 10;
     private static final List<Release> RELEASES = List.of(
         // Releases before the announcement window.
         // new Release("1.0.1", "World object exports fixed; boat hiding; XP bubble scaling; occlusion edge fixes"),
@@ -34,7 +33,8 @@ final class NpcSnapChangelog {
         new Release("1.4.1", "Reworked hitsplats;Fixed pop-in"),
         new Release("1.4.2", "Effects align better (fixes issues with ranged weapons and teleports);Retro range/mage improvements"),
         new Release("1.4.3", "Fixed missing retro range/mage projectiles;Fixed missing transparency for some models;"),
-        new Release("1.4.4", "Added render filters;Added upscaling for PNG export;Removed camera and lantern shadow modes;Draw order fixes;Reduced memory used for sprite outlines;Simplified sprite rendering and draw ordering"));
+		new Release("1.4.4", "Added render filters;Added upscaling for PNG export;Removed camera and lantern shadow modes;Draw order fixes"),
+        new Release("1.5.0", "Retro Inventory presets, Classic turns, tint picker;2D gear preview, PNG export"));
 
     static final String CURRENT_VERSION = RELEASES.get(RELEASES.size() - 1).version;
 
@@ -108,8 +108,7 @@ final class NpcSnapChangelog {
     }
 
     static int compareVersions(String left, String right){
-        int[] leftParts = parseVersion(left);
-        int[] rightParts = parseVersion(right);
+        int[] leftParts = parseVersion(left), rightParts = parseVersion(right);
         for(int i=0; i<leftParts.length; i++){
             int comparison = Integer.compare(leftParts[i], rightParts[i]);
             if(comparison != 0) return comparison;

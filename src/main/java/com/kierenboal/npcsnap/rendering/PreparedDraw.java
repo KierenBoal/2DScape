@@ -2,7 +2,7 @@ package com.kierenboal.npcsnap.rendering;
 
 import com.kierenboal.npcsnap.occlusion.SupportingFootprint;
 import java.awt.Rectangle;
-import java.awt.image.BufferedImage;
+import java.awt.image.*;
 import net.runelite.api.*;
 
 public final class PreparedDraw {
@@ -21,6 +21,16 @@ public final class PreparedDraw {
     public final SupportingFootprint supportingGround;
     public final int surfaceOcclusionRow, modelHeight;
     public final boolean supportsWorldOcclusion;
+
+    public boolean canBlit(){
+        return image != null && bounds != null && !bounds.isEmpty()
+            && image.getRaster().getDataBuffer() instanceof DataBufferInt;
+    }
+
+    public Actor overheadActor(){
+        return request != null && request.renderable instanceof Actor && bounds != null && !bounds.isEmpty()
+            ? (Actor) request.renderable : null;
+    }
 
     public PreparedDraw shadowDraw(){
         // A projected shadow shares the footprint but is never clipped by submersion.

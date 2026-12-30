@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.TestProxies;
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.rendering.TextureResolver;
 import com.kierenboal.npcsnap.rendering.SceneProjection;
@@ -282,7 +283,7 @@ public class BillboardRoofOcclusionTest
 		{
 			collector.resetFrame();
 			MaskFixture.addInterest(collector, new Rectangle(0, 0, 800, 600), new Rectangle(0, 0, 800, 600));
-			collector.collectTerrainOccluders(view, List.of(new WorldOcclusionCollector.TraceTarget(new LocalPoint(576, 1200), plane.get())),
+			collector.collectTerrainOccluders(view, List.of(TestProxies.trace(new LocalPoint(576, 1200), plane.get())),
 				OcclusionQuality.HIGH, Collections.emptySet(), Set.of());
 			MaskFixture.prepare(mask, collector.occluders(), OcclusionQuality.HIGH, 0, 0, 800, 600);
 		}

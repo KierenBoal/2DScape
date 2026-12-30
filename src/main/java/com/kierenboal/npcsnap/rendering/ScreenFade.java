@@ -1,7 +1,6 @@
 package com.kierenboal.npcsnap.rendering;
 
 import java.awt.*;
-import java.util.List;
 import java.awt.image.BufferedImage;
 import java.util.*;
 import java.util.function.Consumer;
@@ -13,9 +12,8 @@ import net.runelite.client.ui.overlay.*;
 
 /** Samples native fades that are composited below 2DScape in the current frame. */
 @Singleton
-public final class ScreenFade {
+public final class ScreenFade extends Overlay {
     private final Client client;
-    private final List<Overlay> observers;
     private volatile Tint currentTint;
     private volatile Widget visibleGpuFader;
     private BufferedImage scratch;
@@ -23,10 +21,17 @@ public final class ScreenFade {
     @Inject
     ScreenFade(Client client){
         this.client = client;
-        observers = List.of(new FadeObserver());
+        setLayer(OverlayLayer.MANUAL);
+        setPosition(OverlayPosition.DYNAMIC);
+        setMovable(false);
+        drawAfterInterface(InterfaceID.FADE_OVERLAY);
     }
 
-    public List<Overlay> observers(){ return observers; }
+    @Override public Dimension render(Graphics2D graphics){
+        Tint tint = readWidget();
+        if(tint != null) currentTint = tint;
+        return null;
+    }
 
     public void reset(){
         currentTint = null;
@@ -151,21 +156,6 @@ public final class ScreenFade {
                     pixels[i] = (argb & 0xff000000) | (rb & RED_BLUE) | (g & GREEN);
                 }
             }
-        }
-    }
-
-    private final class FadeObserver extends Overlay {
-        FadeObserver(){
-            setLayer(OverlayLayer.MANUAL);
-            setPosition(OverlayPosition.DYNAMIC);
-            setMovable(false);
-            drawAfterInterface(InterfaceID.FADE_OVERLAY);
-        }
-
-        @Override public Dimension render(Graphics2D graphics){
-            Tint tint = readWidget();
-            if(tint != null) currentTint = tint;
-            return null;
         }
     }
 }

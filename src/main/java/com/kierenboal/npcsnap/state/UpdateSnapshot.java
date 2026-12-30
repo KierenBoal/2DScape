@@ -16,12 +16,13 @@ public final class UpdateSnapshot {
     public final boolean animated;
     public final int animationIdentityHash, appearanceHash;
     public final ModelBounds geometry;
+    public final boolean attachedEffect, compositeResize;
 
     public UpdateSnapshot(
         double depth, long positionKey, int animationHash, int modelStateHash,
         int textureStateHash, int viewHash, boolean animated){
         this(depth, positionKey, animationHash, modelStateHash, textureStateHash, viewHash,
-            animated, animationHash, modelStateHash, null);
+            animated, animationHash, modelStateHash, null, false, false);
     }
 
     public static UpdateSnapshot empty(){ return EMPTY; }
@@ -45,13 +46,13 @@ public final class UpdateSnapshot {
 
     /** Stable identity is deliberately separate from frames, deformed vertices and texture offsets. */
     public static UpdateSnapshot forCapture(RenderRequest request, double depth,
-        int offsetHash, int viewHash, boolean cadenceControlled, boolean measureGeometry){
+        int offsetHash, int viewHash, boolean cadenceControlled, int style, ModelBounds geometry){
         int modelStateHash = ModelStateHash.hash(request.model);
         int identity = 31*request.animationId + request.poseAnimationId;
         var effectAnimation = request.renderable instanceof Projectile ? ((Projectile) request.renderable).getAnimation()
             : request.renderable instanceof GraphicsObject ? ((GraphicsObject) request.renderable).getAnimation() : null;
         if(effectAnimation != null) identity = 31*identity + effectAnimation.getId();
-        int appearance = appearanceHash(request.model);
+        int appearance = ModelStateHash.appearanceHash(request.model);
         if(request.renderable instanceof TileItem){
             var item = (TileItem) request.renderable;
             identity = -1;
@@ -62,7 +63,7 @@ public final class UpdateSnapshot {
         }
         return new UpdateSnapshot(depth, positionKey(request.localPoint, request.plane), animationHash(request),
             modelStateHash, textureHash(request, offsetHash), viewHash, cadenceControlled,
-            identity, appearance, measureGeometry ? ModelBounds.sample(request.model, request.renderable instanceof Projectile) : null);
+            identity, 31*appearance + style, geometry, request.attachmentOwner != null, false);
     }
 
     public static int actorAppearanceHash(Actor actor, int hash){
@@ -75,30 +76,6 @@ public final class UpdateSnapshot {
             }
         }
         return hash;
-    }
-
-    private static int appearanceHash(Model model){
-        if(model == null) return 0;
-        int hash = 31*model.getVerticesCount() + model.getFaceCount();
-        hash = 31*hash + model.getOverrideAmount();
-        hash = 31*hash + model.getOverrideHue();
-        hash = 31*hash + model.getOverrideSaturation();
-        hash = 31*hash + model.getOverrideLuminance();
-        hash = sample(hash, model.getFaceColors1());
-        hash = sample(hash, model.getFaceColors2());
-        hash = sample(hash, model.getFaceColors3());
-        short[] textures = model.getFaceTextures();
-        if(textures != null && textures.length > 0){
-            int n = textures.length;
-            hash = ModelStateHash.sample(hash, n, textures[0], textures[n/2], textures[n-1]);
-        }
-        return (hash << 1) | (model instanceof OwnedModel ? 1 : 0);
-    }
-
-    private static int sample(int hash, int[] values){
-        if(values == null || values.length == 0) return 31*hash;
-        int n = values.length;
-        return ModelStateHash.sample(hash, n, values[0], values[n/2], values[n-1]);
     }
 
     public boolean hasPosition(){ return positionKey != Long.MIN_VALUE; }

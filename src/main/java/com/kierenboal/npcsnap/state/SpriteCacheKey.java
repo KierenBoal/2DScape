@@ -1,42 +1,26 @@
 package com.kierenboal.npcsnap.state;
 
-import com.kierenboal.npcsnap.*;
 import com.kierenboal.npcsnap.rendering.*;
 
 @lombok.RequiredArgsConstructor
 @lombok.EqualsAndHashCode
 public final class SpriteCacheKey {
     public final int animationId, animationFrame, poseAnimationId, poseAnimationFrame;
-    public final int relativeYaw, relativePitch, colorBands, lightBoost, outlinePadding;
-    public final boolean highlightOutline, shadowOutline, solidOutline;
-    public final SpriteShadowType shadowType;
-    public final boolean highlightInline, shadowInline, solidInline;
-    public final int outlineColor, renderQuality;
+    public final int relativeYaw, relativePitch, lightBoost, outlinePadding, renderQuality;
+    public final OutlineRenderer style;
     public final int modelStateHash, textureStateHash, animatedTextureOffsetStateHash;
 
     public static SpriteCacheKey create(
-        RenderRequest request, NpcSnapConfig config, int outlinePadding, int bands,
+        RenderRequest request, OutlineRenderer style, int outlinePadding,
         int renderQuality, int textureStateHash, int animatedTextureOffsetStateHash,
         int effectiveLightBoost){
         return new SpriteCacheKey(
             request.animationId, request.animationFrame,
             request.poseAnimationId, request.poseAnimationFrame,
             request.relativeYaw, request.relativePitch,
-            bands, effectiveLightBoost,
-            outlinePadding, config.enableBillboardHighlightOutline(),
-            config.enableBillboardShadowOutline(), config.enableBillboardSpriteOutline(),
-            config.shadowType(), config.enableBillboardHighlightInline(),
-            config.enableBillboardShadowInline(), config.enableBillboardSpriteInline(),
-            config.billboardSpriteOutlineColor().getRGB(), renderQuality,
+            effectiveLightBoost, outlinePadding, renderQuality, style,
             ModelStateHash.hash(request.model), textureStateHash,
             animatedTextureOffsetStateHash);
-    }
-
-    public static SpriteCacheKey preview(
-        RenderRequest request, NpcSnapConfig config, int outlinePadding,
-        int renderQuality, int animatedTextureOffsetStateHash, int effectiveLightBoost){
-        return create(request, config, outlinePadding, config.billboardColorBands(),
-            renderQuality, 0, animatedTextureOffsetStateHash, effectiveLightBoost);
     }
 
     public boolean matchesPreview(SpriteCacheKey preview){
@@ -54,16 +38,6 @@ public final class SpriteCacheKey {
     }
 
     boolean sameAppearance(SpriteCacheKey other){
-        return colorBands == other.colorBands
-            && lightBoost == other.lightBoost
-            && outlinePadding == other.outlinePadding
-            && highlightOutline == other.highlightOutline
-            && shadowOutline == other.shadowOutline
-            && solidOutline == other.solidOutline
-            && shadowType == other.shadowType
-            && highlightInline == other.highlightInline
-            && shadowInline == other.shadowInline
-            && solidInline == other.solidInline
-            && outlineColor == other.outlineColor;
+        return lightBoost == other.lightBoost && outlinePadding == other.outlinePadding && style.equals(other.style);
     }
 }

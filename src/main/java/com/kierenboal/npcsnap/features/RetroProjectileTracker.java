@@ -5,9 +5,7 @@ import com.kierenboal.npcsnap.rendering.ProjectilePosition;
 import java.util.*;
 import net.runelite.api.*;
 import net.runelite.api.coords.WorldPoint;
-import net.runelite.api.gameval.SpotanimID;
-import net.runelite.api.gameval.VarPlayerID;
-import net.runelite.api.gameval.VarbitID;
+import net.runelite.api.gameval.*;
 
 import static net.runelite.api.gameval.AnimationID.*;
 
@@ -105,11 +103,9 @@ public final class RetroProjectileTracker {
             starts.put(p, aligned ? ProjectilePosition.midpoint(client, source) : null);
         }
         var start = starts.get(p);
-        if(target != null){
-            var endpoint = ProjectilePosition.midpoint(client, target);
-            if(endpoint != null) endpoints.put(p, endpoint);
-        }
-        var endpoint = endpoints.get(p);
+        var endpoint = ProjectilePosition.midpoint(client, target);
+        if(endpoint == null) endpoint = endpoints.get(p);
+        else endpoints.put(p, endpoint);
         if(start == null || endpoint == null) return positions.get(p);
         extensions.add(p);
         var position = start.towards(endpoint, p.getStartCycle(), extendedEndCycle(p.getEndCycle()),

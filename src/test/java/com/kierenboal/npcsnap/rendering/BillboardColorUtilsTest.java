@@ -87,7 +87,7 @@ public class BillboardColorUtilsTest
 			new int[] {40},
 			new int[] {40},
 			new short[] {80},
-			200, null
+			200, ModelFaces.UNTINTED
 		), true);
 
 		Assert.assertEquals(new Color(159, 159, 159, 200), color);
@@ -102,7 +102,7 @@ public class BillboardColorUtilsTest
 			new int[] {(1 << 10) | (7 << 7) | 16},
 			new int[] {(1 << 10) | (7 << 7) | 16},
 			new short[] {13},
-			255, null
+			255, ModelFaces.UNTINTED
 		), true);
 
 		Assert.assertTrue(color.getRed() > color.getGreen());
@@ -118,7 +118,7 @@ public class BillboardColorUtilsTest
 			new int[] {5},
 			new int[] {0},
 			new short[] {13},
-			255, null
+			255, ModelFaces.UNTINTED
 		), true);
 
 		Assert.assertEquals(new Color(26, 26, 26, 255), color);
@@ -133,7 +133,7 @@ public class BillboardColorUtilsTest
 			new int[] {0},
 			new int[] {0},
 			new short[] {13},
-			255, null
+			255, ModelFaces.UNTINTED
 		), true);
 
 		Assert.assertEquals(new Color(26, 26, 26, 255), color);
@@ -148,7 +148,7 @@ public class BillboardColorUtilsTest
 			new int[] {0},
 			new int[] {-1},
 			null,
-			255, null
+			255, ModelFaces.UNTINTED
 		), true);
 
 		Assert.assertTrue(color.getRed() > 0);
@@ -165,7 +165,7 @@ public class BillboardColorUtilsTest
 			new int[] {-1},
 			new int[] {-1},
 			new short[] {80},
-			200, null
+			200, ModelFaces.UNTINTED
 		), true);
 
 		Assert.assertEquals(new Color(159, 159, 159, 200), color);
@@ -180,7 +180,7 @@ public class BillboardColorUtilsTest
 			new int[] {-1},
 			new int[] {-1},
 			new short[] {(short) ((7 << 7) | 32)},
-			255, null
+			255, ModelFaces.UNTINTED
 		), true);
 
 		Assert.assertTrue(color.getRed() >= 120);

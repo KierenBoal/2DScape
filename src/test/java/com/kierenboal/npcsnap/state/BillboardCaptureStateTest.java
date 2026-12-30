@@ -75,6 +75,6 @@ public class BillboardCaptureStateTest
 	private static UpdateSnapshot snapshot(int identity, int frame, int width)
 	{
 		return new UpdateSnapshot(100, 10, frame, frame, frame, 0, true,
-			identity, 7, new ModelBounds(width, 100));
+			identity, 7, new ModelBounds(width, 100), false, false);
 	}
 }

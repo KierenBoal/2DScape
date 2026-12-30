@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.RenderRequest;
+import com.kierenboal.npcsnap.TestProxies;
 import com.kierenboal.npcsnap.rendering.DrawGeometry;
 import com.kierenboal.npcsnap.rendering.BillboardDepthSurfaceFixture;
 import com.sun.management.OperatingSystemMXBean;
@@ -177,9 +179,9 @@ public final class CrowdRenderBenchmark
 			}
 		}
 		scene.collect(java.util.Set.of(), 3);
-		List<WorldOcclusionCollector.TraceTarget> traces = new ArrayList<>();
+		List<RenderRequest> traces = new ArrayList<>();
 		for (int i = 0; i < 80; i++)
-			traces.add(new WorldOcclusionCollector.TraceTarget(new net.runelite.api.coords.LocalPoint(
+			traces.add(TestProxies.trace(new net.runelite.api.coords.LocalPoint(
 				400 + i % 16 * 80, 1152 + i / 16 * 96), 0));
 		traces.addAll(new ArrayList<>(traces));
 		Rectangle viewport = new Rectangle(800, 600);
@@ -213,9 +215,9 @@ public final class CrowdRenderBenchmark
 				scene.tiles[0][x][y] = scene.tile(0, x, y, 0, null, null, wall);
 			}
 		}
-		List<WorldOcclusionCollector.TraceTarget> traces = new ArrayList<>();
+		List<RenderRequest> traces = new ArrayList<>();
 		for (int x = 1; x < 9; x++)
-			traces.add(new WorldOcclusionCollector.TraceTarget(new LocalPoint(x * 128 + 64, 1900), 0));
+			traces.add(TestProxies.trace(new LocalPoint(x * 128 + 64, 1900), 0));
 		Rectangle viewport = new Rectangle(800, 600);
 		Rectangle left = new Rectangle(40, 280, 340, 270);
 		Rectangle right = new Rectangle(420, 280, 340, 270);

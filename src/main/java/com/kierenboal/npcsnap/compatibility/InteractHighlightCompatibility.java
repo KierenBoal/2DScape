@@ -82,19 +82,29 @@ public class InteractHighlightCompatibility {
         return plugin instanceof InteractHighlightPlugin;
     }
 
-    public void synchronize(boolean requested, boolean replaceNpcs, boolean replacePlayers, boolean replaceItems, boolean replaceObjects){
-        onClientThread(() -> syncOnClient(requested, replaceNpcs, replacePlayers, replaceItems, replaceObjects));
-    }
-
     /** Restore leftovers from a client that stopped before it could shut down cleanly. */
     public void restoreStaleStash(){ onClientThread(this::restoreStale); }
 
-    /** Switch config profiles without copying the previous profile's saved values. */
-    public void onProfileChanged(boolean requested, boolean replaceNpcs, boolean replacePlayers, boolean replaceItems, boolean replaceObjects){
+    public void synchronize(boolean profileChanged, boolean requested,
+        boolean npcs, boolean players, boolean items, boolean objects){
         onClientThread(() -> {
+            if(profileChanged){
+                // Never carry suppressed values into the newly selected profile.
+                suppressing = false;
+                restoreStale();
+            }
+            boolean takeover = requested && isInteractHighlightActive();
+            boolean[] replace = {npcs, players, items, objects};
             suppressing = false;
-            restoreStale();
-            syncOnClient(requested, replaceNpcs, replacePlayers, replaceItems, replaceObjects);
+            for(int i=0; i<KEYS.length; i++){
+                String key = KEYS[i];
+                if(takeover && replace[i/2]){
+                    suppressing = true;
+                    if(!isStashed(key)) stash(key);
+                    if(!"false".equals(getConfiguration(GROUP, key))) updateHighlight(key, "false");
+                } else unstash(key);
+            }
+            refresh();
         });
     }
 
@@ -113,28 +123,11 @@ public class InteractHighlightCompatibility {
         onClientThread(() -> {
             suppressing = false;
             discard(changedKey);
-            for(String key : KEYS){
-                if(!key.equals(changedKey)) unstash(key);
-            }
+            for(String key : KEYS) if(!key.equals(changedKey)) unstash(key);
         });
     }
 
     public void restore(){ onClientThread(this::restoreOnClient); }
-
-    private void syncOnClient(boolean requested, boolean replaceNpcs, boolean replacePlayers, boolean replaceItems, boolean replaceObjects){
-        boolean takeoverActive = requested && isInteractHighlightActive();
-        boolean[] replace = {replaceNpcs, replacePlayers, replaceItems, replaceObjects};
-        suppressing = false;
-        for(int i=0; i<KEYS.length; i++){
-            String key = KEYS[i];
-            if(takeoverActive && replace[i/2]){
-                suppressing = true;
-                if(!isStashed(key)) stash(key);
-                write(key, "false");
-            } else unstash(key);
-        }
-        refresh();
-    }
 
     private void restoreOnClient(){
         if(!suppressing) return;
@@ -193,11 +186,6 @@ public class InteractHighlightCompatibility {
         } finally {
             selfWrite = false;
         }
-    }
-
-    private void write(String key, String value){
-        if(value.equals(getConfiguration(GROUP, key))) return;
-        updateHighlight(key, value);
     }
 
     private void discard(String key){ unsetConfiguration("npc-snap", STASH_PREFIX + key); }

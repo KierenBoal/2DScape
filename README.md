@@ -56,10 +56,27 @@ Compatability with [Retro NPC Swapper](https://runelite.net/plugin-hub/show/retr
 ![Retro NPC Swapper](md_imgs/retro.jpg)
 
 
+## Retro inventory icons
+
+Open **Retro Inventory** and turn on **Enable retro item icons** to change icons in your inventory, bank and equipment. Icons start at 100% render quality with 8 color bands and a black outline.
+
+| Item rotation | Use Classic rotations off | Use Classic rotations on |
+|---|---|---|
+| Original | Keeps the original artwork and orientation | Turns selected equipment sideways |
+| Adaptive | Chooses a view for each item | Combines adaptive views with Classic turns (default) |
+
+**Use Classic rotations** turns platebodies, chainbodies, platelegs, plateskirts, shields and robes a quarter turn. To keep vanilla icon shapes while changing their colors, choose **Original** and turn off **Use Classic rotations**.
+
+**Item outline** uses the color picker's opacity as tint strength. Black at 50% darkens the item's edge color by half. Set opacity to zero to hide the outline. Selected items still have a white outline.
+
 ## Sprite export feature
 ![Exported sprite frames](md_imgs/sprite_export.jpg)
 
 Want to make a sprite sheet? Turn on **Enable shift right-click export PNG** in the config, then Shift-right-click a player, NPC, pet, or world object and choose **Export sprite**. World objects can be exported even with their billboard setting disabled. Shift-right-click your equipment tab to export yourself. The plugin saves the angles and animation frames as transparent PNGs, ready to put into a 2D sprite sheet for a game lol that'd be so sick if someone used it to make the art for a game.
+
+With **Enable retro item icons** turned on, Shift-right-click an item in your inventory, equipment or bank and choose **Export sprite**. This saves a single transparent PNG of the item with its configured outline, without the stack count, selection highlight or inventory tags. The icon uses the artwork for the stack size you clicked.
+
+For chunkier icons, lower **Item render quality** and choose a **Render** filter such as xBR. The filter enlarges the reduced artwork to fit the original slot. At 100% quality the slot needs no enlargement. **Export upscale** controls PNG size and uses the same filter.
 
 Exports are saved in RuneLite's `plugin-data/2dscape` directory. The in-game message shows and copies the export folder path.
 

@@ -2,7 +2,6 @@ package com.kierenboal.npcsnap.occlusion;
 
 import com.kierenboal.npcsnap.rendering.*;
 
-import java.awt.image.DataBufferInt;
 import java.util.*;
 import java.util.function.Function;
 import net.runelite.api.Point;
@@ -10,8 +9,7 @@ import net.runelite.api.Point;
 @lombok.RequiredArgsConstructor
 public final class OcclusionDebugSampler {
     private static final int SAMPLE_LIMIT = 24;
-    private static final double[] X_FRACTIONS = {0.25,0.5,0.75};
-    private static final double[] Y_FRACTIONS = {0.25,0.5,0.75,0.9};
+    private static final double[] X_FRACTIONS = {0.25,0.5,0.75}, Y_FRACTIONS = {0.25,0.5,0.75,0.9};
 
     private final OcclusionMask occlusionMask;
     private final Function<PreparedDraw, DepthSurface> depthSurfaceFactory;
@@ -30,9 +28,7 @@ public final class OcclusionDebugSampler {
     }
 
     private void collect(PreparedDraw draw){
-        if(draw == null || draw.image == null || draw.bounds == null || draw.bounds.isEmpty()
-            || !(draw.image.getRaster().getDataBuffer() instanceof DataBufferInt))
-            return;
+        if(draw == null || !draw.canBlit()) return;
 
         int width = draw.image.getWidth(), sourceHeight = draw.image.getHeight();
         int[] pixels = SpriteColors.pixels(draw.image);
@@ -41,8 +37,7 @@ public final class OcclusionDebugSampler {
             for(double xFraction : X_FRACTIONS){
                 if(samples.size() >= SAMPLE_LIMIT) return;
 
-                int sourceX = clampSample(width, xFraction);
-                int sourceY = clampSample(sourceHeight, yFraction);
+                int sourceX = clampSample(width, xFraction), sourceY = clampSample(sourceHeight, yFraction);
                 Point canvasPoint = draw.geometry != null
                     ? draw.geometry.canvasPoint(xFraction, yFraction)
                     : new Point(

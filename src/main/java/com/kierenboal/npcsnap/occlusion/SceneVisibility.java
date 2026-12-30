@@ -172,7 +172,7 @@ public final class SceneVisibility {
     }
 
     private final class Observer implements DrawCallbacks, Supplier<DrawCallbacks> {
-        @Delegate(excludes=SceneStart.class)
+        @Delegate
         private final DrawCallbacks delegate;
 
         public DrawCallbacks get(){ return delegate; }
@@ -247,18 +247,5 @@ public final class SceneVisibility {
             delegate.preSceneDraw(scene, x, y, z, pitch, yaw, minLevel, level, maxLevel, hidden);
             capture(scene, null, minLevel, level, maxLevel, hidden);
         }
-    }
-
-    private interface SceneStart {
-        void drawPass(Projection projection, Scene scene, int pass);
-        void drawDynamic(Projection projection, Scene scene, TileObject object, Renderable renderable,
-            Model model, int orientation, int x, int y, int z);
-        void drawDynamic(int renderThreadId, Projection projection, Scene scene, TileObject object, Renderable renderable,
-            Model model, int orientation, int x, int y, int z);
-        void drawTemp(Projection projection, Scene scene, GameObject object, Model model, int orientation, int x, int y, int z);
-        void preSceneDraw(Scene scene, Projection projection, float x, float y, float z, float pitch, float yaw,
-            int minLevel, int level, int maxLevel, Set<Integer> hidden);
-        void preSceneDraw(Scene scene, float x, float y, float z, float pitch, float yaw,
-            int minLevel, int level, int maxLevel, Set<Integer> hidden);
     }
 }

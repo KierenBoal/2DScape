@@ -22,8 +22,8 @@ public class ActorWorldPlane {
         if(!isFinite(yaw)) yaw = client.getCameraYaw() * CAMERA_RADIANS_PER_UNIT;
         if(location == null) return yaw;
 
-        double cameraX = gpu ? client.getCameraFpX() : client.getCameraX();
-        double cameraY = gpu ? client.getCameraFpY() : client.getCameraY();
+        double cameraX = SceneProjection.cameraX(client);
+        double cameraY = SceneProjection.cameraY(client);
         double dx = location.getX() - cameraX, dy = location.getY() - cameraY;
         double retreat = overheadRetreat(client, gpu, cameraX, cameraY);
         if(retreat > 0){
@@ -47,7 +47,7 @@ public class ActorWorldPlane {
         double extraForwardFraction = safeForwardFraction - cos(pitch);
         if(extraForwardFraction <= 0) return 0d;
 
-        double cameraZ = gpu ? client.getCameraFpZ() : client.getCameraZ();
+        double cameraZ = SceneProjection.cameraZ(client);
         double horizontalRadius = hypot(client.getCameraFocalPointX() - cameraX,
             client.getCameraFocalPointY() - cameraY);
         double radius = hypot(horizontalRadius, client.getCameraFocalPointZ() - cameraZ);

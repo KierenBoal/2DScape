@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.state;
 
+import com.kierenboal.npcsnap.rendering.OutlineRenderer;
 import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.BillboardConstants;
 import com.kierenboal.npcsnap.NpcSnapConfig;
@@ -108,6 +109,6 @@ public class BillboardRedrawReasonTest
 	{
 		RenderRequest request = new RenderRequest(null, proxy(Model.class, method("getVerticesCount", 4)),
 			null, 0, 0, 0, 0, action, frame, pose, poseFrame, -1, VerticalAnchor.BOTTOM, false);
-		return SpriteCacheKey.create(request, config, 1, 8, quality, textureState, animatedTextureState, SpriteBrightness.configuredLightBoostPercent(config, request.model));
+		return SpriteCacheKey.create(request, new OutlineRenderer(config, 8), 1, quality, textureState, animatedTextureState, SpriteBrightness.configuredLightBoostPercent(config, request.model));
 	}
 }

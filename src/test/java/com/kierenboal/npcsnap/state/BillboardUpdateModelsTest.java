@@ -22,7 +22,20 @@ import org.junit.Test;
 public class BillboardUpdateModelsTest
 {
 	@Test
-	public void objectCadenceRequiresAnActiveAnimationAndAnEnabledLimit()
+	public void texturesUseObjectCadenceForBothDirectAndWrappedModels()
+	{
+		Model textured = TestProxies.proxy(Model.class, TestProxies.method("getFaceTextures", new short[]{5}));
+		Renderable wrapped = TestProxies.proxy(Renderable.class, TestProxies.method("getModel", textured));
+		for (Renderable entity : Arrays.asList(textured, wrapped))
+		{
+			var parts = Arrays.asList(new RenderablePart(entity, null, 0, 0));
+			assertTrue(UpdateScheduler.usesTileObjectAnimationCadence(parts, true));
+			assertFalse(UpdateScheduler.usesTileObjectAnimationCadence(parts, false));
+		}
+	}
+
+	@Test
+	public void activeAnimationsRequireAnEnabledLimitForObjectCadence()
 	{
 		RenderablePart animated = new RenderablePart(TestProxies.proxy(DynamicObject.class,
 			TestProxies.method("getAnimation", TestProxies.proxy(Animation.class))), null, 0, Integer.MIN_VALUE);
@@ -132,12 +145,12 @@ public class BillboardUpdateModelsTest
 	public void captureUsesSchedulerCadenceRegardlessOfAnimationSource()
 	{
 		RenderRequest first = request(7, 1, -1, -1, -1);
-		UpdateSnapshot animated = UpdateSnapshot.forCapture(first, 100, 0, 0, true, false);
-		UpdateSnapshot next = UpdateSnapshot.forCapture(request(7, 2, -1, -1, -1), 100, 0, 0, true, false);
+		UpdateSnapshot animated = UpdateSnapshot.forCapture(first, 100, 0, 0, true, 0, null);
+		UpdateSnapshot next = UpdateSnapshot.forCapture(request(7, 2, -1, -1, -1), 100, 0, 0, true, 0, null);
 		assertTrue(animated.animated);
 		assertEquals(animated.animationIdentityHash, next.animationIdentityHash);
 		assertNotEquals(animated.animationHash, next.animationHash);
-		assertTrue(UpdateSnapshot.forCapture(request(-1, -1, -1, -1, 3), 100.0d, 123, 0, true, false).animated);
+		assertTrue(UpdateSnapshot.forCapture(request(-1, -1, -1, -1, 3), 100.0d, 123, 0, true, 0, null).animated);
 	}
 
 	@Test

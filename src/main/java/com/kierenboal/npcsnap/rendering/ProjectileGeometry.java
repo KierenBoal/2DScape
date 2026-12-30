@@ -1,21 +1,13 @@
 package com.kierenboal.npcsnap.rendering;
 
 import java.awt.Rectangle;
-import net.runelite.api.*;
+import net.runelite.api.Projectile;
 import net.runelite.api.coords.LocalPoint;
 
 @lombok.experimental.UtilityClass
 public class ProjectileGeometry {
     public LocalPoint localPoint(Projectile projectile){
         return new LocalPoint((int)projectile.getX(), (int)projectile.getY());
-    }
-
-    public int verticalOffset(Client client, Projectile projectile){
-        var point = localPoint(projectile);
-        int tileHeight = Perspective.getTileHeight(client, point, projectile.getFloor());
-        // getZ() is the current world coordinate, including the client's arc and
-        // launch/target heights. Convert it only for APIs expecting a tile offset.
-        return (int)Math.round(SceneProjection.worldHeight(tileHeight, projectile.getZ()));
     }
 
     public Rectangle drawBounds(

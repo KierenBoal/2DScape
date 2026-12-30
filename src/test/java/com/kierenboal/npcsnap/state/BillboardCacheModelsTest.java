@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.state;
 
+import com.kierenboal.npcsnap.rendering.OutlineRenderer;
 import com.kierenboal.npcsnap.rendering.SpriteCapture;
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.rendering.SpriteBrightness;
@@ -71,9 +72,9 @@ public class BillboardCacheModelsTest
 	{
 		Model vanilla = model();
 		UpdateSnapshot ordinary = UpdateSnapshot.forCapture(
-			request(vanilla), 0, 0, 0, true, false);
+			request(vanilla), 0, 0, 0, true, 0, null);
 		UpdateSnapshot retro = UpdateSnapshot.forCapture(
-			request(new OwnedModel(vanilla)), 0, 0, 0, true, false);
+			request(new OwnedModel(vanilla)), 0, 0, 0, true, 0, null);
 		assertNotEquals(ordinary.appearanceHash, retro.appearanceHash);
 	}
 
@@ -148,15 +149,14 @@ public class BillboardCacheModelsTest
 	private static SpriteCacheKey createKey(RenderRequest request, NpcSnapConfig config,
 		int padding, int bands, int quality, int texture, int animatedTexture)
 	{
-		return SpriteCacheKey.create(request, config, padding, bands, quality, texture, animatedTexture,
+		return SpriteCacheKey.create(request, new OutlineRenderer(config, bands), padding, quality, texture, animatedTexture,
 			SpriteBrightness.configuredLightBoostPercent(config, request.model));
 	}
 
 	private static SpriteCacheKey previewKey(RenderRequest request, NpcSnapConfig config,
 		int padding, int quality, int animatedTexture)
 	{
-		return SpriteCacheKey.preview(request, config, padding, quality, animatedTexture,
-			SpriteBrightness.configuredLightBoostPercent(config, request.model));
+		return createKey(request, config, padding, config.billboardColorBands(), quality, 0, animatedTexture);
 	}
 
 	private static SpriteCacheKey key(RenderRequest request, NpcSnapConfig config)

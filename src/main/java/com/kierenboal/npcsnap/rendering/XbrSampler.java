@@ -7,12 +7,10 @@ import static java.lang.Math.*;
 @lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class XbrSampler {
     private static final int TIP = 1, CORNER = 2, SHALLOW = 4, STEEP = 8;
-    private static final int[] RIGHT_X = {1,0,-1,0};
-    private static final int[] RIGHT_Y = {0,-1,0,1};
+    private static final int[] RIGHT_X = {1,0,-1,0}, RIGHT_Y = {0,-1,0,1};
     private final SpriteSampler source;
     private final double scale;
-    private final int[] cornerFlags = new int[4];
-    private final int[] cornerColors = new int[4];
+    private final int[] cornerFlags = new int[4], cornerColors = new int[4];
     private int texelX = -1, texelY = -1, center;
 
     int sample(double x, double y){

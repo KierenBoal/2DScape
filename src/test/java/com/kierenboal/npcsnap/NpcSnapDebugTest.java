@@ -55,6 +55,38 @@ public class NpcSnapDebugTest
 	}
 
 	@Test
+	public void cachedTimingTableMatchesFreshDrawAfterResizeAndNewSnapshot()
+	{
+		var clock = new java.util.concurrent.atomic.AtomicLong();
+		var timings = new com.kierenboal.npcsnap.state.RenderMetrics(clock::get);
+		var config = new NpcSnapConfig() {};
+		var cached = new NpcSnapDebug(config);
+		for (int frame = 0; frame < 2; frame++)
+		{
+			timings.beginFrame(true);
+			for (int i = 1; i <= 6; i++)
+				try (var timer = timings.time("Task " + i))
+				{
+					clock.addAndGet((frame == 0 ? i : 7 - i) * 30_000_000L);
+				}
+			timings.finishFrame();
+			assertTrue(timings.rows(100).size() > 4);
+			for (int height : new int[]{240, 240, 85, 240})
+				org.junit.Assert.assertArrayEquals(
+					tablePixels(new NpcSnapDebug(config), timings, height), tablePixels(cached, timings, height));
+		}
+	}
+
+	private int[] tablePixels(NpcSnapDebug debug, com.kierenboal.npcsnap.state.RenderMetrics timings, int height)
+	{
+		var image = new BufferedImage(640, height, BufferedImage.TYPE_INT_ARGB);
+		var graphics = image.createGraphics();
+		try { debug.drawPerformanceMetrics(graphics, new Rectangle(0, 0, 640, height), timings.rows(100)); }
+		finally { graphics.dispose(); }
+		return image.getRGB(0, 0, 640, height, null, 0, 640);
+	}
+
+	@Test
 	public void metricsDrawingClipsToViewportMarginsIncludingTinyViews()
 	{
 		java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
@@ -105,9 +137,9 @@ public class NpcSnapDebugTest
 			Graphics2D graphics = image.createGraphics();
 			try
 			{
-				debug.drawBillboardDebugForeground(graphics, new NpcSnapDebug.RenderDebug(
-					DrawGeometry.rectangular(new Rectangle(20, 20, 180, 160)), 0, width, 123, false, null,
-					EnumSet.of(RedrawReason.FRAME_COUNT, RedrawReason.ACTOR_RESIZE)));
+				debug.drawBillboardDebugForeground(graphics,
+					DrawGeometry.rectangular(new Rectangle(20, 20, 180, 160)), 0, width, 123, null,
+					EnumSet.of(RedrawReason.FRAME_COUNT, RedrawReason.ACTOR_RESIZE));
 			}
 			finally
 			{
@@ -149,9 +181,8 @@ public class NpcSnapDebugTest
 			try
 			{
 				new NpcSnapDebug(config).drawBillboardDebugForeground(graphics,
-					new NpcSnapDebug.RenderDebug(
 						DrawGeometry.rectangular(new Rectangle(20, 20, 60, 60)),
-						42, 0, 0, false, null, EnumSet.noneOf(RedrawReason.class)));
+						42, 0, 0, null, EnumSet.noneOf(RedrawReason.class));
 			}
 			finally
 			{
@@ -182,9 +213,8 @@ public class NpcSnapDebugTest
 		try
 		{
 			new NpcSnapDebug(config).drawBillboardDebugForeground(graphics,
-				new NpcSnapDebug.RenderDebug(
 					DrawGeometry.rectangular(new Rectangle(20, 20, 40, 40)),
-					0, 0, 0, true, Color.MAGENTA, EnumSet.noneOf(RedrawReason.class)));
+					0, 0, 0, Color.MAGENTA, EnumSet.noneOf(RedrawReason.class));
 		}
 		finally
 		{

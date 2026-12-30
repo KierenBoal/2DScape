@@ -23,14 +23,14 @@ public class InteractHighlightCompatibilityTest
 		{
 			Memory compatibility = new Memory();
 			for (String type : TYPES) compatibility.put(type + "ShowHover", "false");
-			compatibility.synchronize(true, selected == 0, selected == 1, selected == 2, selected == 3);
+			compatibility.synchronize(false, true, selected == 0, selected == 1, selected == 2, selected == 3);
 			for (int index = 0; index < TYPES.length; index++)
 			{
 				assertEquals("false", compatibility.live(TYPES[index] + "ShowHover"));
 				assertEquals(index == selected ? "false" : null, compatibility.live(TYPES[index] + "ShowInteract"));
 			}
 			assertNull(compatibility.color(TARGETS[selected], false, false, 10));
-			compatibility.synchronize(true, false, false, false, false);
+			compatibility.synchronize(false, true, false, false, false, false);
 			for (String type : TYPES)
 			{
 				assertEquals("false", compatibility.live(type + "ShowHover"));
@@ -49,12 +49,12 @@ public class InteractHighlightCompatibilityTest
 			compatibility.put("itemShowHover", "false");
 			compatibility.put("objectShowInteract", "true");
 			Map<String, String> original = new HashMap<>(compatibility.values);
-			compatibility.synchronize(true, true, true, true, true);
+			compatibility.synchronize(false, true, true, true, true, true);
 			if (shutdown) compatibility.restore();
 			else
 			{
 				compatibility.active = false;
-				compatibility.synchronize(true, true, true, true, true);
+				compatibility.synchronize(false, true, true, true, true, true);
 			}
 			assertEquals(original, compatibility.values);
 		}
@@ -66,7 +66,7 @@ public class InteractHighlightCompatibilityTest
 		Memory compatibility = new Memory();
 		compatibility.put("objectShowHover", "true");
 		Map<String, String> original = new HashMap<>(compatibility.values);
-		compatibility.synchronize(true, false, false, true, true);
+		compatibility.synchronize(false, true, false, false, true, true);
 		Memory restarted = new Memory();
 		restarted.values = compatibility.values;
 		restarted.restoreStaleStash();
@@ -79,16 +79,16 @@ public class InteractHighlightCompatibilityTest
 		Memory compatibility = new Memory();
 		compatibility.put("itemShowHover", "true");
 		Map<String, String> firstProfile = compatibility.values;
-		compatibility.synchronize(true, true, true, true, true);
+		compatibility.synchronize(false, true, true, true, true, true);
 		compatibility.values = new HashMap<>();
 		compatibility.put("itemShowHover", "false");
-		compatibility.onProfileChanged(true, false, false, true, false);
+		compatibility.synchronize(true, true, false, false, true, false);
 		assertNull(compatibility.color(TARGETS[2], false, false, 0));
 		compatibility.restore();
 		assertEquals("false", compatibility.live("itemShowHover"));
 		assertEquals(1, compatibility.values.size());
 		compatibility.values = firstProfile;
-		compatibility.onProfileChanged(false, false, false, false, false);
+		compatibility.synchronize(true, false, false, false, false, false);
 		assertEquals("true", compatibility.live("itemShowHover"));
 		assertEquals(1, compatibility.values.size());
 	}
@@ -100,7 +100,7 @@ public class InteractHighlightCompatibilityTest
 		{
 			Memory compatibility = new Memory();
 			compatibility.put(type + "ShowHover", "false");
-			compatibility.synchronize(true, true, true, true, true);
+			compatibility.synchronize(false, true, true, true, true, true);
 			ConfigChanged event = new ConfigChanged();
 			event.setGroup("interacthighlight");
 			event.setKey(type + "ShowHover");
@@ -121,7 +121,7 @@ public class InteractHighlightCompatibilityTest
 		for (boolean active : new boolean[] {false, true})
 		{
 			compatibility.active = active;
-			compatibility.synchronize(false, true, true, true, true);
+			compatibility.synchronize(false, false, true, true, true, true);
 			assertTrue(compatibility.values.isEmpty());
 			var config = compatibility.settings();
 			assertEquals(config.npcAttackHoverHighlightColor(), compatibility.color(TARGETS[0], true, true, 0));
@@ -136,7 +136,7 @@ public class InteractHighlightCompatibilityTest
 	{
 		Memory compatibility = new Memory();
 		compatibility.active = false;
-		compatibility.synchronize(true, true, true, true, true);
+		compatibility.synchronize(false, true, true, true, true, true);
 		assertTrue(compatibility.values.isEmpty());
 		ConfigChanged event = new ConfigChanged();
 		event.setGroup("interacthighlight");
@@ -158,14 +158,14 @@ public class InteractHighlightCompatibilityTest
 			compatibility.put("npcShowHover", "true");
 			Map<String, String> original = new HashMap<>(compatibility.values);
 			compatibility.restoreStaleStash();
-			compatibility.synchronize(true, true, false, false, false);
+			compatibility.synchronize(false, true, true, false, false, false);
 			assertEquals(nativeStartsFirst ? "false" : "true", compatibility.live("npcShowHover"));
 			assertNotNull(compatibility.color(TARGETS[0], false, false, 0));
 
 			compatibility.active = true;
-			compatibility.synchronize(true, true, false, false, false);
+			compatibility.synchronize(false, true, true, false, false, false);
 			int writes = compatibility.writes;
-			compatibility.synchronize(true, true, false, false, false);
+			compatibility.synchronize(false, true, true, false, false, false);
 			assertEquals(writes, compatibility.writes);
 			assertEquals("false", compatibility.live("npcShowHover"));
 			assertNotNull(compatibility.color(TARGETS[0], false, false, 0));

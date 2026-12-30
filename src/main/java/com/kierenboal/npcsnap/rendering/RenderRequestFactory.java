@@ -170,13 +170,8 @@ public final class RenderRequestFactory {
     }
 
     private static Model safeModel(Renderable entity){
-        if(entity == null) return null;
-
-        // Static scenery is already a Model, and asking one for its model yields nothing.
-        if(entity instanceof Model) return (Model) entity;
-
         try {
-            return entity.getModel();
+            return RenderablePart.model(entity);
         } catch(RuntimeException ex){
             return null;
         }

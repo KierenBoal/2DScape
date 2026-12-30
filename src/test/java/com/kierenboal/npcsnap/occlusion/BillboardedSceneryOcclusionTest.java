@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.TestProxies;
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.rendering.TextureResolver;
 import com.kierenboal.npcsnap.rendering.SceneProjection;
@@ -204,7 +205,7 @@ public class BillboardedSceneryOcclusionTest
 		{
 			collector.resetFrame();
 			MaskFixture.addInterest(collector, new Rectangle(0, 0, 800, 600), new Rectangle(0, 0, 800, 600));
-			collector.collectTerrainOccluders(view, List.of(new WorldOcclusionCollector.TraceTarget(location, 0)),
+			collector.collectTerrainOccluders(view, List.of(TestProxies.trace(location, 0)),
 				quality, Collections.emptySet(), billboardedObjects);
 			return collector.occluders().size();
 		}

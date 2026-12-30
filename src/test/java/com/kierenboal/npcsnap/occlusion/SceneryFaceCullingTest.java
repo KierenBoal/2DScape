@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.TestProxies;
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.rendering.TextureResolver;
 import com.kierenboal.npcsnap.rendering.CanvasPoint;
@@ -60,7 +61,7 @@ public class SceneryFaceCullingTest
 		fixture.x = fixture.x.clone();
 		for (int i = 0; i < fixture.x.length; i++) fixture.x[i] += 20_000f;
 		fixture.collector.collectTerrainOccluders(fixture.view,
-			List.of(new WorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)), OcclusionQuality.HIGH, Set.of(), Set.of());
+			List.of(TestProxies.trace(new LocalPoint(512, 1024), 0)), OcclusionQuality.HIGH, Set.of(), Set.of());
 		assertEquals(initialCount, fixture.collector.occluders().size());
 	}
 
@@ -100,7 +101,7 @@ public class SceneryFaceCullingTest
 				WorldOcclusionCollector collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {},
 					depth, org.slf4j.LoggerFactory.getLogger(getClass()), null, new TextureResolver(client));
 				MaskFixture.addInterest(collector, viewport, viewport);
-				collector.collectTerrainOccluders(view, List.of(new WorldOcclusionCollector.TraceTarget(location, 0)),
+				collector.collectTerrainOccluders(view, List.of(TestProxies.trace(location, 0)),
 					OcclusionQuality.HIGH, Set.of(), Set.of());
 				OcclusionMask mask = new OcclusionMask();
 				mask.prepare(collector.occluders(), OcclusionQuality.HIGH, collector.interest(), false);
@@ -161,7 +162,7 @@ public class SceneryFaceCullingTest
 			collector.resetFrame();
 			Rectangle region = new Rectangle(350, 220, 100, 100);
 			MaskFixture.addInterest(collector, region, new Rectangle(0, 0, 800, 600));
-			collector.collectTerrainOccluders(view, List.of(new WorldOcclusionCollector.TraceTarget(new LocalPoint(512, 1024), 0)), OcclusionQuality.HIGH, Set.of(), Set.of());
+			collector.collectTerrainOccluders(view, List.of(TestProxies.trace(new LocalPoint(512, 1024), 0)), OcclusionQuality.HIGH, Set.of(), Set.of());
 			OcclusionMask mask = new OcclusionMask();
 			MaskFixture.prepare(mask, collector.occluders(), OcclusionQuality.HIGH, 0, 0, 800, 600, region);
 			return mask;

@@ -39,8 +39,7 @@ public final class SpriteFrameBuffer {
     BufferedImage image;
     int[] pixels = new int[0];
     char[] paintOrder = new char[0];
-    private static final int BLOCK_SHIFT = 4;
-    private static final int BLOCK_WIDTH = 1 << BLOCK_SHIFT;
+    private static final int BLOCK_SHIFT = 4, BLOCK_WIDTH = 1 << BLOCK_SHIFT;
     // A lazily proved lower bound on every pixel's paint order in a row block.
     char[] blockOrder = new char[0];
     boolean provedBlocks;
@@ -99,8 +98,7 @@ public final class SpriteFrameBuffer {
             graphics.drawImage(image, x, y, null);
             return;
         }
-        int left = touched.x, top = touched.y;
-        int right = left + touched.width, bottom = top + touched.height;
+        int left = touched.x, top = touched.y, right = left + touched.width, bottom = top + touched.height;
         graphics.drawImage(image, x + left, y + top, x + right, y + bottom,
             left, top, right, bottom, null);
     }
@@ -174,12 +172,9 @@ public final class SpriteFrameBuffer {
     }
 
     private boolean blitDraw(PreparedDraw draw){
-        if(draw == null || draw.image == null || draw.bounds == null || draw.bounds.isEmpty()
-            || !(draw.image.getRaster().getDataBuffer() instanceof DataBufferInt))
-            return false;
+        if(draw == null || !draw.canBlit()) return false;
 
-        int left = max(draw.bounds.x, view.x);
-        int top = max(draw.bounds.y, view.y);
+        int left = max(draw.bounds.x, view.x), top = max(draw.bounds.y, view.y);
         int right = min(draw.bounds.x + draw.bounds.width, view.x + view.width);
         int bottom = min(draw.bounds.y + draw.bounds.height, view.y + view.height);
         if(!debug) bottom = min(bottom, draw.surfaceOcclusionRow);
@@ -248,8 +243,7 @@ public final class SpriteFrameBuffer {
         for(int y=clipTop; y<clipBottom; y++){
             int sourceY = quad == null ? geometry.sourceYAt(y, sourceHeight) : 0;
             if(sourceY < 0 || sourceY >= sourceHeight) continue;
-            int targetRow = (y - view.y) * view.width - view.x;
-            int sourceRow = sourceY*width;
+            int targetRow = (y - view.y) * view.width - view.x, sourceRow = sourceY*width;
             // Translate whole pixel rows, preserving the same nearest-neighbour
             // sampling at every slope, including zero. Compute the shear once per row.
             int rowLeft = geometry.rowLeftAt(y);

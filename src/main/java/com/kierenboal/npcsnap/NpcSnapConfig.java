@@ -28,10 +28,13 @@ public interface NpcSnapConfig extends Config {
     @ConfigSection(name="Retro", description="Add extra old-school visual effects to the game and interface.", position=11, closedByDefault=true)
     String retroSection = "retroSection";
 
-    @ConfigSection(name="Debug visuals", description="Visual information for finding problems with the plugin.", position=12, closedByDefault=true)
+    @ConfigSection(name="Retro Inventory", description="Change item icons in your inventory, bank and equipment.", position=12, closedByDefault=true)
+    String retroInventorySection = "retroInventorySection";
+
+    @ConfigSection(name="Debug visuals", description="Visual information for finding problems with the plugin.", position=13, closedByDefault=true)
     String debugSection = "debugSection";
 
-    @ConfigSection(name="Debug logging", description="Log extra information for finding problems with the plugin.", position=13, closedByDefault=true)
+    @ConfigSection(name="Debug logging", description="Log extra information for finding problems with the plugin.", position=14, closedByDefault=true)
     String debugLoggingSection = "debugLoggingSection";
 
     @Range(min=0, max=100)
@@ -101,7 +104,7 @@ public interface NpcSnapConfig extends Config {
     @ConfigItem(keyName="disableInPvpWorlds", name="Disable in PvP worlds", description="Suspend 2DScape while you are logged into a PvP world.", section=targetsSection, position=8)
     default boolean disableInPvpWorlds(){ return false; }
 
-    @ConfigItem(keyName="enableShiftRightClickExportPng", name="Enable shift right-click export PNG", description="Hold Shift while opening a menu to export a target's billboard angles as transparent PNG files.", position=2)
+    @ConfigItem(keyName="enableShiftRightClickExportPng", name="Enable shift right-click export PNG", description="Hold Shift while opening a menu to export billboard angles or a retro item icon as transparent PNGs.", position=2)
     default boolean enableShiftRightClickExportPng(){ return false; }
 
     @ConfigItem(keyName="showChangelogs", name="Show changelogs", description="Show unread 2DScape release notes in chat after login.", position=3)
@@ -225,6 +228,30 @@ public interface NpcSnapConfig extends Config {
     @Range(min=0, max=512)
     @ConfigItem(keyName="retroNpcSwapperBrightness", name="RetroNPC Swapper brightness", description="Set the brightness for sprites made from RetroNPC Swapper models. 100% keeps normal brightness, independently of Light boost.", section=retroSection, position=14)
     default int retroNpcSwapperBrightness(){ return 64; }
+
+    @ConfigItem(keyName="retroItemIcons", name="Enable retro item icons", description="Change item graphics in your inventory, bank and equipment.", section=retroInventorySection, position=0)
+    default boolean retroItemIcons(){ return false; }
+
+    @ConfigItem(keyName="retroItemRotation", name="Item rotation", description="Original keeps the native artwork. Adaptive chooses an angle based on the item's shape and type.", section=retroInventorySection, position=1)
+    default ItemRotation retroItemRotation(){ return ItemRotation.ADAPTIVE; }
+
+    @ConfigItem(keyName="retroItemClassic", name="Use Classic rotations", description="Turn armour, shields and robes sideways after applying the chosen item rotation.", section=retroInventorySection, position=2)
+    default boolean retroItemClassic(){ return true; }
+
+    @Range(min=1, max=100)
+    @ConfigItem(keyName="retroItemQuality", name="Item render quality", description="Lower values produce larger pixels. Below 100%, the Render filter scales icons back to slot size.", section=retroInventorySection, position=3)
+    default double retroItemQuality(){ return 100d; }
+
+    @Range(min=1, max=256)
+    @ConfigItem(keyName="retroItemBands", name="Item color bands", description="How many shades item icons can use.", section=retroInventorySection, position=4)
+    default int retroItemBands(){ return 8; }
+
+    @Alpha
+    @ConfigItem(keyName="retroItemOutline", name="Item outline", description="Opacity sets tint strength against the item color. Set it to zero to hide the outline. Selected items keep a white outline.", section=retroInventorySection, position=5)
+    default Color retroItemOutline(){ return Color.BLACK; }
+
+    @ConfigItem(keyName="debugItemIcons", name="Log item icons", description="Log item definition, slot, cache and drag changes at DEBUG level.", section=debugSection, position=9)
+    default boolean debugItemIcons(){ return false; }
 
     @ConfigItem(keyName="debugDrawBillboardOutline", name="Draw sprite bounds", description="Draw sprite and projected shadow bounds, and show sprite draw order.", section=debugSection, position=0)
     default boolean debugDrawBillboardOutline(){ return false; }

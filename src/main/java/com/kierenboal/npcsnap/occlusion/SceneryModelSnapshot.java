@@ -1,6 +1,8 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import com.kierenboal.npcsnap.rendering.SpriteColors;
 import java.util.Arrays;
+import com.kierenboal.npcsnap.rendering.ModelFaces;
 import net.runelite.api.Model;
 
 /** Owns one animated object's data before RuneLite reuses its shared model buffers. */
@@ -8,39 +10,36 @@ import net.runelite.api.Model;
 final class SceneryModelSnapshot {
     // Null buffers give the first capture the same copy path as later captures.
     private static final SceneryModelSnapshot EMPTY = new SceneryModelSnapshot();
+    private static final ModelFaces EMPTY_FACES = new ModelFaces(0, null, null, null, null, null, null, null, null, null, ModelFaces.UNTINTED);
 
-    // Identity only: consumers read captured data, never the live model's arrays.
+    // Identity only. Geometry and colours come from the captured arrays.
     final Model model;
     final WorldOcclusionCollector.ModelGeometry geometry;
-    final int[] colors1, colors2, colors3;
-    final short[] unlitColors, textures;
+    final ModelFaces faces;
     final byte[] textureFaces;
     final int[] texIndices1, texIndices2, texIndices3;
-    final byte[] transparencies;
     final byte transparency;
-    final int overrideHue, overrideSaturation, overrideLuminance, overrideAmount;
 
     private SceneryModelSnapshot(Model model, SceneryModelSnapshot previous){
         this.model = model;
         geometry = WorldOcclusionCollector.ModelGeometry.copyOf(model, previous.geometry);
-        int faces = geometry.faceCount;
-        transparencies = copy(model.getFaceTransparencies(), faces, previous.transparencies);
+        int count = geometry.faceCount;
+        var prior = previous.faces == null ? EMPTY_FACES : previous.faces;
+        byte[] transparencies = copy(model.getFaceTransparencies(), count, prior.alpha);
         transparency = model.getTransparency();
-        boolean needsTint = hasTintedFaces(faces);
-        colors1 = needsTint ? copy(model.getFaceColors1(), faces, previous.colors1) : null;
-        colors2 = needsTint ? copy(model.getFaceColors2(), faces, previous.colors2) : null;
+        boolean needsTint = hasTintedFaces(count, transparencies, transparency);
+        int[] colors1 = needsTint ? copy(model.getFaceColors1(), count, prior.colors1) : null;
+        int[] colors2 = needsTint ? copy(model.getFaceColors2(), count, prior.colors2) : null;
         // The third color also carries the hidden-face sentinel on opaque meshes.
-        colors3 = copy(model.getFaceColors3(), faces, previous.colors3);
-        unlitColors = needsTint ? copy(model.getUnlitFaceColors(), faces, previous.unlitColors) : null;
-        textures = copy(model.getFaceTextures(), faces, previous.textures);
-        textureFaces = textures == null ? null : copy(model.getTextureFaces(), faces, previous.textureFaces);
+        int[] colors3 = copy(model.getFaceColors3(), count, prior.colors3);
+        short[] unlit = needsTint ? copy(model.getUnlitFaceColors(), count, prior.unlit) : null;
+        short[] textures = copy(model.getFaceTextures(), count, prior.textures);
+        faces = new ModelFaces(count, geometry.faceIndices1, geometry.faceIndices2, geometry.faceIndices3,
+            colors1, colors2, colors3, unlit, textures, transparencies, ModelFaces.captureTint(model));
+        textureFaces = textures == null ? null : copy(model.getTextureFaces(), count, previous.textureFaces);
         texIndices1 = textureFaces == null ? null : copy(model.getTexIndices1(), Integer.MAX_VALUE, previous.texIndices1);
         texIndices2 = textureFaces == null ? null : copy(model.getTexIndices2(), Integer.MAX_VALUE, previous.texIndices2);
         texIndices3 = textureFaces == null ? null : copy(model.getTexIndices3(), Integer.MAX_VALUE, previous.texIndices3);
-        overrideHue = model.getOverrideHue();
-        overrideSaturation = model.getOverrideSaturation();
-        overrideLuminance = model.getOverrideLuminance();
-        overrideAmount = model.getOverrideAmount();
     }
 
     static SceneryModelSnapshot capture(Model model){ return capture(model, null); }
@@ -49,15 +48,15 @@ final class SceneryModelSnapshot {
         return new SceneryModelSnapshot(model, previous == null ? EMPTY : previous);
     }
 
-    private boolean hasTintedFaces(int faces){
+    private static boolean hasTintedFaces(int faces, byte[] transparencies, byte transparency){
         if(faces == 0 || transparency == (byte)255) return false;
         int alphaFaces = transparencies == null ? 0 : transparencies.length;
         for(int face=0; face<alphaFaces; face++){
-            int transmittance = WorldOcclusionCollector.faceTransmittance(face, transparencies, transparency);
+            int transmittance = SpriteColors.faceTransmittance(face, transparencies, transparency);
             if(transmittance > 0 && transmittance < 255) return true;
         }
         return alphaFaces < faces
-            && WorldOcclusionCollector.faceTransmittance(alphaFaces, null, transparency) > 0;
+            && SpriteColors.faceTransmittance(alphaFaces, null, transparency) > 0;
     }
 
     // Copy only the active range. The previous array already belongs to the plugin.

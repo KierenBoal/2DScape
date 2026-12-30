@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap;
 
+import com.kierenboal.npcsnap.rendering.RenderRequest;
+import net.runelite.api.coords.LocalPoint;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -11,6 +13,11 @@ public final class TestProxies
 {
 	private TestProxies()
 	{
+	}
+
+	public static RenderRequest trace(LocalPoint point, int plane)
+	{
+		return new RenderRequest(null, null, point, plane, 0, 0, 0, -1, 0, -1, 0, -1, null, false);
 	}
 
 	public static net.runelite.api.Projection projection(float xOffset, float heightOffset, float yOffset, int orientation)

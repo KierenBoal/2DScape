@@ -66,8 +66,7 @@ public final class DrawGeometry {
             || contentBounds == null || contentBounds.isEmpty() || !isFinite(slope))
             return rectangular(drawBounds);
 
-        double scaleX = drawBounds.width/(double)bounds.width;
-        double scaleY = drawBounds.height/(double)bounds.height;
+        double scaleX = drawBounds.width/(double)bounds.width, scaleY = drawBounds.height/(double)bounds.height;
         double contentTop = drawBounds.y + (contentBounds.y - bounds.y) * scaleY;
         double contentBottom = drawBounds.y + (contentBounds.getMaxY() - bounds.y) * scaleY;
         double contentCenter = drawBounds.x + (contentBounds.getCenterX() - bounds.x) * scaleX;
@@ -114,8 +113,7 @@ public final class DrawGeometry {
     public Polygon polygon(){
         if(projectedQuad != null) return projectedQuad.polygon();
         var rect = unskewedBounds;
-        int top = rect.y, bottom = top + rect.height;
-        int left = rect.x + (int)round(offsetAt(top));
+        int top = rect.y, bottom = top + rect.height, left = rect.x + (int)round(offsetAt(top));
         int lowerLeft = rect.x + (int)round(offsetAt(bottom));
         return new Polygon(new int[] {left, left + rect.width, lowerLeft + rect.width, lowerLeft},
             new int[] {top, top, bottom, bottom}, 4);
@@ -124,8 +122,7 @@ public final class DrawGeometry {
     private Rectangle enclosingBounds(){
         var rect = unskewedBounds;
         double top = offsetAt(rect.y), bottom = offsetAt(rect.y + rect.height);
-        int left = (int)floor(rect.x + min(top, bottom));
-        int right = (int)ceil(rect.x + rect.width + max(top, bottom));
+        int left = (int)floor(rect.x + min(top, bottom)), right = (int)ceil(rect.x + rect.width + max(top, bottom));
         return new Rectangle(left, rect.y, max(1, right-left), rect.height);
     }
 }

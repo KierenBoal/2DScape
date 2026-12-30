@@ -43,8 +43,8 @@ public class BillboardAppearanceStateTest
 		int original = (1 << 10) | (2 << 7) | 3;
 		int expected = (44 << 10) | (6 << 7) | 99;
 
-		assertEquals(original, SpriteColors.applyHslOverride(original, defaultModel));
-		assertEquals(expected, SpriteColors.applyHslOverride(original, tintedModel));
+		assertEquals(original, ModelFaces.captureTint(defaultModel).applyAsInt(original));
+		assertEquals(expected, ModelFaces.captureTint(tintedModel).applyAsInt(original));
 		assertNotEquals(ModelStateHash.hash(defaultModel), ModelStateHash.hash(tintedModel));
 	}
 
@@ -58,7 +58,7 @@ public class BillboardAppearanceStateTest
 			TestProxies.method("getOverrideLuminance", (byte) 100));
 		int original = (12 << 10) | (3 << 7) | 20;
 		int expected = (12 << 10) | (3 << 7) | 60;
-		assertEquals(expected, SpriteColors.applyHslOverride(original, tint));
+		assertEquals(expected, ModelFaces.captureTint(tint).applyAsInt(original));
 	}
 
 	private static Client clientAtBrightness(double brightness)

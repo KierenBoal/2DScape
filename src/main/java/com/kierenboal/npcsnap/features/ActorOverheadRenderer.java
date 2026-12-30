@@ -26,7 +26,7 @@ public final class ActorOverheadRenderer {
     private final RetroChatRenderer chatRenderer = new RetroChatRenderer();
     private final Map<Actor, HitsplatSlots> hitsplats = new IdentityHashMap<>();
     private final Map<Actor, AnchorState> anchors = new IdentityHashMap<>();
-    private final Map<Long, BufferedImage> sprites = new java.util.HashMap<>();
+    private final Map<Long, BufferedImage> sprites = new HashMap<>();
     private final List<BufferedImage> drawIcons = new ArrayList<>();
 
     public boolean canReplace(Actor actor){ return resolveIcons(actor, null); }
@@ -73,9 +73,7 @@ public final class ActorOverheadRenderer {
      * replacements must be enabled before the native pass is hidden.
      */
     public boolean shouldReplace(Actor actor){
-        if(!replacesOverheads()) return false;
-
-        return canReplace(actor);
+        return replacesOverheads() && canReplace(actor);
     }
 
     public void recordHitsplat(Actor actor, Hitsplat hitsplat){
@@ -123,10 +121,8 @@ public final class ActorOverheadRenderer {
         List<Rectangle> chatBounds = new ArrayList<>();
         try {
             for(var draw : draws){
-                if(draw == null || draw.request == null || !(draw.request.renderable instanceof Actor)
-                    || draw.bounds == null || draw.bounds.isEmpty())
-                    continue;
-                var actor = (Actor) draw.request.renderable;
+                var actor = draw == null ? null : draw.overheadActor();
+                if(actor == null) continue;
                 drawIcons.clear();
                 if(!replacesOverheads() || !resolveIcons(actor, drawIcons)){
                     anchors.remove(actor);

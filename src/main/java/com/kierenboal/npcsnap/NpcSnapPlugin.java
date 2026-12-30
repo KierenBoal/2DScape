@@ -22,7 +22,8 @@ import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.*;
 import net.runelite.client.plugins.*;
 import net.runelite.client.plugins.gpu.GpuPlugin;
-import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.plugins.inventorygrid.InventoryGridPlugin;
+import net.runelite.client.ui.overlay.*;
 import net.runelite.client.util.ColorUtil;
 import static net.runelite.api.GameState.*;
 import static com.kierenboal.npcsnap.ConfigChangeHandler.CONFIG_GROUP;
@@ -40,7 +41,6 @@ public class NpcSnapPlugin extends Plugin
     private static final Set<String> HIGHLIGHT_KEYS = Set.of(OVERRIDE_INTERACT_HIGHLIGHT_KEY,
         "applyToNpcs", "applyToPlayers", "applyToGroundItems", "applyToObjects", "useInteractionHighlight");
     private static final int CHANGELOG_LOGIN_DELAY_TICKS = 20;
-    private final LoginXpDropGuard xpGuard = new LoginXpDropGuard();
     private final RendererAvailabilityWarning warning = new RendererAvailabilityWarning();
     private final NpcSnapChangelog changelog = new NpcSnapChangelog();
     private boolean seedPending;
@@ -63,9 +63,11 @@ public class NpcSnapPlugin extends Plugin
         if(event.getPlugin() == this && event.isLoaded()){
             whenStarted(() -> {
                 applySafetyState();
-                applyHighlights();
+                applyHighlights(false);
             });
             if(active) eventBus.post(retroModels.request());
+        } else if(event.getPlugin() instanceof InventoryGridPlugin){
+            retroItems.grid.enabled = event.isLoaded();
         } else if(highlights.isInteractHighlightPlugin(event.getPlugin())){
             syncHighlights();
         }
@@ -90,6 +92,8 @@ public class NpcSnapPlugin extends Plugin
     @Inject private ConfigManager configManager;
 
     @Inject private OverlayManager overlayManager;
+    @Inject private RetroItemOverlay retroItems;
+    @Inject private EquipmentPreview equipmentPreview;
 
     @Inject private ScreenFade screenFade;
 
@@ -103,14 +107,15 @@ public class NpcSnapPlugin extends Plugin
     @Inject private SpritePngExporter exporter;
 
     @Override protected void startUp(){
-        migrateQuality();
-        SpriteShadowMigration.migrate(configManager);
+        migrateSettings();
         warning.reset();
         gpuPlugin = pluginManager.getPlugins().stream().filter(GpuPlugin.class::isInstance).findFirst().orElse(null);
         active = false;
         scheduleChangelog();
         migrateOverheads();
         exporter.start();
+        retroItems.grid.enabled = pluginManager.getPlugins().stream().filter(InventoryGridPlugin.class::isInstance)
+            .anyMatch(pluginManager::isPluginActive);
         lifecycleGeneration++;
         started = true;
         whenStarted(() -> {
@@ -151,12 +156,18 @@ public class NpcSnapPlugin extends Plugin
         warning.reset();
         billboards.setActive(true);
         seedPending = client.getGameState() == LOGGED_IN;
-        if(seedPending) xpGuard.onLoggedIn();
+        if(seedPending) skills.onLoggedIn();
         scheduleChangelog();
         overlayManager.add(billboards);
-        screenFade.observers().forEach(overlayManager::add);
+        itemOverlays().forEach(overlayManager::add);
+        overlayManager.add(screenFade);
         renderCallbackManager.register(this);
         if(client.getGameState() == LOGGED_IN) eventBus.post(retroModels.request());
+    }
+
+    private List<Overlay> itemOverlays(){
+        return List.of(retroItems, retroItems.dragOverlay, retroItems.grid.before, retroItems.grid.after,
+            retroItems.bankTabOverlay, equipmentPreview);
     }
 
     private void deactivateFeatures(){
@@ -169,9 +180,14 @@ public class NpcSnapPlugin extends Plugin
         cleanupStep("scene visibility", sceneVisibility::stop);
         cleanupStep("render callback", () -> renderCallbackManager.unregister(this));
         cleanupStep("billboard overlay", () -> overlayManager.remove(billboards));
+        cleanupStep("retro item icons", () -> {
+            itemOverlays().forEach(overlayManager::remove);
+            clientThread.invoke(equipmentPreview::clear);
+            clientThread.invoke(retroItems::clear);
+        });
         cleanupStep("screen fade", () -> {
             screenFade.reset();
-            screenFade.observers().forEach(overlayManager::remove);
+            overlayManager.remove(screenFade);
         });
         cleanupStep("ground item state", this::clearGroundItems);
         cleanupStep("tile object state", billboards::clearTileObjects);
@@ -181,7 +197,7 @@ public class NpcSnapPlugin extends Plugin
         cleanupStep("skilling state", skills::clear);
         callbacks = null;
         seedPending = false;
-        xpGuard.onLoggedOut();
+        skills.onLoggedOut();
         changelogTicks = 0;
         warning.reset();
     }
@@ -189,6 +205,18 @@ public class NpcSnapPlugin extends Plugin
     private void scheduleChangelog(){
         changelog.requestCheck();
         changelogTicks = client.getGameState() == LOGGED_IN ? CHANGELOG_LOGIN_DELAY_TICKS : 0;
+    }
+
+    private void migrateSettings(){
+        migrateQuality();
+        // Discard obsolete experimental enum names and boolean outlines once.
+        String rotation = configManager.getConfiguration(CONFIG_GROUP, "retroItemRotation");
+        if(rotation != null && !rotation.equals("ORIGINAL") && !rotation.equals("ADAPTIVE"))
+            configManager.unsetConfiguration(CONFIG_GROUP, "retroItemRotation");
+        String outline = configManager.getConfiguration(CONFIG_GROUP, "retroItemOutline");
+        if(outline != null && !outline.matches("-?[0-9]+"))
+            configManager.unsetConfiguration(CONFIG_GROUP, "retroItemOutline");
+        SpriteShadowMigration.migrate(configManager);
     }
 
     private void migrateQuality(){
@@ -233,7 +261,9 @@ public class NpcSnapPlugin extends Plugin
         if(!active) return;
 
         sceneVisibility.beginFrame();
+        retroItems.beginFrame();
         billboards.beginFrame();
+        equipmentPreview.prepare(billboards);
         ensureCallbacks().beginFrame();
 
         if(client.getGameState() != LOGGED_IN){
@@ -274,7 +304,7 @@ public class NpcSnapPlugin extends Plugin
 
     @Subscribe public void onStatChanged(StatChanged statChanged){
         if(!active) return;
-        if(xpGuard.shouldIgnore(statChanged, client.getGameState(), skills)){
+        if(skills.ignoreLoginDrop(statChanged, client.getGameState())){
             skills.seedXp(statChanged.getSkill(), statChanged.getXp());
             return;
         }
@@ -306,7 +336,7 @@ public class NpcSnapPlugin extends Plugin
                     ColorUtil.wrapWithColorTag("2DScape", Color.RED), ColorUtil.wrapWithColorTag(message, Color.RED), null),
                 version -> configManager.setConfiguration(CONFIG_GROUP, NpcSnapChangelog.LAST_SEEN_VERSION_KEY, version));
         }
-        xpGuard.advanceTick();
+        skills.advanceTick();
         if(warning.shouldWarn(
             client.getGameState() == LOGGED_IN,
             client.getDrawCallbacks() != null)){
@@ -324,19 +354,18 @@ public class NpcSnapPlugin extends Plugin
         billboards.retroProjectiles.clear();
         screenFade.reset();
         clearGroundItems();
+        skills.clear();
         if(gameStateChanged.getGameState() == LOGGED_IN){
             changelog.requestCheck();
             changelogTicks = CHANGELOG_LOGIN_DELAY_TICKS;
-            skills.clear();
             seedPending = true;
-            xpGuard.onLoggedIn();
+            skills.onLoggedIn();
             billboards.clearTextureCache();
         } else {
             retroModels.resetScene(null);
             changelogTicks = 0;
-            skills.clear();
             seedPending = false;
-            xpGuard.onLoggedOut();
+            skills.onLoggedOut();
             billboards.clearInteractionState();
         }
         syncSafety();
@@ -353,15 +382,16 @@ public class NpcSnapPlugin extends Plugin
     }
 
     @Subscribe public void onProfileChanged(ProfileChanged profileChanged){
-        migrateQuality();
-        SpriteShadowMigration.migrate(configManager);
+        migrateSettings();
         changelog.requestCheck();
         whenStarted(() -> {
-            highlights.onProfileChanged(
-                active && !shouldSuspend() && config.useInteractionHighlight() && config.overrideInteractHighlightOutlines(),
-                config.applyToNpcs(), config.applyToPlayers(), config.applyToGroundItems(), config.applyToObjects());
+            applyHighlights(true);
             applySafetyState();
         });
+    }
+
+    @Subscribe public void onPostItemComposition(PostItemComposition event){
+        if(active) retroItems.definitionLoaded(event.getItemComposition());
     }
 
     @Subscribe public void onClientTick(ClientTick clientTick){ exportTargets.clear(); }
@@ -376,8 +406,15 @@ public class NpcSnapPlugin extends Plugin
             return;
         }
         if(source == null) return;
-        var actor = source.getActor();
         var action = source.getType();
+        if(action == MenuAction.CC_OP || action == MenuAction.CC_OP_LOW_PRIORITY || action == MenuAction.WIDGET_TARGET){
+            var icon = retroItems.exportKey(source.getWidget());
+            if(icon != null && exportTargets.add("icon:" + source.getParam1() + ":" + source.getParam0()))
+                exportEntry(source.getTarget(), "That item icon is no longer available for export.",
+                    () -> retroItems.captureExport(icon));
+            return;
+        }
+        var actor = source.getActor();
         boolean item = HoverTargets.isGroundItemAction(action);
         if(actor == null && !item && !HoverTargets.isObjectAction(action) && action != MenuAction.EXAMINE_OBJECT) return;
 
@@ -419,6 +456,7 @@ public class NpcSnapPlugin extends Plugin
     @Subscribe public void onMenuOptionClicked(MenuOptionClicked menuOptionClicked){
         if(!active) return;
         var entry = menuOptionClicked.getMenuEntry();
+        retroItems.traceClick(entry);
         billboards.noteInteraction(entry, menuOptionClicked.isItemOp());
     }
 
@@ -509,6 +547,10 @@ public class NpcSnapPlugin extends Plugin
     }
 
     @Subscribe public void onConfigChanged(ConfigChanged configChanged){
+        if(net.runelite.client.plugins.inventorytags.InventoryTagsConfig.GROUP.equals(configChanged.getGroup())){
+            if(active) clientThread.invoke(retroItems::clear);
+            return;
+        }
         if(highlights.isHighlightSetting(configChanged)){
             whenStarted(() -> handleInteractHighlightSettings(configChanged));
             return;
@@ -544,14 +586,13 @@ public class NpcSnapPlugin extends Plugin
         configManager.setConfiguration(CONFIG_GROUP, OVERRIDE_INTERACT_HIGHLIGHT_KEY, false);
     }
 
-    private void syncHighlights(){ whenStarted(this::applyHighlights); }
+    private void syncHighlights(){ whenStarted(() -> applyHighlights(false)); }
 
-    private void applyHighlights(){
-        highlights.synchronize(
-            active && !shouldSuspend() && config.useInteractionHighlight() && config.overrideInteractHighlightOutlines(),
-            config.applyToNpcs(),
-            config.applyToPlayers(), config.applyToGroundItems(),
-            config.applyToObjects());
+    private void applyHighlights(boolean profileChanged){
+        boolean requested = active && !shouldSuspend() && config.useInteractionHighlight()
+            && config.overrideInteractHighlightOutlines();
+        highlights.synchronize(profileChanged, requested, config.applyToNpcs(), config.applyToPlayers(),
+            config.applyToGroundItems(), config.applyToObjects());
     }
 
     private void whenStarted(Runnable action){

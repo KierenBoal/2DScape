@@ -322,13 +322,9 @@ public final class RetroModelCompatibility {
     }
 
     private static final class StandInRenderable implements Renderable {
-        @Delegate(types=Renderable.class, excludes=CapturedModel.class)
+        @Delegate(types=Renderable.class)
         private OwnedModel model;
 
         @Override public Model getModel(){ return model; }
-    }
-
-    private interface CapturedModel {
-        Model getModel();
     }
 }

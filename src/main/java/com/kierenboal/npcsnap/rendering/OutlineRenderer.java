@@ -2,20 +2,46 @@ package com.kierenboal.npcsnap.rendering;
 
 import static java.lang.Math.*;
 
+import com.kierenboal.npcsnap.*;
 import java.awt.Color;
 import java.awt.image.*;
 import java.util.Arrays;
 
-@lombok.experimental.UtilityClass
-public class OutlineRenderer {
-    private final byte EXTERIOR = 1, OUTER = 2, INNER = 3;
-    private final double SHADOW_DARKEN_FACTOR = 0.67;
-    private final double HIGHLIGHT_BRIGHTEN_FACTOR = 1.33;
+/** Immutable raster settings shared by scheduling, cache keys and drawing. */
+@lombok.EqualsAndHashCode
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
+public final class OutlineRenderer {
+    private static final byte EXTERIOR = 1, OUTER = 2, INNER = 3;
+    private static final double SHADOW_DARKEN_FACTOR = 0.67, HIGHLIGHT_BRIGHTEN_FACTOR = 1.33;
 
-    public void applyOutline(
-        BufferedImage image, Scratch scratch, boolean highlightOutline, boolean shadowOutline,
-        boolean solidOutline, boolean highlightInline, boolean shadowInline, boolean solidInline,
-        Color solidOutlineColor){
+    public final int bands;
+    public final SpriteShadowType shadowType;
+    private final boolean highlightOutline, shadowOutline, solidOutline, highlightInline, shadowInline, solidInline;
+    private final Color solidOutlineColor;
+
+    public OutlineRenderer(NpcSnapConfig config, int bands){
+        this(bands, config.shadowType(), config.enableBillboardHighlightOutline(),
+            config.enableBillboardShadowOutline(), config.enableBillboardSpriteOutline(),
+            config.enableBillboardHighlightInline(), config.enableBillboardShadowInline(),
+            config.enableBillboardSpriteInline(), config.billboardSpriteOutlineColor());
+    }
+
+    public int padding(){
+        return highlightOutline || shadowOutline || solidOutline || shadowType != SpriteShadowType.OFF ? 1 : 0;
+    }
+
+    public int captureHash(int lightBoost, int quality){
+        int hash = 31*bands + shadowType.ordinal() + lightBoost;
+        hash = 31*hash + quality;
+        hash = 31*hash + solidOutlineColor.getRGB();
+        hash = 31*hash + padding();
+        for(boolean flag : new boolean[]{highlightOutline, shadowOutline, solidOutline,
+            shadowType != SpriteShadowType.OFF, highlightInline, shadowInline, solidInline})
+            hash = 31*hash + (flag ? 1 : 0);
+        return hash;
+    }
+
+    public void applyOutline(BufferedImage image, Scratch scratch){
         int width = image.getWidth(), height = image.getHeight();
         if(width <= 0 || height <= 0 || (!highlightOutline && !shadowOutline && !solidOutline && !highlightInline && !shadowInline && !solidInline))
             return;
@@ -91,7 +117,7 @@ public class OutlineRenderer {
         }
     }
 
-    private int shadeNeighbors(int[] pixels, int width, int height, int index, double factor){
+    private static int shadeNeighbors(int[] pixels, int width, int height, int index, double factor){
         int x = index%width, y = index/width;
         int alpha = 0, red = 0, green = 0, blue = 0, count = 0;
         for(int row=max(0, y-1); row<=min(height-1, y+1); row++){
@@ -112,7 +138,7 @@ public class OutlineRenderer {
     }
 
     // Round the mean to a byte before scaling, as in the original two-pass blend.
-    private int shade(int sum, int count, double factor){
+    private static int shade(int sum, int count, double factor){
         int mean = (sum + count/2)/count;
         return min(255, (int)round(mean*factor));
     }

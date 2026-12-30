@@ -77,7 +77,7 @@ public class SkillingActivityTrackerTest
 		tracker.seedXp(Skill.WOODCUTTING, 100);
 		tracker.recordXp(Skill.WOODCUTTING, 125, 1_000L, 10_000L);
 		tracker.recordXp(Skill.WOODCUTTING, 150, 5_000L, 10_000L);
-		assertEquals(1f, tracker.animation().skillAlpha(Skill.WOODCUTTING, 5_000L), 0f);
+		assertEquals(1f, tracker.skillAlpha(Skill.WOODCUTTING, 5_000L), 0f);
 		assertTrue(tracker.getAnimatedSkills(14_999L).contains(Skill.WOODCUTTING));
 
 	}

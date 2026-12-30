@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap;
 
+import com.kierenboal.npcsnap.rendering.OutlineRenderer;
 import com.kierenboal.npcsnap.rendering.SpriteBrightness;
 import com.kierenboal.npcsnap.rendering.SpriteAngles;
 import com.kierenboal.npcsnap.rendering.CanvasPoint;
@@ -114,7 +115,7 @@ public class NpcBillboardFlightTest
 
 		private CachedBillboard cache(RenderRequest captured, Rectangle bounds, float lowestY)
 		{
-			SpriteCacheKey key = SpriteCacheKey.create(captured, config, 0, 0, 0, 0, 0, SpriteBrightness.configuredLightBoostPercent(config, captured.model));
+			SpriteCacheKey key = SpriteCacheKey.create(captured, new OutlineRenderer(config, 0), 0, 0, 0, 0, SpriteBrightness.configuredLightBoostPercent(config, captured.model));
 			SpriteCapture image = new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null);
 			return new CachedBillboard(key, bounds, bounds, image, 0, null, lowestY);
 		}

@@ -13,6 +13,11 @@ public class UpdateScheduler {
                 && ((DynamicObject) part.renderable).getAnimation() != null)
                 return true;
         }
+        // Avoid fetching mutable models at all if an animation already sets the cadence.
+        for(var part : parts){
+            var model = part == null ? null : RenderablePart.model(part.renderable);
+            if(model != null && model.getFaceTextures() != null) return true;
+        }
         return false;
     }
 

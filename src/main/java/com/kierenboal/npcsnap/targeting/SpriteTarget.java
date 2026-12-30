@@ -23,7 +23,7 @@ public final class SpriteTarget {
 
     private SpriteTarget(TargetType type, ObjectClassification classifiedType, Renderable entity,
         Actor parentActor, ObjectObservation observed, TrackedGroundItem groundItem, double depth,
-        LocalPoint point, int plane, TargetKey targetKey){
+        LocalPoint point, int plane){
         this.type = type;
         this.classifiedType = classifiedType;
         this.renderable = entity;
@@ -34,32 +34,31 @@ public final class SpriteTarget {
         this.depth = depth;
         this.renderPriority = ObjectClassifier.renderPriority(classifiedType);
         this.priorityGroup = priorityGroup(point, plane, renderPriority);
-        this.targetKey = targetKey;
+        this.targetKey = TargetKey.forTarget(type, entity, parentActor, this.tileObject, point, plane);
     }
 
     public static SpriteTarget forRenderable(TargetType type, ObjectClassification classifiedType,
         Renderable entity, double depth, LocalPoint point, int plane){
-        return new SpriteTarget(type, classifiedType, entity, null, null, null, depth, point, plane,
-            TargetKey.forRenderable(type, entity, point, plane));
+        return new SpriteTarget(type, classifiedType, entity, null, null, null, depth, point, plane);
     }
 
     public static SpriteTarget forActorSpotAnim(ActorSpotAnim actorSpotAnim, Actor actor, double depth){
         var point = actor.getLocalLocation();
         int plane = actor.getWorldView().getPlane();
         return new SpriteTarget(TargetType.ACTOR_SPOT_ANIM, ObjectClassification.EFFECT, actorSpotAnim,
-            actor, null, null, depth, point, plane, TargetKey.forActorSpotAnim(actorSpotAnim, actor, point, plane));
+            actor, null, null, depth, point, plane);
     }
 
     public static SpriteTarget forGroundItem(TileItem item, TrackedGroundItem groundItem, double depth){
         return new SpriteTarget(TargetType.GROUND_ITEM, ObjectClassification.GROUND_ITEM, item, null,
-            null, groundItem, depth, groundItem.localPoint, groundItem.plane, TargetKey.forGroundItem(item, groundItem));
+            null, groundItem, depth, groundItem.localPoint, groundItem.plane);
     }
 
     public static SpriteTarget forTileObject(ObjectObservation observed, double depth){
         var point = firstLocalPoint(observed);
         int plane = observed.parts.isEmpty() ? -1 : observed.parts.get(0).plane;
         return new SpriteTarget(TargetType.TILE_OBJECT, observed.classifiedType, null, null, observed,
-            null, depth, point, plane, TargetKey.forTileObject(observed.tileObject, point, plane));
+            null, depth, point, plane);
     }
 
     public List<RenderablePart> parts(){
