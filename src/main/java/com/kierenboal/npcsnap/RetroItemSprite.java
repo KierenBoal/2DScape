@@ -15,7 +15,7 @@ final class RetroItemSprite {
     private final int width, height;
     private final int[] original, reduced, display, background;
     private final boolean[] label;
-    private final BitSet reducedRim, displayRim;
+    private final BitSet reducedRim, displayRim, reducedTag, displayTag;
     private final int[] probes, edges;
     RetroItemSprite selected;
     private RetroItemSprite scaled;
@@ -23,7 +23,8 @@ final class RetroItemSprite {
     private boolean nativeShape;
     private int tagColor;
     private int tagFill;
-    private int[] tinted;
+    private int[] fillMask;
+    private boolean selectedShape;
     private BufferedImage preview;
     String paintResult;
     int matched, visiblePixels;
@@ -33,11 +34,15 @@ final class RetroItemSprite {
         tagColor = color;
     }
 
+    boolean hasTag(){ return tagOutline != null || tagFill != 0; }
+
     void setTagFill(int fill){
+        setTagFill(fill, original);
+    }
+
+    void setTagFill(int fill, int[] mask){
         tagFill = fill;
-        tinted = new int[original.length];
-        for(int i=0; i<original.length; i++)
-            if(original[i] != 0) tinted[i] = over(fill, original[i]);
+        fillMask = mask;
     }
 
     private static boolean decoration(int pixel){
@@ -85,12 +90,6 @@ final class RetroItemSprite {
                 if(labelled != null) labelled[i] = pixels[i];
             }
         }
-    }
-
-    static int artworkArea(int[] pixels){
-        int count = 0;
-        for(int pixel : pixels) if(pixel != 0 && !decoration(pixel)) count++;
-        return count;
     }
 
     // Compare the final raster with the unlabelled icon. Model-space scores
@@ -163,7 +162,13 @@ final class RetroItemSprite {
         nativeShape = display == reduced && quality == 100 && paper == null && hasBorder && Color.BLACK.equals(outline);
         reducedRim = nativeShape ? restoreNativeEdges() : outline(reduced, outline);
         displayRim = display == reduced ? reducedRim : outline(display, outline);
-        if(!nativeShape) shadow(reduced, width);
+        reducedTag = outline.getAlpha() == 0 ? reducedRim : tagRing(reduced, reducedRim);
+        displayTag = display == reduced ? reducedTag
+            : outline.getAlpha() == 0 ? displayRim : tagRing(display, displayRim);
+        if(nativeShape){
+            for(int i=0; i<original.length; i++)
+                if((original[i] & RGB) == SpritePixels.DEFAULT_SHADOW_COLOR) reduced[i] = 0xff333333;
+        } else shadow(reduced, width);
         if(display != reduced) shadow(display, width);
         // Paper is part of the exported icon. The on-screen mask leaves it to the client.
         if(paper != null) for(int i=0; i<paper.length; i++)
@@ -180,8 +185,6 @@ final class RetroItemSprite {
             if((original[i] & RGB) == 1){
                 rim.set(i);
                 reduced[i] = 0xff000000;
-            } else if((original[i] & RGB) == SpritePixels.DEFAULT_SHADOW_COLOR){
-                reduced[i] = 0xff333333;
             }
         }
         return rim;
@@ -242,6 +245,18 @@ final class RetroItemSprite {
         return rim;
     }
 
+    // Tags and Use share the outer ring, built before the drop shadow is added.
+    private BitSet tagRing(int[] art, BitSet rim){
+        BitSet ring = new BitSet(art.length);
+        for(int i=rim.nextSetBit(0); i>=0; i=rim.nextSetBit(i+1)){
+            if(i%width > 0 && art[i-1] == 0) ring.set(i-1);
+            if(i%width < width-1 && art[i+1] == 0) ring.set(i+1);
+            if(i >= width && art[i-width] == 0) ring.set(i-width);
+            if(i+width < art.length && art[i+width] == 0) ring.set(i+width);
+        }
+        return ring;
+    }
+
     private static int[] selectedRim(int[] art, BitSet rim){
         int[] result = art.clone();
         for(int i=rim.nextSetBit(0); i>=0; i=rim.nextSetBit(i+1)) result[i] = 0xffffffff;
@@ -251,12 +266,15 @@ final class RetroItemSprite {
     private RetroItemSprite(RetroItemSprite base, int[] selectedPixels){
         width = base.width;
         height = base.height;
+        selectedShape = true;
         original = selectedPixels.clone();
         label = base.label;
         reducedRim = base.reducedRim;
         displayRim = base.displayRim;
-        reduced = selectedRim(base.reduced, reducedRim);
-        display = base.display == base.reduced ? reduced : selectedRim(base.display, displayRim);
+        reducedTag = base.reducedTag;
+        displayTag = base.displayTag;
+        reduced = selectedRim(base.reduced, reducedTag);
+        display = base.display == base.reduced ? reduced : selectedRim(base.display, displayTag);
         probes = samples();
         background = backgroundSamples();
         edges = dragEdges();
@@ -269,16 +287,23 @@ final class RetroItemSprite {
     private RetroItemSprite(RetroItemSprite base, int width, int height){
         this.width = width;
         this.height = height;
+        selectedShape = base.selectedShape;
         original = new int[width*height];
         reduced = new int[original.length];
         display = new int[original.length];
         label = new boolean[original.length];
         reducedRim = new BitSet();
         displayRim = new BitSet();
+        reducedTag = new BitSet();
+        displayTag = new BitSet();
         int stepX = (base.width << 16)/width, stepY = (base.height << 16)/height;
         for(int y=0; y<height; y++) for(int x=0; x<width; x++){
             int source = ((y*stepY) >>> 16)*base.width+((x*stepX) >>> 16);
             int target = y*width+x;
+            if(base.reducedRim.get(source)) reducedRim.set(target);
+            if(base.displayRim.get(source)) displayRim.set(target);
+            if(base.reducedTag.get(source)) reducedTag.set(target);
+            if(base.displayTag.get(source)) displayTag.set(target);
             original[target] = base.original[source];
             reduced[target] = base.reduced[source];
             display[target] = base.display[source];
@@ -288,6 +313,8 @@ final class RetroItemSprite {
         background = backgroundSamples();
         edges = dragEdges();
     }
+
+    int pixelCount(){ return original.length; }
 
     boolean fits(Rectangle bounds){ return bounds.width == width && bounds.height == height; }
 
@@ -371,7 +398,7 @@ final class RetroItemSprite {
         Arrays.fill(indices, -1);
         for(int i=0; i<indices.length; i++){
             if(original[i] == 0 || label[i]) continue;
-            indices[i] = findSample(i, 0, 0, null, null);
+            indices[i] = findSample(i, 0, 0, null);
             // A wide item can touch all four sides at a crossing. Try the clear corners too.
             if(indices[i] < 0){
                 int x = i%width, y = i/width;
@@ -396,21 +423,21 @@ final class RetroItemSprite {
     private int visibleSample(int i, int x, int y, Rectangle clip){
         int sample = background[i];
         if(sample < 0 || clip == null || clip.contains(x+sample%width, y+sample/width)) return sample;
-        return findSample(i, x, y, clip, null);
+        return findSample(i, x, y, clip);
     }
 
-    private boolean clearSample(int i, int x, int y, Rectangle clip, int[] tag){
-        return empty(i) && (tag == null || tag[i] == 0)
+    private boolean clearSample(int i, int x, int y, Rectangle clip){
+        return empty(i)
             && (clip == null || clip.contains(x+i%width, y+i/width));
     }
 
-    private int findSample(int i, int x, int y, Rectangle clip, int[] tag){
+    private int findSample(int i, int x, int y, Rectangle clip){
         int col = i%width, row = i/width;
         for(int d=1; d<max(width, height); d++){
-            if(col>=d && clearSample(i-d, x, y, clip, tag)) return i-d;
-            if(col+d<width && clearSample(i+d, x, y, clip, tag)) return i+d;
-            if(row>=d && clearSample(i-d*width, x, y, clip, tag)) return i-d*width;
-            if(row+d<height && clearSample(i+d*width, x, y, clip, tag)) return i+d*width;
+            if(col>=d && clearSample(i-d, x, y, clip)) return i-d;
+            if(col+d<width && clearSample(i+d, x, y, clip)) return i+d;
+            if(row>=d && clearSample(i-d*width, x, y, clip)) return i-d*width;
+            if(row+d<height && clearSample(i+d*width, x, y, clip)) return i+d*width;
         }
         return -1;
     }
@@ -449,12 +476,17 @@ final class RetroItemSprite {
 
     boolean paintTranslucent(int[] frame, int stride, Rectangle bounds, Rectangle clip, int[] scratch,
         boolean gpu, int transparency, Blend blend){
+        return paintTranslucent(frame, stride, bounds, clip, scratch, gpu, transparency, blend, null);
+    }
+
+    boolean paintTranslucent(int[] frame, int stride, Rectangle bounds, Rectangle clip, int[] scratch,
+        boolean gpu, int transparency, Blend blend, TagSnapshot tag){
         boolean uncertainBlend = blend == Blend.PRESSED, placeholder = blend == Blend.PLACEHOLDER;
         boolean bankDrag = blend == Blend.BANK_DRAG;
         if(stride <= 0 || probes.length == 0) return false;
         // A press, drag or bank placeholder can have a different blend from an idle item.
         if(score(frame, stride, bounds.x, bounds.y, null) == probes.length){
-            paint(frame, stride, bounds, clip, Paint.NORMAL, scratch);
+            paint(frame, stride, bounds, clip, Paint.NORMAL, scratch, tag);
             return true;
         }
         int best = Integer.MIN_VALUE, x = bounds.x, y = bounds.y;
@@ -467,7 +499,7 @@ final class RetroItemSprite {
         for(int dy=-2; !placeholder && !bankDrag && dy<=2; dy++) for(int dx=-2; dx<=2; dx++){
             int left = bounds.x+dx, top = bounds.y+dy;
             if(score(frame, stride, left, top, null) == probes.length){
-                paint(frame, stride, new Rectangle(left, top, width, height), clip, Paint.NORMAL, scratch);
+                paint(frame, stride, new Rectangle(left, top, width, height), clip, Paint.NORMAL, scratch, tag);
                 return true;
             }
             for(int delta=uncertainBlend ? -64 : 0; delta<=(uncertainBlend ? 64 : 0); delta+=16){
@@ -499,7 +531,7 @@ final class RetroItemSprite {
         for(int i=0; i<original.length; i++){
             if(label[i]) continue;
             int index = frameIndex(frame, stride, x, y, i, clip);
-            if(index < 0) continue;
+            if(index < 0 || (tag != null && tag.covered(index, stride))) continue;
             int old = original[i], next = display[i];
             if(old == 0 && next == 0) continue;
             int pixel = frame[index];
@@ -525,6 +557,7 @@ final class RetroItemSprite {
             }
             frame[index] = gpu && alpha <= 1 ? 0 : result;
         }
+        if(tag != null) tag.apply(this, frame, stride, x, y, clip, true);
         return true;
     }
 
@@ -564,16 +597,21 @@ final class RetroItemSprite {
         return combined << 24 | SpriteColors.mixRgb(pixel, behind, alpha);
     }
 
-    enum Paint { NORMAL, TAGGED, PARTIAL }
+    enum Paint { NORMAL, PARTIAL, CLIPPED_BANK }
 
     void paint(int[] frame, int stride, Rectangle bounds, Rectangle clip, Paint mode, int[] scratch){
+        paint(frame, stride, bounds, clip, mode, scratch, null);
+    }
+
+    void paint(int[] frame, int stride, Rectangle bounds, Rectangle clip, Paint mode, int[] scratch, TagSnapshot tag){
         if(probes.length == 0 || stride <= 0) return;
         paintResult = "no match";
         matched = visiblePixels = 0;
-        boolean tagged = !nativeShape && mode == Paint.TAGGED && removeNativeTag(frame, stride, bounds, clip);
-        boolean filled = mode == Paint.TAGGED && removeNativeFill(frame, stride, bounds, clip);
         int x = bounds.x, y = bounds.y;
-        int best = score(frame, stride, x, y, clip);
+        // The bank supplies a fixed origin. Searching nearby rows can shift a thin
+        // slice, and the last visible row may contain only the replacement artwork.
+        boolean fixed = mode == Paint.CLIPPED_BANK;
+        int best = fixed ? probes.length : score(frame, stride, x, y, clip);
         for(int dy=-2; dy<=2 && best<probes.length; dy++) for(int dx=-2; dx<=2; dx++){
             int score = score(frame, stride, bounds.x+dx, bounds.y+dy, clip);
             if(score > best){
@@ -582,7 +620,7 @@ final class RetroItemSprite {
                 best = score;
             }
         }
-        if(best == 0 && !tagged) return;
+        if(best == 0) return;
         // Equipment slots can clip the sprite padding or have a few pixels covered
         // by another overlay. Validate the visible artwork, not the whole rectangle.
         boolean replace = mode != Paint.PARTIAL;
@@ -601,7 +639,7 @@ final class RetroItemSprite {
                 visible++;
                 if(((scratch[i]^original[i]) & RGB) != 0) changed++;
             }
-            replace = visible > 0 && changed*4 <= visible;
+            replace = (fixed || visible > 0) && changed*4 <= visible;
             matched = visible-changed;
             visiblePixels = visible;
         }
@@ -613,11 +651,8 @@ final class RetroItemSprite {
                 int i = row*width+col, px = x+col;
                 if(label[i] || px<0 || px>=stride || (clip != null && !clip.contains(px, py))) continue;
                 int target = py*stride+px;
-                // At native size the tag already follows the correct silhouette.
-                if(nativeShape && mode == Paint.TAGGED && tagOutline != null && tagOutline[i] >>> 24 == 255
-                    && ((frame[target]^tagOutline[i]) & RGB) == 0) continue;
+                if(tag != null && tag.covered(target, stride)) continue;
                 int old = original[i], pixel = replace ? display[i] : reduced[i];
-                if(filled && pixel != 0) pixel = over(tagFill, pixel);
                 if(replace){
                     if(old == 0 && pixel == 0) continue;
                     if(old != 0 && !decoration(old) && ((scratch[i]^old) & RGB) != 0) continue;
@@ -631,69 +666,101 @@ final class RetroItemSprite {
                 }
             }
         }
-        if(tagged){
-            BitSet rim = replace ? displayRim : reducedRim;
-            for(int i=rim.nextSetBit(0); i>=0; i=rim.nextSetBit(i+1)){
-                int target = frameIndex(frame, stride, x, y, i, clip);
-                if(!label[i] && target >= 0) frame[target] = over(tagColor, frame[target]);
-            }
-        }
+        if(tag != null) tag.apply(this, frame, stride, x, y, clip, replace);
     }
 
-    // Inventory Tags draws over the original sprite before our exact RGB probes.
-    // Require visible evidence of fill, since the same cache also serves untagged widgets.
-    private boolean removeNativeFill(int[] frame, int stride, Rectangle bounds, Rectangle clip){
-        if(tinted == null) return false;
-        int expected = 0, matches = 0, changed = 0;
-        for(int i=0; i<original.length; i++){
-            if(original[i] == 0 || label[i] || decoration(original[i])) continue;
-            int target = frameIndex(frame, stride, bounds.x, bounds.y, i, clip);
-            if(target < 0) continue;
-            expected++;
-            if(matchesFill(frame[target], tinted[i])){
-                matches++;
-                if(((frame[target]^original[i]) & RGB) != 0) changed++;
+    // A snapshot belongs to a single WidgetItem draw. Its input coordinates are
+    // independent of the final sprite's origin, size and press/selection state.
+    static final class TagSnapshot {
+        private RetroItemSprite source;
+        private int[] before = new int[0], painted = new int[0];
+        private final BitSet changed = new BitSet();
+        private final BitSet covered = new BitSet();
+        private Rectangle clip;
+        private int x, y, fill, outline;
+        private boolean applied;
+
+        void capture(RetroItemSprite sprite, int[] frame, int stride, Rectangle bounds, Rectangle clip){
+            source = sprite;
+            this.clip = clip;
+            x = bounds.x;
+            y = bounds.y;
+            applied = false;
+            changed.clear();
+            covered.clear();
+            fill = outline = 0;
+            if(before.length < sprite.original.length){
+                before = new int[sprite.original.length];
+                painted = new int[before.length];
+            }
+            for(int i=0; i<sprite.original.length; i++){
+                int index = sprite.frameIndex(frame, stride, x, y, i, clip);
+                if(index >= 0) before[i] = frame[index];
             }
         }
-        if(changed == 0 || matches*4 < expected*3) return false;
-        for(int i=0; i<original.length; i++){
-            if(original[i] == 0 || label[i]) continue;
-            int target = frameIndex(frame, stride, bounds.x, bounds.y, i, clip);
-            if(target >= 0 && matchesFill(frame[target], tinted[i]))
-                frame[target] = frame[target] & ~RGB | original[i] & RGB;
-        }
-        return true;
-    }
 
-    // Java2D can round the source and destination channels separately.
-    private static boolean matchesFill(int actual, int expected){
-        for(int shift=0; shift<24; shift+=8)
-            if(abs((actual >>> shift & 255)-(expected >>> shift & 255)) > 1) return false;
-        return true;
-    }
-
-    private boolean removeNativeTag(int[] frame, int stride, Rectangle bounds, Rectangle clip){
-        int x = bounds.x, y = bounds.y;
-        if(tagOutline == null || x<0 || y<0 || x+width>stride || y+height>frame.length/stride ||
-            (clip != null && !clip.contains(x, y, width, height))) return false;
-        int expected = 0, matched = 0;
-        for(int i=0; i<tagOutline.length; i++){
-            if(tagOutline[i] >>> 24 != 255 || label[i]) continue;
-            expected++;
-            if(((frame[(y+i/width)*stride+x+i%width]^tagOutline[i]) & RGB) == 0) matched++;
-        }
-        if(matched == 0 || matched*4 < expected*3) return false;
-        for(int i=0; i<tagOutline.length; i++){
-            if(tagOutline[i] >>> 24 != 255 || label[i]) continue;
-            int target = (y+i/width)*stride+x+i%width;
-            if(((frame[target]^tagOutline[i]) & RGB) != 0) continue;
-            if(original[i] != 0){
-                frame[target] = frame[target] & ~RGB | original[i] & RGB;
-                continue;
+        // Restore only confirmed tag changes. Saved settings alone do not mean
+        // that Inventory Tags is enabled or that it drew in this interface.
+        boolean restore(int[] frame, int stride){
+            for(int i=0; i<source.original.length; i++){
+                int index = source.frameIndex(frame, stride, x, y, i, clip);
+                if(index < 0 || frame[index] == before[i]) continue;
+                int edge = source.tagOutline == null ? 0 : source.tagOutline[i];
+                int tint = source.fillMask != null && source.fillMask[i] != 0 ? source.tagFill : 0;
+                int expected = over(tint, over(edge, before[i]));
+                if((edge == 0 && tint == 0) || !matches(frame[index], expected)){
+                    covered.set(i);
+                    continue;
+                }
+                if(edge != 0) outline = source.tagColor;
+                if(tint != 0) fill = tint;
+                painted[i] = frame[index];
+                changed.set(i);
+                frame[index] = before[i];
             }
-            int source = findSample(i, x, y, null, tagOutline);
-            if(source >= 0) frame[target] = frame[(y+source/width)*stride+x+source%width];
+            return !changed.isEmpty();
         }
-        return true;
+
+        // A tooltip or another overlay may already cover part of the slot.
+        boolean covered(int index, int stride){
+            if(covered.isEmpty()) return false;
+            int col = index%stride-x, row = index/stride-y;
+            return col >= 0 && col < source.width && row >= 0 && row < source.height
+                && covered.get(row*source.width+col);
+        }
+
+        // Java2D can round the source and destination channels separately.
+        private static boolean matches(int actual, int expected){
+            for(int shift=0; shift<24; shift+=8)
+                if(abs((actual >>> shift & 255)-(expected >>> shift & 255)) > 1) return false;
+            return true;
+        }
+
+        void apply(RetroItemSprite sprite, int[] frame, int stride, int left, int top, Rectangle clip, boolean replace){
+            applied = true;
+            BitSet rim = replace ? sprite.displayRim : sprite.reducedRim;
+            BitSet ring = replace ? sprite.displayTag : sprite.reducedTag;
+            int[] art = replace ? sprite.display : sprite.reduced;
+            for(int i=0; i<art.length; i++){
+                if(sprite.label[i]) continue;
+                int index = sprite.frameIndex(frame, stride, left, top, i, clip);
+                if(index < 0 || covered(index, stride)) continue;
+                boolean edge = sprite.nativeShape && sprite == source && source.tagOutline != null
+                    ? source.tagOutline[i] != 0 : ring.get(i);
+                if(sprite.selectedShape && (edge || rim.get(i))) continue;
+                if(outline != 0 && !edge && rim.get(i)) continue;
+                if(edge && outline != 0) frame[index] = over(outline, frame[index]);
+                else if(art[i] != 0 && fill != 0) frame[index] = over(fill, frame[index]);
+            }
+        }
+
+        // When a sprite cannot be matched, leave the original tag intact.
+        void finish(int[] frame, int stride){
+            if(applied) return;
+            for(int i=changed.nextSetBit(0); i>=0; i=changed.nextSetBit(i+1)){
+                int index = source.frameIndex(frame, stride, x, y, i, clip);
+                if(index >= 0 && frame[index] == before[i]) frame[index] = painted[i];
+            }
+        }
     }
 }

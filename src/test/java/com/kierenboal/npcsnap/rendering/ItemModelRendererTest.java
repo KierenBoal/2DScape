@@ -8,6 +8,30 @@ import static org.junit.Assert.*;
 import static com.kierenboal.npcsnap.rendering.ItemModelRenderer.View.*;
 
 public class ItemModelRendererTest {
+    @Test public void adaptiveSizesTheVisibleSilhouetteWithoutCountingInvisibleVertices(){
+        int[] pixels = new int[36*32];
+        pixels[0] = 0x02000000;
+        pixels[3*36+9] = pixels[28*36+26] = 0xff000000;
+        Rectangle visible = ItemModelRenderer.visibleBounds(pixels, 36);
+        assertEquals(new Rectangle(9, 3, 18, 26), visible);
+        float[] x = {9, 27, 100}, y = {3, 29, 100};
+        assertTrue(ItemModelRenderer.fitVisible(x, y, visible, new Rectangle(8, 1, 20, 30), 36, 32));
+        assertEquals(30, y[1]-y[0], .001);
+        assertEquals(18*30/26d, x[1]-x[0], .001);
+        assertEquals(18, (x[0]+x[1])/2, .001);
+        assertEquals(1, y[0], .001);
+    }
+
+    @Test public void adaptiveKeepsSmallItemsSmallAndAllowsBroaderFaces(){
+        float[] x = {12, 24}, y = {10, 22};
+        assertFalse(ItemModelRenderer.fitVisible(x, y, new Rectangle(12, 10, 12, 12),
+            new Rectangle(14, 10, 8, 12), 36, 32));
+        assertFalse(ItemModelRenderer.fitVisible(x, y, new Rectangle(), new Rectangle(10, 10), 36, 32));
+        assertTrue(ItemModelRenderer.fitVisible(x, y, new Rectangle(12, 10, 12, 12),
+            new Rectangle(1, 10, 34, 8), 36, 32));
+        assertEquals(30, y[1]-y[0], .001);
+    }
+
     @Test public void adaptivePrefersASubtleTurnUnlessItHidesTheFace(){
         float[] x = {-1, 0, 1}, y = {0, 2, 0}, z = new float[3];
         for(int yaw : new int[]{50, 480}){

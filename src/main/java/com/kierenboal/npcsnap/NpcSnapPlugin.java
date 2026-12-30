@@ -159,6 +159,7 @@ public class NpcSnapPlugin extends Plugin
         if(seedPending) skills.onLoggedIn();
         scheduleChangelog();
         overlayManager.add(billboards);
+        overlayManager.add(billboards.getPerformanceOverlay());
         itemOverlays().forEach(overlayManager::add);
         overlayManager.add(screenFade);
         renderCallbackManager.register(this);
@@ -166,7 +167,7 @@ public class NpcSnapPlugin extends Plugin
     }
 
     private List<Overlay> itemOverlays(){
-        return List.of(retroItems, retroItems.dragOverlay, retroItems.grid.before, retroItems.grid.after,
+        return List.of(retroItems.beforeTags, retroItems, retroItems.dragOverlay, retroItems.grid.before, retroItems.grid.after,
             retroItems.bankTabOverlay, equipmentPreview);
     }
 
@@ -180,6 +181,7 @@ public class NpcSnapPlugin extends Plugin
         cleanupStep("scene visibility", sceneVisibility::stop);
         cleanupStep("render callback", () -> renderCallbackManager.unregister(this));
         cleanupStep("billboard overlay", () -> overlayManager.remove(billboards));
+        cleanupStep("performance overlay", () -> overlayManager.remove(billboards.getPerformanceOverlay()));
         cleanupStep("retro item icons", () -> {
             itemOverlays().forEach(overlayManager::remove);
             clientThread.invoke(equipmentPreview::clear);
@@ -261,8 +263,8 @@ public class NpcSnapPlugin extends Plugin
         if(!active) return;
 
         sceneVisibility.beginFrame();
-        retroItems.beginFrame();
         billboards.beginFrame();
+        retroItems.beginFrame(billboards.getMetrics());
         equipmentPreview.prepare(billboards);
         ensureCallbacks().beginFrame();
 
@@ -388,6 +390,15 @@ public class NpcSnapPlugin extends Plugin
             applyHighlights(true);
             applySafetyState();
         });
+    }
+
+    @Subscribe public void onScriptPostFired(ScriptPostFired event){
+        if(event.getScriptId() == ScriptID.BANKMAIN_FINISHBUILDING) retroItems.invalidateBankRows();
+    }
+
+    @Subscribe public void onWidgetClosed(WidgetClosed event){
+        if(event.getGroupId() == InterfaceID.BANKMAIN || event.getGroupId() == InterfaceID.SHARED_BANK)
+            retroItems.invalidateBankRows();
     }
 
     @Subscribe public void onPostItemComposition(PostItemComposition event){

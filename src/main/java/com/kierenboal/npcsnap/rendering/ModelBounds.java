@@ -50,10 +50,26 @@ public final class ModelBounds {
             : min(vertexCount, min(x.length, min(y.length, z.length)));
         float minX = Float.POSITIVE_INFINITY, minY = minX, minZ = minX;
         float maxX = Float.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
+        float minSum = minX, maxSum = maxX, minDiff = minX, maxDiff = maxX;
+        // HotSpot 21.0.12 C2 crashes compiling the ten Math.min/max reductions
+        // together. Use comparisons and reject NaNs explicitly to keep the same profile checks.
         for(int i=0; i<count; i++){
-            minX = min(minX, x[i]); maxX = max(maxX, x[i]);
-            minY = min(minY, y[i]); maxY = max(maxY, y[i]);
-            minZ = min(minZ, z[i]); maxZ = max(maxZ, z[i]);
+            float vx = x[i], vy = y[i], vz = z[i];
+            if(Float.isNaN(vx) || Float.isNaN(vy) || Float.isNaN(vz)){
+                return new ActorMeasurement(null, true, false, false, false);
+            }
+            if(vx < minX) minX = vx;
+            if(vx > maxX) maxX = vx;
+            if(vy < minY) minY = vy;
+            if(vy > maxY) maxY = vy;
+            if(vz < minZ) minZ = vz;
+            if(vz > maxZ) maxZ = vz;
+            // Diagonal shafts can have an almost square axis-aligned box.
+            float sum = vx + vz, diff = vx - vz;
+            if(sum < minSum) minSum = sum;
+            if(sum > maxSum) maxSum = sum;
+            if(diff < minDiff) minDiff = diff;
+            if(diff > maxDiff) maxDiff = diff;
         }
 
         // The profile uses the original float spans and requires all advertised vertices.
@@ -65,7 +81,12 @@ public final class ModelBounds {
         var bounds = measureBounds ? measuredBounds(box,
             count > 0 ? (double)maxX - minX : 0, count > 0 ? (double)maxY - minY : 0,
             count > 0 ? (double)maxZ - minZ : 0) : null;
-        return new ActorMeasurement(bounds, vertexCount > 0, validProfile, vertical);
+        // A broad footprint can disappear edge-on. Keep narrow shafts and small upright models as-is.
+        double depth = min(maxX - minX, maxZ - minZ);
+        double sumSpan = maxSum - minSum, diffSpan = maxDiff - minDiff;
+        boolean flat = validProfile && count >= 3 && depth > 0 && depth * 4 >= horizontalSpan
+            && min(sumSpan, diffSpan) * 4 >= max(sumSpan, diffSpan) && verticalSpan * 3 <= depth;
+        return new ActorMeasurement(bounds, vertexCount > 0, validProfile, vertical, flat);
     }
 
     private static ModelBounds measuredBounds(AABB box, double spanX, double spanY, double spanZ){
@@ -80,10 +101,11 @@ public final class ModelBounds {
 
     @RequiredArgsConstructor(access=AccessLevel.PRIVATE)
     public static final class ActorMeasurement {
-        private static final ActorMeasurement MISSING = new ActorMeasurement(null, false, false, false);
+        private static final ActorMeasurement MISSING = new ActorMeasurement(null, false, false, false, false);
         public final ModelBounds bounds;
         public final boolean hasModel;
         final boolean validProfile;
         public final boolean supportsVerticalPlane;
+        final boolean flat;
     }
 }

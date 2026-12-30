@@ -13,6 +13,9 @@ import java.awt.image.BufferedImage;
 import java.io.InterruptedIOException;
 import java.util.Arrays;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.widgets.Widget;
+import net.runelite.api.widgets.WidgetType;
 import net.runelite.api.SpritePixels;
 import net.runelite.api.widgets.ItemQuantityMode;
 import org.junit.Test;
@@ -42,6 +45,14 @@ public class RetroItemTest {
         assertEquals(70, RetroItemSprite.modelLight(nativePixels, new int[]{0xffffffff}));
     }
 
+    private static void paintTagged(RetroItemSprite sprite, int[] before, int[] frame, Rectangle slot){
+        var snapshot = new RetroItemSprite.TagSnapshot();
+        snapshot.capture(sprite, before, slot.width, slot, slot);
+        boolean changed = snapshot.restore(frame, slot.width);
+        sprite.paint(frame, slot.width, slot, slot, Paint.NORMAL, new int[frame.length], changed ? snapshot : null);
+        snapshot.finish(frame, slot.width);
+    }
+
     @Test public void inventoryFillFollowsModelOnlyWhereRuneLitePaintedIt(){
         var icon = new RetroItemSprite(3, 3, NATIVE, null, null, HORIZONTAL, 100, 8, 100, Color.BLACK, NEAREST_NEIGHBOR);
         for(int opacity : new int[]{50, 255}){
@@ -49,18 +60,106 @@ public class RetroItemTest {
             icon.setTagFill(fill.getRGB());
             var image = new BufferedImage(3, 3, BufferedImage.TYPE_INT_RGB);
             image.setRGB(0, 0, 3, 3, NATIVE, 0, 3);
+            int[] before = image.getRGB(0, 0, 3, 3, null, 0, 3);
             var graphics = image.createGraphics();
             graphics.setColor(fill);
             graphics.fillRect(1, 0, 1, 3);
             graphics.dispose();
             int[] frame = image.getRGB(0, 0, 3, 3, null, 0, 3);
-            icon.paint(frame, 3, SLOT, SLOT, Paint.TAGGED, new int[9]);
+            paintTagged(icon, before, frame, SLOT);
             assertEquals("model", icon.paintResult);
             int[] plain = NATIVE.clone();
-            icon.paint(plain, 3, SLOT, SLOT, Paint.TAGGED, new int[9]);
+            paintTagged(icon, plain.clone(), plain, SLOT);
             assertNotEquals(plain[3], frame[3]);
             assertTrue((frame[3] & 255) >= opacity);
         }
+    }
+
+    private static Widget bankSlot(Widget parent, int row, Rectangle bounds){
+        return TestProxies.proxy(Widget.class, TestProxies.method("getId", InterfaceID.Bankmain.ITEMS),
+            TestProxies.method("getType", WidgetType.GRAPHIC), TestProxies.method("getParent", parent),
+            TestProxies.method("getItemId", ItemID.COINS), TestProxies.method("getItemQuantity", 1),
+            TestProxies.method("getRelativeY", row), TestProxies.method("getBounds", bounds),
+            TestProxies.method("getWidth", 3), TestProxies.method("getHeight", 3));
+    }
+
+    @Test public void bankWarmsOmittedRowBeforeFirstPixelAppearsUnderTabs(){
+        int[] pixels = new int[3*14];
+        Arrays.fill(pixels, BG);
+        var buffer = TestProxies.proxy(net.runelite.api.BufferProvider.class,
+            TestProxies.method("getWidth", 3), TestProxies.method("getPixels", pixels));
+        var client = TestProxies.proxy(net.runelite.api.Client.class, TestProxies.method("getBufferProvider", buffer));
+        var config = new NpcSnapConfig(){
+            @Override public boolean retroItemIcons(){ return true; }
+        };
+        var overlay = new RetroItemOverlay(client, config, new RetroTagCapture()){
+            @Override RetroItemSprite build(Key key){ return sprite(HORIZONTAL); }
+        };
+        Widget[] children = new Widget[30];
+        var viewport = new Rectangle(0, 3, 3, 8);
+        Widget parent = TestProxies.proxy(Widget.class, TestProxies.method("getBounds", viewport),
+            TestProxies.method("getChildren", children));
+        Rectangle drawn = new Rectangle(0, 5, 3, 3);
+        Widget anchor = children[0] = bankSlot(parent, 6, drawn);
+        children[29] = bankSlot(parent, 1, new Rectangle(0, 50, 3, 3));
+        var metrics = new com.kierenboal.npcsnap.state.RenderMetrics();
+        var graphics = new BufferedImage(3, 14, BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try {
+            overlay.beginFrame(metrics);
+            overlay.paintBankEdges(graphics, anchor);
+            for(int pixel : pixels) assertEquals(BG, pixel);
+            overlay.beginFrame(metrics);
+            drawn.y++;
+            children[7] = bankSlot(parent, 10, new Rectangle(0, 60, 3, 3));
+            overlay.invalidateBankRows();
+            pixels[3*3+1] = pixels[10*3+1] = RED;
+            overlay.paintBankEdges(graphics, anchor);
+            assertEquals(0xff000000, pixels[3*3+1]);
+            assertEquals(0xff000000, pixels[10*3+1]);
+            for(int i=0; i<pixels.length; i++)
+                if(!viewport.contains(i%3, i/3)) assertEquals(BG, pixels[i]);
+        } finally {
+            graphics.dispose();
+        }
+    }
+
+    @Test public void clippedBankKeepsLastRowEvenWhenOnlyRotatedArtIsVisible(){
+        int[] nativePixels = new int[25], rotated = new int[25];
+        nativePixels[11] = nativePixels[12] = nativePixels[13] = RED;
+        rotated[2] = rotated[12] = rotated[22] = BLUE;
+        var sprite = new RetroItemSprite(5, 5, nativePixels, null, null, rotated, 100, 8, 100, OFF, NEAREST_NEIGHBOR);
+        for(int y : new int[]{0, 4}){
+            int[] frame = new int[25];
+            Arrays.fill(frame, BG);
+            sprite.paint(frame, 5, LARGE, new Rectangle(0, y, 5, 1), Paint.CLIPPED_BANK, new int[25]);
+            for(int i=0; i<25; i++)
+                assertEquals(i == y*5+2 ? sprite.exportImage().getRGB(2, y) : BG, frame[i]);
+        }
+    }
+
+    @Test public void nativeExportWorksWithoutRetroCacheAndKeepsOriginalPixelsAndScale(){
+        var image = new BufferedImage(3, 3, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(1, 1, 0xff000001);
+        image.setRGB(2, 2, 0xff333333);
+        var sprite = TestProxies.proxy(SpritePixels.class, TestProxies.method("toBufferedImage", image));
+        var definition = TestProxies.proxy(net.runelite.api.ItemComposition.class, TestProxies.method("getName", "Coins"));
+        var client = TestProxies.proxy(net.runelite.api.Client.class, TestProxies.method("createItemSprite", sprite),
+            TestProxies.method("getItemDefinition", definition));
+        var slot = TestProxies.proxy(net.runelite.api.widgets.Widget.class,
+            TestProxies.method("getType", net.runelite.api.widgets.WidgetType.GRAPHIC),
+            TestProxies.method("getItemId", ItemID.COINS), TestProxies.method("getItemQuantity", 500),
+            TestProxies.method("getItemQuantityMode", ItemQuantityMode.ALWAYS), TestProxies.method("getBorderType", 1));
+        var config = new NpcSnapConfig(){
+            @Override public ExportUpscale exportUpscale(){ return ExportUpscale.X4; }
+        };
+        var overlay = new RetroItemOverlay(client, config, new RetroTagCapture());
+        var key = overlay.exportKey(slot);
+        assertEquals(500, key.getQuantity());
+        assertEquals(ItemQuantityMode.NEVER, key.getQuantityMode());
+        var batch = overlay.captureExport(key);
+        assertSame(image, batch.frames.get(0).image);
+        assertSame(ExportUpscale.X4, batch.upscale);
+        assertSame(config.renderUpscale(), batch.filter);
     }
 
     @Test public void partialBankRowClearsNativeShadowAndUsesOnlyVisibleBackground(){
@@ -201,7 +300,8 @@ public class RetroItemTest {
             assertEquals(ItemOutline.color(style, frame[12]), frame[13]);
             assertEquals(BG, frame[5]);
             icon.selected(OUTLINED).paint(selected, 5, LARGE, null, Paint.NORMAL, new int[25]);
-            assertEquals(0xffffffff, selected[6]);
+            assertEquals(0xffffffff, selected[5]);
+            assertEquals(frame[6], selected[6]);
             assertEquals(frame[7], selected[7]);
         }
     }
@@ -238,7 +338,7 @@ public class RetroItemTest {
                 if(tag[i] != 0) frame[i] = purple;
             }
             if(opacity > 0) icon.setTagFill(opacity << 24 | purple & 0xffffff);
-            icon.paint(frame, 5, LARGE, LARGE, Paint.TAGGED, new int[25]);
+            paintTagged(icon, Arrays.stream(pixels).map(p -> p == 0 ? BG : p).toArray(), frame, LARGE);
             assertEquals("native pose", icon.paintResult);
             for(int i=0; i<frame.length; i++){
                 assertEquals(tag[i] != 0, frame[i] == purple);
@@ -269,9 +369,11 @@ public class RetroItemTest {
         selected[1] = 0xffffff;
         int[] frame = Arrays.stream(selected).map(pixel -> pixel == 0 ? BG : pixel).toArray();
         icon.selected(selected).paint(frame, 5, LARGE, null, Paint.NORMAL, new int[25]);
-        assertEquals(BG, frame[1]);
-        assertEquals(0xffffffff, frame[10]);
-        assertEquals(0xffffffff, frame[14]);
+        assertEquals(0xffffffff, frame[1]);
+        assertEquals(0xffffffff, frame[2]);
+        assertEquals(0xff000000, frame[7]);
+        assertEquals(0xff000000, frame[10]);
+        assertEquals(0xff000000, frame[14]);
         assertNotEquals(BG, frame[11]);
         assertEquals(frame[11], frame[12]);
     }
@@ -297,9 +399,9 @@ public class RetroItemTest {
         var icon = new RetroItemSprite(5, 5, OUTLINED, null, null, model, 100, 8, 100, Color.BLACK, NEAREST_NEIGHBOR);
         int[] frame = Arrays.stream(selected).map(p -> p == 0 ? 0x808080 : 0x404040+((p & 0xfefefe) >>> 1)).toArray();
         icon.selected(selected).paintTranslucent(frame, 5, LARGE, LARGE, new int[25], false, 128, Blend.NORMAL);
-        assertEquals(0xbfbfbf, frame[10]);
-        assertEquals(0xbfbfbf, frame[14]);
-        assertEquals(0x7f7f7f, frame[1]);
+        assertEquals(0x404040, frame[10]);
+        assertEquals(0x404040, frame[14]);
+        assertEquals(0xbfbfbf, frame[1]);
     }
 
     @Test public void draggingRetainsRotatedArtAndRestoresBackground(){
@@ -414,7 +516,97 @@ public class RetroItemTest {
         assertNotEquals(0x808080, frame[11]);
     }
 
-    @Test public void inventoryTagMovesFromTheNativeArtworkToTheRotatedRim(){
+    @Test public void tagUsesCanvasOriginWhileTheEquippedSpriteUsesItsInsetAndClip(){
+        var tag = new RetroItemSprite.TagSnapshot();
+        int[] model = new int[25], outline = new int[25];
+        model[11] = model[12] = model[13] = RED;
+        int green = 0xff00ff00;
+        outline[2] = outline[6] = outline[18] = outline[22] = green;
+        var icon = new RetroItemSprite(5, 5, OUTLINED, null, null, model, 100, 8, 100, Color.BLACK, NEAREST_NEIGHBOR);
+        icon.setTagOutline(outline, green);
+        var bounds = new Rectangle(1, 0, 5, 5);
+        var clip = new Rectangle(0, 0, 6, 4);
+        for(boolean pressed : new boolean[]{false, true}){
+            int[] frame = new int[30];
+            Arrays.fill(frame, BG);
+            for(int i=0; i<25; i++) if(OUTLINED[i] != 0) frame[i/5*6+i%5+1] = OUTLINED[i];
+            tag.capture(icon, frame, 6, LARGE, clip);
+            frame[2] = frame[7] = frame[21] = green;
+            frame[26] = 0xffff00;
+            assertTrue(tag.restore(frame, 6));
+            if(pressed) assertTrue(icon.paintTranslucent(frame, 6, bounds, clip, new int[25], true, 128, Blend.NORMAL, tag));
+            else icon.paint(frame, 6, bounds, clip, Paint.NORMAL, new int[25], tag);
+            tag.finish(frame, 6);
+            assertEquals(green, frame[2]);
+            assertEquals(0xff000000, frame[13]);
+            assertEquals(0xff000000, frame[17]);
+            assertEquals(0xffff00, frame[26]);
+        }
+    }
+
+    @Test public void wearKeepsForeignPixelsAndSelectionProtectsTheWhiteRim(){
+        int green = 0xff00ff00, tooltip = 0xff443322;
+        int[] model = new int[25], outline = new int[25];
+        model[11] = model[12] = model[13] = BLUE;
+        outline[6] = outline[8] = outline[16] = outline[18] = green;
+        var icon = new RetroItemSprite(5, 5, OUTLINED, null, null, model, 100, 8, 100, Color.BLACK, NEAREST_NEIGHBOR);
+        icon.setTagOutline(outline, green);
+        var tag = new RetroItemSprite.TagSnapshot();
+        for(boolean selected : new boolean[]{false, true}){
+            int[] frame = Arrays.stream(OUTLINED).map(p -> p == 0 ? BG : p).toArray();
+            tag.capture(icon, frame, 5, LARGE, LARGE);
+            frame[6] = frame[8] = frame[16] = frame[18] = green;
+            frame[10] = tooltip;
+            assertTrue(tag.restore(frame, 5));
+            var current = selected ? icon.selected(OUTLINED) : icon;
+            assertTrue(current.paintTranslucent(frame, 5, LARGE, LARGE, new int[25], false, 128, Blend.NORMAL, tag));
+            tag.finish(frame, 5);
+            assertEquals(tooltip, frame[10]);
+            assertEquals(0xff000000, frame[14]);
+            assertEquals(selected ? 0xffffffff : green, frame[2]);
+        }
+    }
+
+    @Test public void scaledEquipmentReusesTheScaledRim(){
+        int[] original = new int[100], model = new int[100], outline = new int[100];
+        original[24] = original[44] = original[64] = RED;
+        model[41] = model[42] = model[44] = model[46] = model[47] = BLUE;
+        int green = 0xff00ff00;
+        outline[2] = green;
+        var icon = new RetroItemSprite(10, 10, original, null, null, model, 100, 8, 100, Color.BLACK, NEAREST_NEIGHBOR);
+        icon.setTagOutline(outline, green);
+        int[] frame = Arrays.stream(OUTLINED).map(p -> p == 0 ? BG : p).toArray();
+        frame[12] = RED;
+        var tag = new RetroItemSprite.TagSnapshot();
+        tag.capture(icon, frame, 5, LARGE, LARGE);
+        frame[2] = green;
+        assertTrue(tag.restore(frame, 5));
+        var scaled = icon.matchingWidgetSize(frame, 5, LARGE);
+        assertNotSame(icon, scaled);
+        scaled.paint(frame, 5, LARGE, LARGE, Paint.NORMAL, new int[100], tag);
+        tag.finish(frame, 5);
+        assertNotEquals(green, frame[2]);
+        assertEquals(0xff000000, frame[10]);
+        assertEquals(green, frame[7]);
+    }
+
+    @Test public void hiddenItemBorderLeavesNoGapBeforeTheTag(){
+        int[] model = new int[25], tag = new int[25];
+        model[11] = model[12] = model[13] = RED;
+        int green = 0xff00ff00;
+        tag[6] = green;
+        var icon = new RetroItemSprite(5, 5, OUTLINED, null, null, model, 100, 8, 100,
+            new Color(0, true), NEAREST_NEIGHBOR);
+        icon.setTagOutline(tag, green);
+        int[] before = Arrays.stream(OUTLINED).map(p -> p == 0 ? BG : p).toArray();
+        int[] frame = before.clone();
+        frame[6] = green;
+        paintTagged(icon, before, frame, LARGE);
+        assertEquals(green, frame[7]);
+        assertEquals(BG, frame[2]);
+    }
+
+    @Test public void inventoryTagSitsOnePixelOutsideTheRotatedRim(){
         int[] model = new int[25], frame = new int[25], tag = new int[25];
         model[11] = model[12] = model[13] = RED;
         int color = 0xff0088ff;
@@ -422,11 +614,12 @@ public class RetroItemTest {
         for(int i=0; i<25; i++) frame[i] = tag[i] != 0 ? tag[i] : OUTLINED[i] == 0 ? BG : OUTLINED[i];
         var icon = new RetroItemSprite(5, 5, OUTLINED, null, null, model, 100, 8, 100, Color.BLACK, NEAREST_NEIGHBOR);
         icon.setTagOutline(tag, color);
-        icon.paint(frame, 5, LARGE, LARGE, Paint.TAGGED, new int[25]);
-        assertEquals(BG, frame[2]);
-        assertEquals(0xff333333, frame[22]);
-        assertEquals(color, frame[10]);
-        assertEquals(color, frame[14]);
+        paintTagged(icon, Arrays.stream(OUTLINED).map(p -> p == 0 ? BG : p).toArray(), frame, LARGE);
+        assertEquals(color, frame[2]);
+        assertEquals(0xff000000, frame[7]);
+        assertEquals(color, frame[22]);
+        assertEquals(0xff000000, frame[10]);
+        assertEquals(0xff000000, frame[14]);
 
         icon.setTagFill(0x800088ff);
         for(int i=0; i<25; i++){
@@ -434,11 +627,12 @@ public class RetroItemTest {
             else if(OUTLINED[i] == 0) frame[i] = BG;
             else frame[i] = 0xff000000 | com.kierenboal.npcsnap.rendering.SpriteColors.mixRgb(color, OUTLINED[i], 128);
         }
-        icon.paint(frame, 5, LARGE, LARGE, Paint.TAGGED, new int[25]);
+        paintTagged(icon, Arrays.stream(OUTLINED).map(p -> p == 0 ? BG : p).toArray(), frame, LARGE);
         assertEquals("model", icon.paintResult);
-        assertEquals(BG, frame[2]);
-        assertEquals(color, frame[10]);
-        assertEquals(color, frame[14]);
+        assertEquals(color, frame[2]);
+        assertEquals(0xff000000, frame[7]);
+        assertEquals(0xff000000, frame[10]);
+        assertEquals(0xff000000, frame[14]);
         assertTrue((frame[11] & 255) >= 128);
     }
 
@@ -544,7 +738,7 @@ public class RetroItemTest {
             assertEquals(0xff000000 | RED, result[11]);
             assertEquals(0xff000000 | BLUE, result[12]);
             assertEquals(0xff000000 | (source == null ? RED : BLUE), result[13]);
-            assertEquals(3, RetroItemSprite.artworkArea(result));
+            assertEquals(3, Arrays.stream(result).filter(pixel -> pixel != 0).count());
         }
     }
 
@@ -659,53 +853,54 @@ public class RetroItemTest {
             @Override public boolean retroItemIcons(){ return true; }
             @Override public int retroItemBands(){ return bands; }
         };
-        var overlay = new RetroItemOverlay(null, config){
+        var metrics = new com.kierenboal.npcsnap.state.RenderMetrics();
+        var overlay = new RetroItemOverlay(null, config, new RetroTagCapture()){
             @Override RetroItemSprite build(Key key){ return sprite(null); }
         };
         var key = new RetroItemOverlay.Key(ItemID.COINS, 1, 1, ItemQuantityMode.STACKABLE);
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNull(overlay.request(key));
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         var cached = overlay.request(key);
         assertNotNull(cached);
         assertSame(cached, overlay.request(key));
         config.filter = RenderUpscale.XBR;
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNull(overlay.request(key));
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNotNull(overlay.request(key));
         config.outline = new Color(0, 0, 0, 128);
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNull(overlay.request(key));
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNotNull(overlay.request(key));
         config.outline = new Color(0, 0, 0, 128);
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNotNull(overlay.request(key));
         config.classic = false;
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNull(overlay.request(key));
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNotNull(overlay.request(key));
         config.yaw = 8;
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNull(overlay.request(key));
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNotNull(overlay.request(key));
         assertNull(overlay.request(new RetroItemOverlay.Key(ItemID.COINS, 100, 1, ItemQuantityMode.STACKABLE)));
         config.bands = 8;
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNull(overlay.request(key));
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         var beforeBillboardBoost = overlay.request(key);
         assertNotNull(beforeBillboardBoost);
         config.boost = 125;
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertSame(beforeBillboardBoost, overlay.request(key));
         config.rotation = ORIGINAL;
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNull(overlay.request(key));
-        overlay.beginFrame();
+        overlay.beginFrame(metrics);
         assertNotNull(overlay.request(key));
         overlay.clear();
         assertNull(overlay.request(key));

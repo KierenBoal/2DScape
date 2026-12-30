@@ -195,6 +195,7 @@ public final class ActorCrowdRenderBenchmark
 			graphics.fillRect(0, 0, WIDTH, HEIGHT);
 			graphics.setComposite(AlphaComposite.SrcOver);
 			overlay.render(graphics);
+			overlay.getPerformanceOverlay().render(graphics);
 		}
 
 		void interactWith(int index)

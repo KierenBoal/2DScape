@@ -29,11 +29,14 @@ final class RetroGridPreview {
         }
 
         @Override public Dimension render(Graphics2D graphics){
-            if(capture) prepare();
-            else if(canvas != null){
-                int count = source.replace(canvas) + target.replace(canvas);
-                items.gridResult(count);
-                canvas = null;
+            if(!items.enabled()) return null;
+            try(var ignored = items.time("Inventory grid")){
+                if(capture) prepare();
+                else if(canvas != null){
+                    int count = source.replace(canvas) + target.replace(canvas);
+                    items.gridResult(count);
+                    canvas = null;
+                }
             }
             return null;
         }

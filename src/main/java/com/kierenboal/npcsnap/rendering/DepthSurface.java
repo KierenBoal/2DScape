@@ -47,7 +47,8 @@ public final class DepthSurface {
         // Ground-item sprites use the same camera-facing depth plane as actors,
         // even when their source model is flat or reports zero height.
         return request != null && (request.renderable instanceof TileItem
-            || (!request.lowProfile && ModelProfile.supportsVerticalPlaneOcclusion(request.model)));
+            || (!request.lowProfile && (request.measurement != null
+                ? request.measurement.supportsVerticalPlane : ModelProfile.supportsVerticalPlaneOcclusion(request.model))));
     }
 
     public boolean supportsWorldOcclusion(){ return supportsWorldOcclusion; }

@@ -8,11 +8,13 @@ import lombok.*;
 public final class RenderMetrics {
     private static final long SNAPSHOT_INTERVAL_NANOS = 500_000_000L;
     private final MetricNode root = new MetricNode("Overall");
+    private final MetricNode inventory = new MetricNode("Inventory icons");
     private final List<MetricNode> nodes = new ArrayList<>();
     private final Deque<MetricNode> stack = new ArrayDeque<>();
     private final LongSupplier nanoTime;
     private List<MetricRow> published = Collections.emptyList();
     private boolean enabled;
+    private boolean sceneFinished;
     private long rootStartNanos = -1L;
     private long intervalStartNanos = -1L;
 
@@ -21,6 +23,8 @@ public final class RenderMetrics {
     public RenderMetrics(LongSupplier nanoTime){
         this.nanoTime = nanoTime;
         nodes.add(root);
+        nodes.add(inventory);
+        root.children.add(inventory);
     }
 
     public void beginFrame(boolean enabled){
@@ -33,6 +37,7 @@ public final class RenderMetrics {
         }
 
         this.enabled = enabled;
+        sceneFinished = false;
         stack.clear();
         for(var node : nodes){
             node.currentNanos = 0L;
@@ -48,22 +53,37 @@ public final class RenderMetrics {
 
     public Timer time(String name){
         if(!enabled || stack.isEmpty()) return Timer.NOOP;
+        return start(child(stack.peek(), name), false);
+    }
 
-        var node = child(stack.peek(), name);
+    // Sum separate passes within a frame, excluding the time between widget layers.
+    public Timer timeInventory(String stage){
+        if(!enabled || stack.isEmpty()) return Timer.NOOP;
+        inventory.touched = true;
+        return start(child(inventory, stage), true);
+    }
+
+    private Timer start(MetricNode node, boolean itemPass){
         node.touched = true;
         node.startNanos = nanoTime.getAsLong();
         stack.push(node);
-        return new Timer(this, node);
+        return new Timer(this, node, itemPass);
+    }
+
+    public void finishScene(){
+        if(!enabled || stack.isEmpty() || sceneFinished) return;
+        root.currentNanos = Math.max(0L, nanoTime.getAsLong()-rootStartNanos);
+        sceneFinished = true;
     }
 
     public void finishFrame(){
-        if(!enabled || rootStartNanos < 0L){
+        if(!enabled || stack.isEmpty()){
             stack.clear();
             return;
         }
 
         long now = nanoTime.getAsLong();
-        root.currentNanos = Math.max(0L, now - rootStartNanos);
+        if(!sceneFinished) root.currentNanos = Math.max(0L, now - rootStartNanos);
         recordFrame();
         if(now - intervalStartNanos >= SNAPSHOT_INTERVAL_NANOS){
             List<MetricRow> rows = new ArrayList<>();
@@ -90,8 +110,11 @@ public final class RenderMetrics {
 
         timer.closed = true;
         var node = timer.node;
-        node.currentNanos += Math.max(0L, nanoTime.getAsLong() - node.startNanos);
+        long elapsed = Math.max(0L, nanoTime.getAsLong() - node.startNanos);
+        node.currentNanos += elapsed;
         stack.remove(node);
+        if(timer.itemPass) inventory.currentNanos += elapsed;
+        if(sceneFinished && stack.peek() == root) root.currentNanos += elapsed;
     }
 
     private void resetInterval(){
@@ -113,11 +136,13 @@ public final class RenderMetrics {
     private void appendRows(MetricNode node, int depth, List<MetricRow> rows){
         if(node.samples.getCount() == 0) return;
         var row = MetricRow.from(node, depth, root);
-        if(depth == 0 || row.percentOfOverall >= 1) rows.add(row);
+        if(depth == 0 || node == inventory || row.percentOfOverall >= 1) rows.add(row);
         if(node.children.isEmpty()) return;
 
+        // Keep the inventory total in view even when the viewport clips the table.
+        if(node == root) appendRows(inventory, 1, rows);
         List<MetricNode> children = new ArrayList<>();
-        for(var child : node.children) if(child.samples.getCount() > 0) children.add(child);
+        for(var child : node.children) if(child != inventory && child.samples.getCount() > 0) children.add(child);
         children.sort(Comparator.comparingDouble((MetricNode child) -> child.samples.getAverage()).reversed().thenComparing(child -> child.name));
         for(var child : children) appendRows(child, depth+1, rows);
     }
@@ -147,9 +172,10 @@ public final class RenderMetrics {
 
     @RequiredArgsConstructor(access=AccessLevel.PRIVATE)
     public static final class Timer implements AutoCloseable {
-        private static final Timer NOOP = new Timer(null, null);
+        private static final Timer NOOP = new Timer(null, null, false);
         private final RenderMetrics metrics;
         private final MetricNode node;
+        private final boolean itemPass;
         private boolean closed;
 
         @Override public void close(){ if(metrics != null) metrics.close(this); }

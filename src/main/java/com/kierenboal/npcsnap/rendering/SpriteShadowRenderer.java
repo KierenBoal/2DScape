@@ -21,7 +21,6 @@ public class SpriteShadowRenderer {
         var out = new BufferedImage(ow, oh, BufferedImage.TYPE_INT_ARGB);
         var bounds = source.bounds;
         if(bounds.isEmpty() || type == OFF) return out;
-        int[] pixels = source.pixels;
         int top = bounds.y, feet = top + bounds.height-1;
         int[] output = SpriteColors.pixels(out);
         Arrays.fill(output, SHADOW_RGB);
@@ -57,12 +56,11 @@ public class SpriteShadowRenderer {
             int dy = feet + below - rows+1 + i;
             if(dy < 0 || start >= h) continue;
             for(int x=bounds.x; x < bounds.x + bounds.width; x++){
-                float sum = 0, max = 0;
-                for(int y=start; y<stop; y++){
-                    float a = (pixels[y*w+x] >>> 24) / 255f;
-                    sum += a; max = max(max, a);
-                }
-                float strength = (0.30f + 0.70f*(sum/(stop-start))) * max;
+                int solid = 0;
+                for(int y=start; y<stop; y++)
+                    if(source.opaque(y*w+x)) solid++;
+                if(solid == 0) continue;
+                float strength = 0.30f + 0.70f*((float)solid/(stop-start));
                 int dx = soft ? x : (int)rint((w-1)/2.0 + (x-(w-1)/2.0)*0.94);
                 int index = (dy-firstRow)*ow+dx+3;
                 mask[index] = max(mask[index], strength);
@@ -81,7 +79,7 @@ public class SpriteShadowRenderer {
         int contact = shadowArgb(type == HARD ? 0.55f : soft ? 0.32f : 0.51f);
         for(int x=bounds.x; x<bounds.x + bounds.width; x++)
             for(int y=max(0,feet-(soft ? 4 : 3)); y<=feet; y++)
-                if((pixels[y*w+x] >>> 24)!=0){
+                if(source.opaque(y*w+x)){
                     int index = (feet+1)*ow+x+3;
                     if((output[index] >>> 24) < (contact >>> 24)) output[index] = contact;
                     break;
@@ -144,12 +142,12 @@ public class SpriteShadowRenderer {
         if(type == FLAT){
             Arrays.fill(output, SHADOW_RGB);
             for(int y=0; y<h; y++) for(int x=0; x<w; x++)
-                output[(y + pad) * width + x + pad] = colors[source.pixels[y*w + x] >>> 24];
+                if(source.opaque(y*w + x)) output[(y + pad) * width + x + pad] = colors[255];
         } else {
             scratch.ensureBlur(width*height);
             Arrays.fill(scratch.bytes, 0, width*height, 0);
             for(int y=0; y<h; y++) for(int x=0; x<w; x++)
-                scratch.bytes[(y + pad) * width + x + pad] = source.pixels[y*w + x] >>> 24;
+                if(source.opaque(y*w + x)) scratch.bytes[(y + pad) * width + x + pad] = 255;
             int[] blurred = blur(width, height, scratch, true);
             for(int i=0; i<output.length; i++) output[i] = colors[blurred[i]];
         }
@@ -172,6 +170,7 @@ public class SpriteShadowRenderer {
     }
 
     private SpriteShadowMask capture(SourceAlpha source, SpriteShadowType type, Scratch scratch){
+        if(source.bounds.isEmpty()) return null;
         int pad = horizontalPadding(source.width, type);
         var mask = render(source, type, scratch);
         SpriteShadowMask result=new SpriteShadowMask(source,mask,type,false,-pad,0);
@@ -181,13 +180,17 @@ public class SpriteShadowRenderer {
     }
 
     Rectangle alphaBounds(int[] pixels, int width, int height){
+        return alphaBounds(pixels, width, height, 1);
+    }
+
+    private Rectangle alphaBounds(int[] pixels, int width, int height, int minimumAlpha){
         int left = width, top = height, right = -1, bottom = -1;
         for(int y=0; y<height; y++){
             int row = y*width;
             int first = 0, last = width-1;
-            while(first <= last && pixels[row + first] >>> 24 == 0) first++;
+            while(first <= last && (pixels[row + first] >>> 24) < minimumAlpha) first++;
             if(first > last) continue;
-            while(last > first && pixels[row + last] >>> 24 == 0) last--;
+            while(last > first && (pixels[row + last] >>> 24) < minimumAlpha) last--;
             left = min(left, first);
             right = max(right, last);
             top = min(top, y);
@@ -212,7 +215,13 @@ public class SpriteShadowRenderer {
             this.width = width;
             this.height = height;
             this.pixels = pixels;
-            bounds = alphaBounds(pixels, width, height);
+            bounds = alphaBounds(pixels, width, height, 255);
+        }
+
+        // TriangleRasterizer rounds alpha down, so translucent layers alone
+        // never reach 255. An opaque surface behind them still casts a shadow.
+        boolean opaque(int index){
+            return (pixels[index] >>> 24) == 255;
         }
     }
 

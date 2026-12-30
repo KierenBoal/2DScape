@@ -14,7 +14,10 @@ class ModelProfile {
     private final double MAX_LOW_PROFILE_VERTICAL_RATIO = 0.10;
 
     boolean isLowProfile(Model model, int renderableModelHeight){
-        var measurement = ModelBounds.measureActor(model, false);
+        return lowProfile(ModelBounds.measureActor(model, false), renderableModelHeight);
+    }
+
+    boolean lowProfile(ModelBounds.ActorMeasurement measurement, int renderableModelHeight){
         return measurement.validProfile && (!measurement.supportsVerticalPlane
             || (renderableModelHeight >= 0 && renderableModelHeight <= MAX_LOW_PROFILE_MODEL_HEIGHT));
     }

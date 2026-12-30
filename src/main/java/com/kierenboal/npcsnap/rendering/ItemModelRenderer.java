@@ -15,7 +15,7 @@ public final class ItemModelRenderer {
 
     public static int[] render(Client client, GamePalette palette, ItemComposition item, ItemRotation.Camera camera,
         Strategy strategy, View familyView, int directions,
-        int width, int height, Rectangle artwork, int artworkArea){
+        int width, int height, Rectangle artwork){
         if(artwork.isEmpty()) return null;
         ModelData source = client.loadModelData(item.getInventoryModel());
         if(source == null) return null;
@@ -64,25 +64,14 @@ public final class ItemModelRenderer {
         }
         if(!project(x, y, staff ? -45 : 0, width, height, artwork)) return null;
         int[] pixels = draw(client, palette, model, x, y, z, width, height);
-        if(pixels == null || artworkArea == 0 || staff) return pixels;
-        double area = visibleArea(pixels);
-        double spanRatio = sqrt(area/artworkArea);
-        if(area == 0 || abs(spanRatio-1) <= .05) return pixels;
-
-        double centerX = artwork.getCenterX(), centerY = artwork.getCenterY();
-        double scale = 1/spanRatio;
-        for(int i=0; i<count; i++){
-            scale = min(scale, fitScale(x[i], centerX, width));
-            scale = min(scale, fitScale(y[i], centerY, height));
-        }
-        if(scale <= 0 || abs(scale-1) < .01) return pixels;
-        for(int i=0; i<count; i++){
-            x[i] = (float)(centerX+(x[i]-centerX)*scale);
-            y[i] = (float)(centerY+(y[i]-centerY)*scale);
-        }
+        if(pixels == null) return null;
+        Rectangle visible = visibleBounds(pixels, width);
+        int target = targetSpan(artwork, visible, width, height);
+        if(!fitVisible(x, y, visible, artwork, width, height)) return pixels;
         int[] resized = draw(client, palette, model, x, y, z, width, height);
-        return resized != null && abs(sqrt(visibleArea(resized)/artworkArea)-1) < abs(spanRatio-1)
-            ? resized : pixels;
+        if(resized == null) return pixels;
+        Rectangle result = visibleBounds(resized, width);
+        return !result.isEmpty() && abs(span(result)-target) < abs(span(visible)-target) ? resized : pixels;
     }
 
     static boolean upright(ItemRotation.Camera nativeCamera, ItemRotation.Camera camera, View view){
@@ -125,16 +114,41 @@ public final class ItemModelRenderer {
         if(hiLeft-loLeft > hiRight-loRight) rotate(x, y, PI);
     }
 
-    private static double visibleArea(int[] pixels){
-        int count = 0;
-        for(int pixel : pixels) if((pixel >>> 24) > 2) count++;
-        return count;
+    // Measure the rendered faces before adding the outline, shadow or tag. Hidden
+    // vertices can enlarge the mesh bounds without contributing a single pixel.
+    static Rectangle visibleBounds(int[] pixels, int width){
+        int left = width, top = pixels.length/width, right = -1, bottom = -1;
+        for(int i=0; i<pixels.length; i++){
+            if((pixels[i] >>> 24) <= 2) continue;
+            left = min(left, i%width);
+            right = max(right, i%width);
+            top = min(top, i/width);
+            bottom = i/width;
+        }
+        return new Rectangle(left, top, right-left+1, bottom-top+1);
     }
 
-    private static double fitScale(float coordinate, double center, int size){
-        if(coordinate < center) return (center-1)/(center-coordinate);
-        if(coordinate > center) return (size-1-center)/(coordinate-center);
-        return Double.POSITIVE_INFINITY;
+    private static int span(Rectangle bounds){
+        return max(bounds.width, bounds.height);
+    }
+
+    private static int targetSpan(Rectangle artwork, Rectangle visible, int width, int height){
+        return min(span(artwork), visible.width >= visible.height ? width-2 : height-2);
+    }
+
+    static boolean fitVisible(float[] x, float[] y, Rectangle visible, Rectangle artwork, int width, int height){
+        if(visible.isEmpty()) return false;
+        double scale = min((double)targetSpan(artwork, visible, width, height)/span(visible),
+            min((width-2d)/visible.width, (height-2d)/visible.height));
+        if(scale <= 0 || scale == 1) return false;
+        double halfW = visible.width*scale/2, halfH = visible.height*scale/2;
+        double cx = max(1+halfW, min(width-1-halfW, artwork.getCenterX()));
+        double cy = max(1+halfH, min(height-1-halfH, artwork.getCenterY()));
+        for(int i=0; i<x.length; i++){
+            x[i] = (float)(cx+(x[i]-visible.getCenterX())*scale);
+            y[i] = (float)(cy+(y[i]-visible.getCenterY())*scale);
+        }
+        return true;
     }
 
     private static Model lightView(ModelData data, ItemComposition item, ItemRotation.Camera camera, View view){

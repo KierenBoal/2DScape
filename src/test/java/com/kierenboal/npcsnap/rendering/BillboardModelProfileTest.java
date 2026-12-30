@@ -75,6 +75,32 @@ public class BillboardModelProfileTest
 			method("getVerticesZ", new float[] {0})), 1));
 	}
 
+	// Run with JUnitCore and -Xbatch without JaCoCo to exercise the original C2 crash path.
+	@Test
+	public void repeatedFlatModelMeasurementsSurviveCompilerWarmup()
+	{
+		float[] x = new float[256], y = new float[256], z = new float[256];
+		for (int i = 0; i < x.length; i++)
+		{
+			x[i] = i % 97;
+			y[i] = i % 3;
+			z[i] = i % 71;
+		}
+		Model model = model(x, y, z);
+		for (int i = 0; i < 12000; i++)
+		{
+			x[0] = i % 120;
+			boolean measure = (i & 1) == 0;
+			var profile = ModelBounds.measureActor(model, measure);
+			assertTrue(profile.flat);
+			assertFalse(profile.supportsVerticalPlane);
+			if (measure)
+			{
+				org.junit.Assert.assertEquals(Math.max(96, x[0]), profile.bounds.width, 0);
+			}
+		}
+	}
+
 	private static Model model(float[] verticesX, float[] verticesY, float[] verticesZ)
 	{
 		return proxy(Model.class,

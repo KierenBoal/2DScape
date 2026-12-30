@@ -21,20 +21,22 @@ final class NpcSnapChangelog {
         // new Release("1.1.2", "Config cleanup; Outlines improved & plugin override; RSC chat colours fixes; Optional wildy/PvP toggle"),
         // new Release("1.2.0", "Added new shadow settings (legacy option available);Fixed ground clipping visuals;Improved click accuracy mode improvements"),
         // new Release("1.2.1", "Code reduction and deprecated unused features"),
-        new Release("1.3.0", "Support for rendering more world objects like trees and rocks (Thanks AJD!)"),
-        new Release("1.3.1", "Better shadows"),
-        new Release("1.3.2", "Removed more unused features;Improved directional shadows; Ground items more efficient"),
+        //new Release("1.3.0", "Support for rendering more world objects like trees and rocks (Thanks AJD!)"),
+        //new Release("1.3.1", "Better shadows"),
+        //new Release("1.3.2", "Removed more unused features;Improved directional shadows; Ground items more efficient"),
         new Release("1.3.3", "Performance improvements;Render order stability improved"),
-        new Release("1.3.5", "Backface culling improvements;Fixes to interaction highlights;Less sprite flickering"),
+        //new Release("1.3.5", "Backface culling improvements;Fixes to interaction highlights;Less sprite flickering"),
         new Release("1.3.6", "Flying NPC fixes;Sprites now respect screen fades"),
-        new Release("1.3.8", "Faster rendering;Flying NPC and flicker fixes"),
-        new Release("1.3.9", "Optional changelogs"),
+        //new Release("1.3.8", "Faster rendering;Flying NPC and flicker fixes"),
+        //new Release("1.3.9", "Optional changelogs"),
         new Release("1.4.0", "Retro range/mage projectiles"),
         new Release("1.4.1", "Reworked hitsplats;Fixed pop-in"),
-        new Release("1.4.2", "Effects align better (fixes issues with ranged weapons and teleports);Retro range/mage improvements"),
+        //new Release("1.4.2", "Effects align better (fixes issues with ranged weapons and teleports);Retro range/mage improvements"),
         new Release("1.4.3", "Fixed missing retro range/mage projectiles;Fixed missing transparency for some models;"),
-		new Release("1.4.4", "Added render filters;Added upscaling for PNG export;Removed camera and lantern shadow modes;Draw order fixes"),
-        new Release("1.5.0", "Retro Inventory presets, Classic turns, tint picker;2D gear preview, PNG export"));
+		new Release("1.4.4", "Added render filters (xBr, Bilinear, etc);Added upscaling for PNG export;Removed camera and lantern shadow modes;Rendering order fixes"),
+        new Release("1.4.5", "Shadows selectivly hide when a sprite is transparent"),
+        new Release("1.4.6", "Support for inventory tags for retro inventory icons"),
+        new Release("1.5.0", "Retro inventory icons with PNG export"));
 
     static final String CURRENT_VERSION = RELEASES.get(RELEASES.size() - 1).version;
 

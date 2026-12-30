@@ -36,9 +36,39 @@ public class FullSilhouetteShadowTest
 		assertTrue(cast.fullResolution); assertFalse(root.fullResolution);
 		assertTrue(cast.image.getHeight()>root.image.getHeight()*4);
 		for(int y=0;y<source.getHeight();y++) for(int x=0;x<source.getWidth();x++)
-			assertEquals((int)((source.getRGB(x,y)>>>24)/255f*0.49f*255),alpha(cast,x,y));
+			assertEquals((source.getRGB(x,y)>>>24)==255 ? (int)(0.49f*255) : 0,alpha(cast,x,y));
 		assertEquals(0,alpha(cast,33,30)); assertTrue(alpha(cast,35,30)>0);
 		assertSame(cast,root.directionalCaster());
+	}
+
+	@Test public void overlappingTranslucentFacesCastNoShadow()
+	{
+		BufferedImage sprite = new BufferedImage(12, 6, BufferedImage.TYPE_INT_ARGB);
+		int pixel = 0;
+		for(int x=0; x<12; x++){
+			pixel = TriangleRasterizer.blendPixel(pixel, 0x80ffffff);
+			sprite.setRGB(x, 5, pixel);
+		}
+		assertEquals(254, pixel >>> 24);
+		for(SpriteShadowType type : SpriteShadowType.values())
+			assertNull(capture(sprite, type));
+		assertEquals(pixel, sprite.getRGB(11, 5));
+	}
+
+	@Test public void translucentPixelsDoNotExtendOrFillOpaqueShadows()
+	{
+		BufferedImage solid = armedSprite(), mixed = armedSprite();
+		solid.setRGB(0, 40, 0);
+		mixed.setRGB(30, 94, 0xfeffffff);
+		mixed.setRGB(47, 0, 0x01ffffff);
+		mixed.setRGB(22, 50, TriangleRasterizer.blendPixel(mixed.getRGB(22, 50), 0x80123456));
+		for(SpriteShadowType type : SpriteShadowType.values()){
+			if(type == SpriteShadowType.OFF) continue;
+			var expected = capture(solid, type);
+			var actual = capture(mixed, type);
+			assertMaskEquals(expected, actual);
+			assertMaskEquals(expected.directionalCaster(), actual.directionalCaster());
+		}
 	}
 
 	@Test public void packedCaptureMatchesImageCaptureBeforeSourceChanges()
@@ -133,7 +163,8 @@ public class FullSilhouetteShadowTest
 	public void offCenterBlobKeepsItsPixelCenterAndProjectionAnchor()
 	{
 		BufferedImage source = new BufferedImage(9, 7, BufferedImage.TYPE_INT_ARGB);
-		source.setRGB(4, 2, 0x80FFFFFF);
+		source.setRGB(4, 2, 0xFFFFFFFF);
+		source.setRGB(0, 6, 0x80FFFFFF);
 		source.setRGB(5, 4, 0xFFFFFFFF);
 		SpriteShadowMask mask = capture(source, SpriteShadowType.BLOB);
 

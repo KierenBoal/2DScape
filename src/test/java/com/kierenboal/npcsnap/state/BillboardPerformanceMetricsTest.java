@@ -9,6 +9,34 @@ import org.junit.Test;
 public class BillboardPerformanceMetricsTest
 {
 	@Test
+	public void inventoryTotalsIncludeLateWidgetPassesButExcludeUnrelatedWidgetTime()
+	{
+		TestClock clock = new TestClock();
+		RenderMetrics metrics = new RenderMetrics(clock::nanos);
+		metrics.beginFrame(true);
+		try (var ignored = metrics.timeInventory("Prepare icons"))
+		{
+			clock.advanceMillis(1);
+		}
+		timed(metrics, clock, "Scene", 400_000_000L);
+		metrics.finishScene();
+		clock.advanceMillis(100);
+		for (int i = 0; i < 2; i++)
+		{
+			try (var ignored = metrics.timeInventory("Draw icons"))
+			{
+				timed(metrics, clock, "Nested", 1_000_000L);
+			}
+		}
+		metrics.finishFrame();
+		var rows = metrics.rows(2);
+		assertEquals(403, rows.get(0).avgMillis, 0);
+		assertEquals("Inventory icons", rows.get(1).name);
+		assertEquals(3, rows.get(1).avgMillis, 0);
+		assertTrue(rows.get(1).percentOfOverall < 1);
+	}
+
+	@Test
 	public void disablingDiscardsPublishedRowsAndRestartsAnUnfinishedInterval()
 	{
 		TestClock clock = new TestClock();

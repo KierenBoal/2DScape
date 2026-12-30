@@ -104,7 +104,7 @@ public interface NpcSnapConfig extends Config {
     @ConfigItem(keyName="disableInPvpWorlds", name="Disable in PvP worlds", description="Suspend 2DScape while you are logged into a PvP world.", section=targetsSection, position=8)
     default boolean disableInPvpWorlds(){ return false; }
 
-    @ConfigItem(keyName="enableShiftRightClickExportPng", name="Enable shift right-click export PNG", description="Hold Shift while opening a menu to export billboard angles or a retro item icon as transparent PNGs.", position=2)
+    @ConfigItem(keyName="enableShiftRightClickExportPng", name="Enable shift right-click export PNG", description="Hold Shift while opening a menu to export billboard angles or a native or retro item icon as transparent PNGs.", position=2)
     default boolean enableShiftRightClickExportPng(){ return false; }
 
     @ConfigItem(keyName="showChangelogs", name="Show changelogs", description="Show unread 2DScape release notes in chat after login.", position=3)
@@ -262,7 +262,7 @@ public interface NpcSnapConfig extends Config {
     @ConfigItem(keyName="debugDrawBillboardOcclusionMask", name="Highlight occluded sprite pixels", description="Highlight sprite pixels hidden by scenery. Does not draw the scenery mask.", section=debugSection, position=5)
     default boolean debugDrawBillboardOcclusionMask(){ return false; }
 
-    @ConfigItem(keyName="debugPerformanceMetrics", name="Show performance timings", description="Show elapsed times for major rendering methods.", section=debugSection, position=6)
+    @ConfigItem(keyName="debugPerformanceMetrics", name="Show performance timings", description="Show scene and retro inventory icon timings above game interfaces.", section=debugSection, position=6)
     default boolean debugPerformanceMetrics(){ return false; }
 
     @ConfigItem(keyName="debugLogBillboardOcclusion", name="Log scenery blocking", description="Write information about scenery that blocks sprites to the RuneLite log.", section=debugLoggingSection, position=1)

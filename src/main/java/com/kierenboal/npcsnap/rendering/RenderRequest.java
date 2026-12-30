@@ -18,12 +18,24 @@ public final class RenderRequest {
     public final ResolvedLocation sceneLocation;
     public final double resolvedWorldHeight;
     public final Actor attachmentOwner;
-    public final int attachmentLift;
+    public final int attachmentLift, attachmentPitch;
+    public final ModelBounds.ActorMeasurement measurement;
+
+    public RenderRequest measured(Model model, ModelBounds.ActorMeasurement profile, int pitch){
+        return new RenderRequest(renderable, model, localPoint, plane, verticalOffset, relativeYaw, pitch, lowProfile,
+            animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
+            verticalAnchor, sceneLocation, resolvedWorldHeight, attachmentOwner, attachmentLift, attachmentPitch, profile);
+    }
 
     public RenderRequest attachedTo(Actor owner, int lift, int yaw, int pitch){
-        return new RenderRequest(renderable, model, localPoint, plane, verticalOffset, yaw, pitch, lowProfile,
+        return attachedTo(owner, lift, yaw, pitch, pitch, measurement);
+    }
+
+    public RenderRequest attachedTo(Actor owner, int lift, int yaw, int bodyPitch, int spritePitch,
+        ModelBounds.ActorMeasurement profile){
+        return new RenderRequest(renderable, model, localPoint, plane, verticalOffset, yaw, spritePitch, lowProfile,
             animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
-            VerticalAnchor.ACTOR_ATTACHED, sceneLocation, resolvedWorldHeight, owner, lift);
+            VerticalAnchor.ACTOR_ATTACHED, sceneLocation, resolvedWorldHeight, owner, lift, bodyPitch, profile);
     }
 
     public RenderRequest atSceneLocation(net.runelite.api.Client client,
@@ -34,7 +46,7 @@ public final class RenderRequest {
         return new RenderRequest(renderable, model, location.mainPoint, mainPlane,
             verticalOffset + (int)Math.round(terrain - location.height), relativeYaw, relativePitch, lowProfile,
             animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
-            verticalAnchor, location, location.height - verticalOffset, attachmentOwner, attachmentLift);
+            verticalAnchor, location, location.height - verticalOffset, attachmentOwner, attachmentLift, attachmentPitch, measurement);
     }
 
     public RenderRequest(
@@ -44,6 +56,6 @@ public final class RenderRequest {
         VerticalAnchor verticalAnchor, boolean lowProfile){
         this(entity, model, point, plane, verticalOffset, yaw, pitch, lowProfile,
             animationId, frame, poseAnimationId, poseAnimationFrame, textureId,
-            verticalAnchor, null, Double.NaN, null, 0);
+            verticalAnchor, null, Double.NaN, null, 0, 0, null);
     }
 }

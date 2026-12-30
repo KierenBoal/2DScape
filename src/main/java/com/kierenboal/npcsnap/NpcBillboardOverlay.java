@@ -48,7 +48,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
     final SpriteOrientation orientation;
     final SpriteCache cache = new SpriteCache();
     final TextureResolver textureResolver;
-    final RenderMetrics metrics = new RenderMetrics();
+    @Getter(AccessLevel.PACKAGE) final RenderMetrics metrics = new RenderMetrics();
+    @Getter(AccessLevel.PACKAGE) final Overlay performanceOverlay = new PerformanceOverlay();
     final GroundItemTracker groundItems = new GroundItemTracker();
     final Map<Renderable, GroundItemPile> groundPiles = new IdentityHashMap<>();
     final Set<GroundItemPile> drawablePiles = IdentitySets.create();
@@ -186,8 +187,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             actorPreviewGeometry.clear();
             presentations.clear();
             actorFrames.clear();
-            metrics.finishFrame();
-            drawPerformanceMetrics(graphics);
+            metrics.finishScene();
         }
     }
 
@@ -203,13 +203,22 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         if(!active && visibleViews != null) visibleViews.clear();
     }
 
-    private void drawPerformanceMetrics(Graphics2D graphics){
-        if(!metrics.isEnabled() || graphics == null) return;
+    private final class PerformanceOverlay extends Overlay {
+        PerformanceOverlay(){
+            setLayer(OverlayLayer.ABOVE_WIDGETS);
+            setPosition(OverlayPosition.DYNAMIC);
+            setPriority(PRIORITY_HIGHEST);
+            setMovable(false);
+        }
 
-        var viewport = getViewportBounds();
-        if(viewport.width <= 0 || viewport.height <= 0) return;
-
-        debug.drawPerformanceMetrics(graphics, viewport, metrics.rows(Integer.MAX_VALUE));
+        @Override public Dimension render(Graphics2D graphics){
+            if(!active || !metrics.isEnabled()) return null;
+            metrics.finishFrame();
+            var viewport = getViewportBounds();
+            if(graphics != null && viewport.width > 0 && viewport.height > 0)
+                debug.drawPerformanceMetrics(graphics, viewport, metrics.rows(Integer.MAX_VALUE));
+            return null;
+        }
     }
 
     void trackGroundItem(TileItem item, Tile tile){ groundItems.track(item, tile); }
@@ -760,16 +769,21 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             var update = plans.get(owner.targetKey);
             if(update != null && !update.isCompleted()) return effect;
             var held = cache.get(effect.attachmentOwner);
-            if(held == null || (held.key.relativeYaw == effect.relativeYaw && held.key.relativePitch == effect.relativePitch))
+            if(held == null || (held.key.relativeYaw == effect.relativeYaw && held.key.relativePitch == effect.attachmentPitch))
                 return effect;
-            return effect.attachedTo(effect.attachmentOwner, effect.attachmentLift, held.key.relativeYaw, held.key.relativePitch);
+            return effect.attachedTo(effect.attachmentOwner, effect.attachmentLift, held.key.relativeYaw,
+                held.key.relativePitch, factory.visiblePitch(held.key.relativePitch, effect.measurement), effect.measurement);
         }
         if(!(target.renderable instanceof Actor)) return factory.build(target);
         var actor = (Actor) target.renderable;
         RenderRequest presentation = presentations.computeIfAbsent(actor, factory::buildActorPresentation);
         if(presentation == null) return null;
         // RuneLite can reuse a model buffer for the next actor. Attach it only for this call.
-        return presentation.withModel(retroModels == null ? actor.getModel() : retroModels.model(actor));
+        Model model = retroModels == null ? actor.getModel() : retroModels.model(actor);
+        var observed = actorFrames.get(actor);
+        if(observed != null && observed.presentation.measurement != null)
+            return observed.presentation.withModel(model);
+        return factory.bindActor(presentation, model);
     }
 
     private void prepareDraws(List<SpriteTarget> targets, List<PreparedDraw> draws){
@@ -1785,7 +1799,9 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         int offset = textureResolver.animatedTextureOffsetStateHash(request.model, request.animatedTextureId, System.currentTimeMillis());
         boolean measure = settings.resizePercent > 0;
         boolean actor = request.renderable instanceof Actor;
-        var measurement = actor && (measure || hasCached) ? ModelBounds.measureActor(request.model, measure) : null;
+        var measurement = actor ? request.measurement : null;
+        if(actor && measurement == null && (measure || hasCached))
+            measurement = ModelBounds.measureActor(request.model, measure);
         var bounds = measurement != null ? measurement.bounds
             : measure ? ModelBounds.sample(request.model, request.renderable instanceof Projectile) : null;
         int style = request.model instanceof OwnedModel ? settings.replacementStyle : settings.nativeStyle;
@@ -2030,7 +2046,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             var capture = rasterize(built.faces, imageBounds, plan.qualityScale, shadowType);
             if(capture == null) return drawCachedBillboard(request, cached, now, null);
 
-            var modelBounds = ModelBounds.sample(model, entity instanceof Projectile);
+            var modelBounds = request.measurement != null && request.measurement.bounds != null
+                ? request.measurement.bounds : ModelBounds.sample(model, entity instanceof Projectile);
             cached = new CachedBillboard(key, imageBounds, sourceBounds, capture, now, modelBounds, lowestY);
             cached.markDebugFrameRedrawn(plan.redrawReasons);
             cache.put(entity, cached);
@@ -2158,7 +2175,9 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         double actorHeight = owner != null && request.localPoint != null ? actorWorldHeight(owner, request) : Double.NaN;
         if(request.attachmentOwner != null){
             // Move both bounds in actor space. The world plane supplies its own pitch.
-            int lift = worldPlane ? request.attachmentLift : EffectGeometry.projectedLift(request.attachmentLift, capturedPitch);
+            // Tilting a flat effect must not move its attachment point down the body.
+            int bodyPitch = request.attachmentPitch == request.relativePitch ? capturedPitch : request.attachmentPitch;
+            int lift = worldPlane ? request.attachmentLift : EffectGeometry.projectedLift(request.attachmentLift, bodyPitch);
             if(lift != 0){
                 spriteBounds = new Rectangle(spriteBounds);
                 contentBounds = new Rectangle(contentBounds);

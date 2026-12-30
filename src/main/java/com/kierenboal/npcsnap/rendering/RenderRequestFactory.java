@@ -74,6 +74,19 @@ public final class RenderRequestFactory {
 
     public RenderRequest buildActorPresentation(Actor actor){ return buildActor(actor, false); }
 
+    public RenderRequest bindActor(RenderRequest request, Model model){
+        if(!(request.renderable instanceof NPC) || !config.enableRotationSnapping()
+            || request.relativePitch <= -SpriteAngles.GROUND_ITEM_MIN_PITCH)
+            return request.withModel(model);
+        var profile = ModelBounds.measureActor(model, config.redrawOnClickboxResizePercent() > 0);
+        return request.measured(model, profile, visiblePitch(request.relativePitch, profile));
+    }
+
+    public int visiblePitch(int pitch, ModelBounds.ActorMeasurement profile){
+        return profile != null && profile.flat && config.enableRotationSnapping()
+            ? Math.min(pitch, -SpriteAngles.GROUND_ITEM_MIN_PITCH) : pitch;
+    }
+
     private RenderRequest buildActor(Actor actor, boolean includeModel){
         var view = actor.getWorldView();
         boolean topLevel = view.isTopLevel();
@@ -90,6 +103,7 @@ public final class RenderRequestFactory {
             actor.getAnimation(), actor.getAnimationFrame(), actor.getPoseAnimation(), actor.getPoseAnimationFrame(),
             AnimatedTextures.findAnimatedTextureId(actor),
             BOTTOM, false);
+        if(includeModel) request = bindActor(request, model);
         return topLevel ? request : request.atSceneLocation(client, resolved);
     }
 
@@ -109,21 +123,22 @@ public final class RenderRequestFactory {
         RenderRequest request;
         var model = spot.getModel();
         int frame = spot.getFrame();
+        var profile = ModelBounds.measureActor(model, false);
         boolean thrown = actor instanceof Player && EffectGeometry.thrownLaunch(spot.getId());
         // Keep flat effects at the feet on the ground plane. A small raised model
         // (such as a spark or arrow) still follows the body.
         if(!EffectGeometry.isGroundContactEffect(spot)
-            && (thrown || spot.getHeight() > 0 || !isLowProfile(spot, model))){
+            && (thrown || spot.getHeight() > 0 || !ModelProfile.lowProfile(profile, spot.getModelHeight()))){
             int yaw = angles.relativeActorBodyYaw(actor,
                 WorldViewCoordinates.toMainWorldOrientation(client.getTopLevelWorldView(), actor), origin);
             int pitch = config.enableActorWorldPlaneProjection() ? 0 : angles.relativePitch(actor);
             int lift = EffectGeometry.attachmentLift(model, spot.getHeight(), thrown ? actor.getModelHeight() : 0);
             request = new RenderRequest(spot, model, origin, plane,
                 actor.getAnimationHeightOffset(), yaw, pitch, spot.getId(), frame, -1,-1,-1,
-                ACTOR_ATTACHED, false).attachedTo(actor, lift, yaw, pitch);
+                ACTOR_ATTACHED, false).attachedTo(actor, lift, yaw, pitch, visiblePitch(pitch, profile), profile);
         } else {
             request = buildEffect(spot, model, origin, plane, EffectGeometry.actorSpotVerticalOffset(spot),
-                angles.relativeYaw(actor), spot.getId(), frame, EffectGeometry.actorSpotVerticalAnchor(spot));
+                angles.relativeYaw(actor), spot.getId(), frame, EffectGeometry.actorSpotVerticalAnchor(spot), profile);
         }
         return topLevel ? request : request.atSceneLocation(client, location);
     }
@@ -148,9 +163,16 @@ public final class RenderRequestFactory {
 
     private RenderRequest buildEffect(Renderable effect, Model model, LocalPoint location,
         int plane, int offset, int yaw, int id, int capturedFrame, VerticalAnchor anchor){
-        boolean lowProfile = isLowProfile(effect, model);
+        return buildEffect(effect, model, location, plane, offset, yaw, id, capturedFrame, anchor,
+            ModelBounds.measureActor(model, false));
+    }
+
+    private RenderRequest buildEffect(Renderable effect, Model model, LocalPoint location,
+        int plane, int offset, int yaw, int id, int capturedFrame, VerticalAnchor anchor,
+        ModelBounds.ActorMeasurement profile){
+        boolean lowProfile = ModelProfile.lowProfile(profile, effect.getModelHeight());
         return new RenderRequest(effect, model, location, plane, offset, yaw,
-            angles.relativePitch(lowProfile), id, capturedFrame, -1,-1,-1, anchor, lowProfile);
+            visiblePitch(angles.relativePitch(), profile), id, capturedFrame, -1,-1,-1, anchor, lowProfile);
     }
 
     public RenderRequest buildGroundItem(TileItem item, TrackedGroundItem groundItem){

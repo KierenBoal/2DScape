@@ -485,6 +485,54 @@ public class BillboardRenderRequestFactoryTest
 		assertEquals(0, factory.buildActor(actor).relativePitch);
 	}
 
+    private static Model footprint(int width, int height, int depth){
+        return TestProxies.proxy(Model.class, TestProxies.method("getVerticesCount", 4),
+            TestProxies.method("getVerticesX", new float[]{0, width, width, 0}),
+            TestProxies.method("getVerticesY", new float[]{0, 0, height, height}),
+            TestProxies.method("getVerticesZ", new float[]{0, 0, depth, depth}));
+    }
+
+    @Test public void broadFlatNpcAndAttachedEffectKeepPitchFloorOnlyWithSnapping(){
+        Model flat = footprint(120, 6, 80);
+        Actor[] pair = new Actor[2];
+        pair[0] = TestProxies.proxy(net.runelite.api.NPC.class,
+            TestProxies.method("getModel", flat), TestProxies.method("getWorldView", worldView(0)),
+            TestProxies.method("getLocalLocation", new LocalPoint(128, 128)),
+            TestProxies.methodSupplier("getInteracting", () -> pair[1]));
+        pair[1] = TestProxies.proxy(Actor.class, TestProxies.method("getInteracting", pair[0]));
+        Client client = TestProxies.proxy(Client.class);
+        for(boolean snap : new boolean[]{true, false}) for(boolean plane : new boolean[]{true, false}){
+            NpcSnapConfig config = new NpcSnapConfig(){
+                @Override public boolean enableActorWorldPlaneProjection(){ return plane; }
+                @Override public boolean enableBillboardCombatSnapping(){ return true; }
+                @Override public boolean enableRotationSnapping(){ return snap; }
+            };
+            var factory = new RenderRequestFactory(client, config, new SpriteOrientation(client, config));
+            var presentation = factory.buildActorPresentation(pair[0]);
+            int expected = snap ? -SpriteAngles.GROUND_ITEM_MIN_PITCH : 0;
+            assertEquals(expected, factory.buildActor(pair[0]).relativePitch);
+            assertEquals(expected, factory.bindActor(presentation, flat).relativePitch);
+            assertEquals(0, factory.bindActor(presentation, footprint(8, 8, 8)).relativePitch);
+            assertEquals(0, factory.bindActor(presentation, footprint(100, 1, 5)).relativePitch);
+            var spot = TestProxies.proxy(ActorSpotAnim.class, TestProxies.method("getModel", flat),
+                TestProxies.method("getHeight", 120), TestProxies.method("getId", SpotanimID.FIRESTRIKE_CASTING));
+            var effect = factory.buildActorSpotAnimation(spot, pair[0]);
+            assertEquals(expected, effect.relativePitch);
+            assertEquals(0, effect.attachmentPitch);
+        }
+    }
+
+    @Test public void thinAndDiagonalProjectilesKeepTheirPitch(){
+        Model diagonal = TestProxies.proxy(Model.class, TestProxies.method("getVerticesCount", 4),
+            TestProxies.method("getVerticesX", new float[]{0, 2, 100, 102}),
+            TestProxies.method("getVerticesY", new float[]{0, 1, 1, 0}),
+            TestProxies.method("getVerticesZ", new float[]{0, 0, 100, 100}));
+        for(Model shaft : new Model[]{diagonal, footprint(100, 1, 5)}){
+            var projectile = TestProxies.proxy(Projectile.class, TestProxies.method("getModel", shaft));
+            assertEquals(0, factory().buildProjectile(projectile).relativePitch);
+        }
+    }
+
 	private static RenderRequestFactory factory()
 	{
 		return factory(true, null);
