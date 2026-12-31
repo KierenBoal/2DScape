@@ -3,6 +3,7 @@ package com.kierenboal.npcsnap.rendering;
 import com.kierenboal.npcsnap.ShadowLighting;
 import com.kierenboal.npcsnap.SpriteShadowType;
 import com.kierenboal.npcsnap.occlusion.OcclusionMask;
+import com.kierenboal.npcsnap.occlusion.OcclusionRegions;
 import java.awt.Color;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
@@ -18,7 +19,7 @@ public class ShadowPresentationTest
 	}
 	private SpriteShadowMask mask(BufferedImage sprite, SpriteShadowType type)
 	{
-		return SpriteShadowRenderer.capture(sprite,type,new SpriteShadowRenderer.Scratch());
+		return ShadowFixture.capture(sprite,type,new SpriteShadowRenderer.Scratch());
 	}
 	private int peak(BufferedImage image)
 	{
@@ -81,12 +82,14 @@ public class ShadowPresentationTest
 		{
 			Rectangle bounds=new Rectangle(50,60,(int)Math.round(source.getWidth()/quality),(int)Math.round(source.getHeight()/quality));
 			DrawGeometry sprite=DrawGeometry.rectangular(bounds);
-			DrawGeometry lifted=ShadowProjection.downward(mask,sprite,ShadowLighting.DIRECTIONAL_DOWN,400);
-			DrawGeometry unshifted=ShadowProjection.downward(mask,sprite,ShadowLighting.WORLD_DIRECTIONAL,400);
+			var anchor = sprite.canvasPoint(mask.centerU(), mask.feetV());
+			var receiver = new CanvasPoint(anchor.getX(), anchor.getY(), 400, 0, 0);
+			DrawGeometry lifted=ShadowProjection.downward(mask,sprite,ShadowLighting.DIRECTIONAL_DOWN,receiver);
+			DrawGeometry unshifted=ShadowProjection.downward(mask,sprite,ShadowLighting.WORLD_DIRECTIONAL,receiver);
 			assertNotNull(lifted); assertEquals(unshifted.bounds.x,lifted.bounds.x);
 			assertEquals(unshifted.bounds.y-(int)Math.ceil(bounds.height/(double)source.getHeight()),lifted.bounds.y);
 			assertEquals(bounds,sprite.bounds);
-			assertEquals(400,lifted.projectedQuad.depthAt(0.5,0.5),1e-8);
+			assertEquals(400,lifted.quad.depthAt(0.5,0.5),1e-8);
 		}
 	}
 	@Test
@@ -135,7 +138,9 @@ public class ShadowPresentationTest
 		RenderResult layer=new RenderResult(DrawGeometry.rectangular(new Rectangle(0,0,3,1)),shadow,new Rectangle(3,1));
 		RenderResult result=new RenderResult(DrawGeometry.rectangular(new Rectangle(1,0,1,1)),sprite,new Rectangle(1,1),layer);
 		PreparedDraw draw=new PreparedDraw(null,result,1, null);
-		assertEquals(new Rectangle(0,0,3,1),draw.visualBounds());
+		// A viewport touching only the shadow must still collect occlusion geometry.
+		for (int x = -1; x <= 3; x++)
+			assertEquals(x >= 0 && x < 3, new OcclusionRegions().addDraw(draw, new Rectangle(x, 0, 1, 1), 0));
 		frame.begin(3,1); frame.blit(draw,0,0,3,1,false, false);
 		assertEquals(0x80000000,frame.image().getRGB(0,0)); assertEquals(0xffff0000,frame.image().getRGB(1,0));
 		assertEquals(0x80000000,frame.image().getRGB(2,0));

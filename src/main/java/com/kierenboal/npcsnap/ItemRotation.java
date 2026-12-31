@@ -1,8 +1,10 @@
 package com.kierenboal.npcsnap;
 
+import static java.lang.Math.*;
+
 import java.util.Locale;
 import java.util.regex.Pattern;
-import static com.kierenboal.npcsnap.rendering.SpriteAngles.LEGACY_FULL_CIRCLE;
+import static com.kierenboal.npcsnap.rendering.SpriteAngles.*;
 
 public enum ItemRotation {
     ORIGINAL("Original"), ADAPTIVE("Adaptive");
@@ -14,8 +16,8 @@ public enum ItemRotation {
     @Override public String toString(){ return label; }
 
     int directions(NpcSnapConfig config){
-        return this == ORIGINAL ? 0 : Math.max(1,
-            Math.max(config.numberOfPitchRotationAngles(), config.numberOfYawRotationAngles()));
+        return this == ORIGINAL ? 0 : max(1,
+            max(config.numberOfPitchRotationAngles(), config.numberOfYawRotationAngles()));
     }
 
     public enum Strategy { LOCAL, POTION, VIAL, NEAREST, STAFF, RING }
@@ -67,15 +69,15 @@ public enum ItemRotation {
     }
 
     static int snap(int angle, int directions, int step){
-        double index = Math.floorMod(angle, LEGACY_FULL_CIRCLE)*(double)directions/LEGACY_FULL_CIRCLE;
-        int target = step > 0 ? (int)Math.floor(index)+1 :
-            step < 0 ? (int)Math.ceil(index)-1 : (int)Math.round(index);
-        return (int)Math.round(Math.floorMod(target, directions)*(double)LEGACY_FULL_CIRCLE/directions);
+        double index = floorMod(angle, LEGACY_TURN)*(double)directions/LEGACY_TURN;
+        int target = step > 0 ? (int)floor(index)+1 :
+            step < 0 ? (int)ceil(index)-1 : (int)round(index);
+        return (int)round(floorMod(target, directions)*(double)LEGACY_TURN/directions);
     }
 
     private static int angularDistance(int a, int b){
-        int delta = Math.floorMod(a-b, LEGACY_FULL_CIRCLE);
-        return Math.min(delta, LEGACY_FULL_CIRCLE-delta);
+        int delta = floorMod(a-b, LEGACY_TURN);
+        return min(delta, LEGACY_TURN-delta);
     }
 
     private static int[] neighbours(int angle, int directions){

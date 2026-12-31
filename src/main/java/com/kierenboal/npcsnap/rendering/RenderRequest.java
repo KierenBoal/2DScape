@@ -6,7 +6,7 @@ import net.runelite.api.coords.LocalPoint;
 
 @lombok.AllArgsConstructor(access=lombok.AccessLevel.PRIVATE)
 public final class RenderRequest {
-    public final Renderable renderable;
+    public final Renderable entity;
     @lombok.With
     public final Model model;
     public final LocalPoint localPoint;
@@ -22,7 +22,7 @@ public final class RenderRequest {
     public final ModelBounds.ActorMeasurement measurement;
 
     public RenderRequest measured(Model model, ModelBounds.ActorMeasurement profile, int pitch){
-        return new RenderRequest(renderable, model, localPoint, plane, verticalOffset, relativeYaw, pitch, lowProfile,
+        return new RenderRequest(entity, model, localPoint, plane, verticalOffset, relativeYaw, pitch, lowProfile,
             animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
             verticalAnchor, sceneLocation, resolvedWorldHeight, attachmentOwner, attachmentLift, attachmentPitch, profile);
     }
@@ -33,17 +33,16 @@ public final class RenderRequest {
 
     public RenderRequest attachedTo(Actor owner, int lift, int yaw, int bodyPitch, int spritePitch,
         ModelBounds.ActorMeasurement profile){
-        return new RenderRequest(renderable, model, localPoint, plane, verticalOffset, yaw, spritePitch, lowProfile,
+        return new RenderRequest(entity, model, localPoint, plane, verticalOffset, yaw, spritePitch, lowProfile,
             animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
             VerticalAnchor.ACTOR_ATTACHED, sceneLocation, resolvedWorldHeight, owner, lift, bodyPitch, profile);
     }
 
-    public RenderRequest atSceneLocation(net.runelite.api.Client client,
-        ResolvedLocation location){
+    public RenderRequest atSceneLocation(Client client, ResolvedLocation location){
         if(location == null) return null;
         int mainPlane = client.getTopLevelWorldView().getPlane();
-        double terrain = net.runelite.api.Perspective.getTileHeight(client, location.mainPoint, mainPlane);
-        return new RenderRequest(renderable, model, location.mainPoint, mainPlane,
+        double terrain = Perspective.getTileHeight(client, location.mainPoint, mainPlane);
+        return new RenderRequest(entity, model, location.mainPoint, mainPlane,
             verticalOffset + (int)Math.round(terrain - location.height), relativeYaw, relativePitch, lowProfile,
             animationId, animationFrame, poseAnimationId, poseAnimationFrame, animatedTextureId,
             verticalAnchor, location, location.height - verticalOffset, attachmentOwner, attachmentLift, attachmentPitch, measurement);

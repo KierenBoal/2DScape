@@ -14,7 +14,7 @@ public class SpriteShadowRendererTest
 
 	private static BufferedImage render(BufferedImage sprite, SpriteShadowType type, SpriteShadowRenderer.Scratch scratch)
 	{
-		return SpriteShadowRenderer.render(new SpriteShadowRenderer.SourceAlpha(sprite), type, scratch);
+		return SpriteShadowRenderer.render(ShadowFixture.source(sprite), type, scratch);
 	}
 
 	private static void compositeShadow(BufferedImage image, SpriteShadowType type)

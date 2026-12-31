@@ -12,18 +12,17 @@ import static java.lang.Math.*;
 @lombok.experimental.UtilityClass
 public class ActorWorldPlane {
     public final double MIN_HEIGHT_RATIO = 0.25;
-    private final double CAMERA_RADIANS_PER_UNIT = 2d*PI/SpriteAngles.CAMERA_FULL_CIRCLE;
+    private final double CAMERA_RADIANS_PER_UNIT = 2d*PI/SpriteAngles.CAMERA_TURN;
     private final double MIN_ORBIT_FORWARD_FRACTION = sin(PI/32d);
 
     /** Horizontal camera-facing right axis, using the same camera conventions as projection. */
     public double viewingBearing(Client client, LocalPoint location){
         boolean gpu = client.isGpu();
-        double yaw = gpu ? client.getCameraFpYaw() : client.getCameraYaw() * CAMERA_RADIANS_PER_UNIT;
-        if(!isFinite(yaw)) yaw = client.getCameraYaw() * CAMERA_RADIANS_PER_UNIT;
+        double yaw = gpu ? client.getCameraFpYaw() : client.getCameraYaw()*CAMERA_RADIANS_PER_UNIT;
+        if(!isFinite(yaw)) yaw = client.getCameraYaw()*CAMERA_RADIANS_PER_UNIT;
         if(location == null) return yaw;
 
-        double cameraX = SceneProjection.cameraX(client);
-        double cameraY = SceneProjection.cameraY(client);
+        double cameraX = SceneProjection.cameraX(client), cameraY = SceneProjection.cameraY(client);
         double dx = location.getX() - cameraX, dy = location.getY() - cameraY;
         double retreat = overheadRetreat(client, gpu, cameraX, cameraY);
         if(retreat > 0){
@@ -35,14 +34,14 @@ public class ActorWorldPlane {
     }
 
     private double overheadRetreat(Client client, boolean gpu, double cameraX, double cameraY){
-        double pitch = gpu ? client.getCameraFpPitch() : client.getCameraPitch() * CAMERA_RADIANS_PER_UNIT;
+        double pitch = gpu ? client.getCameraFpPitch() : client.getCameraPitch()*CAMERA_RADIANS_PER_UNIT;
         if(!isFinite(pitch)) return Double.NaN;
         if(pitch <= 0 || pitch >= PI) return 0d;
 
         // Near vertical, half the viewport height divided by the projection scale
         // approximates the visible depth along the ground as a fraction of the orbit radius.
         int scale = client.getScale();
-        double viewportFraction = scale > 0 ? client.getViewportHeight() / (2d*scale) : 0d;
+        double viewportFraction = scale > 0 ? client.getViewportHeight()/(2d*scale) : 0d;
         double safeForwardFraction = max(MIN_ORBIT_FORWARD_FRACTION, min(1d, viewportFraction));
         double extraForwardFraction = safeForwardFraction - cos(pitch);
         if(extraForwardFraction <= 0) return 0d;
@@ -62,43 +61,29 @@ public class ActorWorldPlane {
             return null;
         // Sprite selection has already applied actor rotation and snapping. The
         // sheet itself faces the camera on yaw, independently of that captured view.
-        double bearing = viewingBearing;
-        double rightX = cos(bearing), rightY = sin(bearing);
-        // Bounds are in captured model units, not texture pixels. Preserve both
-        // dimensions and their offset from model zero, including outline padding.
-        var basis = projectionBasis(calculator, location, baseZ, rightX, rightY);
+        var basis = projectionBasis(calculator, location, baseZ, viewingBearing);
         if(basis == null) return null;
-        double shiftX = 0d, shiftY = 0d;
         if(ground != null){
             // The height floor applies to the body and the flight pivot alike.
             // Move the entire quad so the floor cannot leave the pivot elevated overhead.
-            var flight = corner(calculator, location, baseZ, rightX, rightY, 0, lowestY, basis, 0,0);
+            var flight = basis.corner(0, lowestY);
             if(flight != null){
                 double blend = calculator.overheadBlend();
-                shiftX = (ground.x - flight.x) * blend;
-                shiftY = (ground.y - flight.y) * blend;
+                basis.shiftX = (ground.x - flight.x)*blend;
+                basis.shiftY = (ground.y - flight.y)*blend;
             }
         }
-        double left = image.x, right = image.getMaxX();
-        double top = image.y, bottom = image.getMaxY();
+        double left = image.x, right = image.getMaxX(), top = image.y, bottom = image.getMaxY();
         return DrawGeometry.projected(ProjectedQuad.create(
-            corner(calculator, location, baseZ, rightX, rightY, left, top, basis, shiftX, shiftY),
-            corner(calculator, location, baseZ, rightX, rightY, right, top, basis, shiftX, shiftY),
-            corner(calculator, location, baseZ, rightX, rightY, right, bottom, basis, shiftX, shiftY),
-            corner(calculator, location, baseZ, rightX, rightY, left, bottom, basis, shiftX, shiftY),
+            basis.corner(left, top),
+            basis.corner(right, top),
+            basis.corner(right, bottom),
+            basis.corner(left, bottom),
             image, content));
     }
 
-    public double heightRatio(SceneProjection calculator, LocalPoint location,
-        double baseZ, double viewingBearing){
-        var basis = projectionBasis(calculator, location, baseZ,
-            cos(viewingBearing), sin(viewingBearing));
-        return basis == null ? 1d : basis.ratio;
-    }
-
-    private ProjectionBasis projectionBasis(SceneProjection calculator, LocalPoint location,
-        double baseZ, double rightX, double rightY){
-        if(location == null) return null;
+    ProjectionBasis projectionBasis(SceneProjection calculator, LocalPoint location, double baseZ, double bearing){
+        double rightX = cos(bearing), rightY = sin(bearing);
         var base = calculator.projectCanvasPoint(location.getX(), location.getY(), baseZ);
         var right = calculator.projectCanvasPoint(location.getX() + rightX,
             location.getY() + rightY, baseZ);
@@ -110,33 +95,33 @@ public class ActorWorldPlane {
         if(width < 1e-9) return null;
         double axisX = widthX/width, axisY = widthY/width;
         double height = axisY*base.verticalRight + axisX*base.verticalUp;
-        double missingHeight = max(0d, MIN_HEIGHT_RATIO - height);
-        return new ProjectionBasis(base, axisX, axisY, missingHeight,
-            max(MIN_HEIGHT_RATIO, min(1d, height)));
+        return new ProjectionBasis(calculator, location, baseZ, rightX, rightY, base, axisX, axisY,
+            max(0d, MIN_HEIGHT_RATIO - height), max(MIN_HEIGHT_RATIO, min(1d, height)));
     }
 
     @lombok.RequiredArgsConstructor
-    private static final class ProjectionBasis {
+    static final class ProjectionBasis {
+        final SceneProjection calculator;
+        final LocalPoint location;
+        final double baseZ, rightX, rightY;
         final CanvasPoint base;
         final double axisX, axisY, missingHeight, ratio;
+        double shiftX, shiftY;
 
-    }
-
-    private CanvasPoint corner(SceneProjection calculator, LocalPoint location,
-        double baseZ, double rightX, double rightY, double horizontal, double vertical, ProjectionBasis basis,
-        double shiftX, double shiftY){
-        var point = calculator.projectCanvasPoint(location.getX() + rightX*horizontal,
-            location.getY() + rightY*horizontal, baseZ + vertical);
-        if(point == null) return null;
-        // A rotation about the feet is affine in screen space, so it preserves the
-        // perspective divide, inverse mapping and per-pixel depth. Apply the height
-        // floor along the now-upright screen axis, never along the rolled plane.
-        double dx = point.x - basis.base.x, dy = point.y - basis.base.y;
-        double lift = vertical*basis.missingHeight*calculator.projectionScale() / point.depth;
-        return new CanvasPoint(
-            basis.base.x + basis.axisX*dx + basis.axisY*dy + shiftX,
-            basis.base.y - basis.axisY*dx + basis.axisX*dy + lift + shiftY, point.depth,
-            basis.axisX*point.verticalRight - basis.axisY*point.verticalUp,
-            basis.axisY*point.verticalRight + basis.axisX*point.verticalUp + basis.missingHeight);
+        CanvasPoint corner(double horizontal, double vertical){
+            var point = calculator.projectCanvasPoint(location.getX() + rightX*horizontal,
+                location.getY() + rightY*horizontal, baseZ + vertical);
+            if(point == null) return null;
+            // A rotation about the feet is affine in screen space, so it preserves the
+            // perspective divide, inverse mapping and per-pixel depth. Apply the height
+            // floor along the now-upright screen axis, never along the rolled plane.
+            double dx = point.x - base.x, dy = point.y - base.y;
+            double lift = vertical*missingHeight*calculator.projectionScale()/point.depth;
+            return new CanvasPoint(
+                base.x + axisX*dx + axisY*dy + shiftX,
+                base.y - axisY*dx + axisX*dy + lift + shiftY, point.depth,
+                axisX*point.verticalRight - axisY*point.verticalUp,
+                axisY*point.verticalRight + axisX*point.verticalUp + missingHeight);
+        }
     }
 }

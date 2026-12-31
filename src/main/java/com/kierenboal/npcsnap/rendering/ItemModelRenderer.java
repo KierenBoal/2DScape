@@ -1,6 +1,6 @@
 package com.kierenboal.npcsnap.rendering;
 
-import com.kierenboal.npcsnap.ItemRotation;
+import com.kierenboal.npcsnap.ItemRotation.Camera;
 import com.kierenboal.npcsnap.ItemRotation.Strategy;
 import java.awt.Rectangle;
 import java.util.Arrays;
@@ -10,10 +10,19 @@ import net.runelite.api.*;
 import static java.lang.Math.*;
 
 /** Projects the inventory model without changing the client's shared item or sprite caches. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 public final class ItemModelRenderer {
-    private ItemModelRenderer(){}
+    private final float[] x, y, z;
 
-    public static int[] render(Client client, GamePalette palette, ItemComposition item, ItemRotation.Camera camera,
+    // A private working copy lets us relight the model without changing the pose.
+    private ItemModelRenderer(Model model){
+        int n = model.getVerticesCount();
+        x = Arrays.copyOf(model.getVerticesX(), n);
+        y = Arrays.copyOf(model.getVerticesY(), n);
+        z = Arrays.copyOf(model.getVerticesZ(), n);
+    }
+
+    public static int[] render(Client client, GamePalette palette, ItemComposition item, Camera camera,
         Strategy strategy, View familyView, int directions,
         int width, int height, Rectangle artwork){
         if(artwork.isEmpty()) return null;
@@ -31,56 +40,58 @@ public final class ItemModelRenderer {
             data = data.cloneTextures();
             for(int i=0; i<textures.length; i++) data.retexture(textures[i], item.getTextureToReplaceWith()[i]);
         }
-        Model model;
-        if(strategy == Strategy.VIAL) model = lightView(data, item, camera, familyView);
-        else if(strategy == Strategy.POTION)
-            model = lightView(data, item, camera, View.FRONT);
-        else model = data.light(item.getAmbient()+64, item.getContrast()+768, -50, -10, -50);
+        Model model = strategy == Strategy.VIAL || strategy == Strategy.POTION
+            ? lightView(data, item, camera, strategy == Strategy.VIAL ? familyView : View.FRONT)
+            : data.light(item.getAmbient()+64, item.getContrast()+768, -50, -10, -50);
         if(model == null || model.getVerticesCount() == 0) return null;
-
-        int count = model.getVerticesCount();
-        float[] x = Arrays.copyOf(model.getVerticesX(), count), y = Arrays.copyOf(model.getVerticesY(), count);
-        float[] z = Arrays.copyOf(model.getVerticesZ(), count);
+        var mesh = new ItemModelRenderer(model);
         if(strategy == Strategy.LOCAL){
-            camera = localCamera(camera, directions, x, y, z, model.getFaceIndices1(), model.getFaceIndices2(),
-                model.getFaceIndices3(), model.getFaceCount(), model.getFaceColors3(), model.getFaceTransparencies(),
-                artwork);
+            camera = mesh.localCamera(camera, directions, new ModelFaces(model), artwork);
             model = lightView(data, item, camera, View.FRONT);
             if(model == null) return null;
         }
-        orient(x, y, z, camera.getRoll(), camera.getYaw(), camera.getPitch());
+        mesh.orient(camera);
         if(strategy == Strategy.VIAL){
-            familyView.apply(x, y, z);
+            familyView.apply(mesh.x, mesh.y, mesh.z);
         } else if(strategy == Strategy.STAFF || strategy == Strategy.RING){
-            View view = faceWidestSide(x, y, z, model.getFaceIndices1(), model.getFaceIndices2(),
-                model.getFaceIndices3(), model.getFaceCount(), model.getFaceColors3(), model.getFaceTransparencies());
+            View view = mesh.faceWidestSide(new ModelFaces(model));
             model = lightView(data, item, camera, view);
             if(model == null) return null;
         }
-        boolean staff = strategy == Strategy.STAFF;
+        return mesh.fitAndDraw(client, palette, model, strategy == Strategy.STAFF, width, height, artwork);
+    }
+
+    private int[] fitAndDraw(Client client, GamePalette palette, Model model, boolean staff,
+        int width, int height, Rectangle artwork){
         if(staff){
             if(endOn(x, y, z)) return null;
             alignShaft(x, y);
         }
         if(!project(x, y, staff ? -45 : 0, width, height, artwork)) return null;
-        int[] pixels = draw(client, palette, model, x, y, z, width, height);
+        var faces = new ModelFaces(model);
+        var resolver = faces.textures == null ? null : new TextureResolver(client);
+        int[] pixels = draw(faces, resolver, palette, model, width, height);
         if(pixels == null) return null;
         Rectangle visible = visibleBounds(pixels, width);
         int target = targetSpan(artwork, visible, width, height);
         if(!fitVisible(x, y, visible, artwork, width, height)) return pixels;
-        int[] resized = draw(client, palette, model, x, y, z, width, height);
+        int[] resized = draw(faces, resolver, palette, model, width, height);
         if(resized == null) return pixels;
         Rectangle result = visibleBounds(resized, width);
         return !result.isEmpty() && abs(span(result)-target) < abs(span(visible)-target) ? resized : pixels;
     }
 
-    static boolean upright(ItemRotation.Camera nativeCamera, ItemRotation.Camera camera, View view){
-        // The Y rows of the two rotation matrices are screen-down in model space.
-        float[] x = {1, 0, 0}, y = {0, 1, 0}, z = {0, 0, 1};
-        float[] down = y.clone();
-        orient(x.clone(), down, z.clone(), nativeCamera.getRoll(), nativeCamera.getYaw(), nativeCamera.getPitch());
-        orient(x, y, z, camera.getRoll(), camera.getYaw(), camera.getPitch());
+    // Transform the basis vectors so lighting and upright checks use the same axes.
+    private ItemModelRenderer(Camera camera, View view){
+        this(new float[]{1,0,0}, new float[]{0,1,0}, new float[]{0,0,1});
+        orient(camera);
         view.apply(x, y, z);
+    }
+
+    static boolean upright(Camera nativeCamera, Camera camera, View view){
+        // The Y rows of the two rotation matrices are screen-down in model space.
+        float[] down = new ItemModelRenderer(nativeCamera, View.FRONT).y;
+        float[] y = new ItemModelRenderer(camera, view).y;
         return down[0]*y[0]+down[1]*y[1]+down[2]*y[2] >= .7;
     }
 
@@ -93,39 +104,21 @@ public final class ItemModelRenderer {
     // positive end before rolling it towards the upper right of the slot.
     static void alignShaft(float[] x, float[] y){
         rotate(x, y, -new Projection(x, y).principalAxis());
-        float left = x[0], right = x[0];
-        for(float v : x){
-            left = min(left, v);
-            right = max(right, v);
-        }
-        float quarter = (right-left)*.25f;
-        float loLeft = Float.MAX_VALUE, hiLeft = -Float.MAX_VALUE;
-        float loRight = Float.MAX_VALUE, hiRight = -Float.MAX_VALUE;
+        var shaft = new Extent(x);
+        float quarter = shaft.span()*.25f;
+        var left = new Extent();
+        var right = new Extent();
         for(int i=0; i<x.length; i++){
-            if(x[i] <= left+quarter){
-                loLeft = min(loLeft, y[i]);
-                hiLeft = max(hiLeft, y[i]);
-            }
-            if(x[i] >= right-quarter){
-                loRight = min(loRight, y[i]);
-                hiRight = max(hiRight, y[i]);
-            }
+            if(x[i] <= shaft.low + quarter) left.include(y[i]);
+            if(x[i] >= shaft.high - quarter) right.include(y[i]);
         }
-        if(hiLeft-loLeft > hiRight-loRight) rotate(x, y, PI);
+        if(left.span() > right.span()) rotate(x, y, PI);
     }
 
     // Measure the rendered faces before adding the outline, shadow or tag. Hidden
     // vertices can enlarge the mesh bounds without contributing a single pixel.
     static Rectangle visibleBounds(int[] pixels, int width){
-        int left = width, top = pixels.length/width, right = -1, bottom = -1;
-        for(int i=0; i<pixels.length; i++){
-            if((pixels[i] >>> 24) <= 2) continue;
-            left = min(left, i%width);
-            right = max(right, i%width);
-            top = min(top, i/width);
-            bottom = i/width;
-        }
-        return new Rectangle(left, top, right-left+1, bottom-top+1);
+        return SpriteGeometry.pixelBounds(pixels, width, pixel -> (pixel >>> 24) > 2);
     }
 
     private static int span(Rectangle bounds){
@@ -151,32 +144,33 @@ public final class ItemModelRenderer {
         return true;
     }
 
-    private static Model lightView(ModelData data, ItemComposition item, ItemRotation.Camera camera, View view){
+    private static Model lightView(ModelData data, ItemComposition item, Camera camera, View view){
         int[] light = viewLight(camera, view);
         return data.light(item.getAmbient()+64, item.getContrast()+768, light[0], light[1], light[2]);
     }
 
+    private void orient(Camera camera){
+        orient(x, y, z, camera.getRoll(), camera.getYaw(), camera.getPitch());
+    }
+
     static void orient(float[] x, float[] y, float[] z, int nativeZ, int nativeY, int nativeX){
         // Native inventory camera order is Z, Y, X. Roll in screen space after projection.
-        double unit = PI / 1024;
+        double unit = PI/1024;
         rotate(x, y, -nativeZ*unit);
         rotate(z, x, nativeY*unit);
         rotate(y, z, nativeX*unit);
     }
 
     /** Score the reference mesh once, without rendering or retaining its artwork. */
-    public static View referenceView(Client client, int reference, ItemRotation.Camera camera){
+    public static View referenceView(Client client, int reference, Camera camera){
         var item = client.getItemDefinition(reference);
         ModelData data = client.loadModelData(item.getInventoryModel());
         if(data == null) return null;
         Model model = data.shallowCopy().light();
         if(model == null || model.getVerticesCount() == 0) return null;
-        int count = model.getVerticesCount();
-        float[] x = Arrays.copyOf(model.getVerticesX(), count), y = Arrays.copyOf(model.getVerticesY(), count);
-        float[] z = Arrays.copyOf(model.getVerticesZ(), count);
-        orient(x, y, z, camera.getRoll(), camera.getYaw(), camera.getPitch());
-        return faceWidestSide(x, y, z, model.getFaceIndices1(), model.getFaceIndices2(),
-            model.getFaceIndices3(), model.getFaceCount(), model.getFaceColors3(), model.getFaceTransparencies());
+        var mesh = new ItemModelRenderer(model);
+        mesh.orient(camera);
+        return mesh.faceWidestSide(new ModelFaces(model));
     }
 
     public enum View {
@@ -194,24 +188,22 @@ public final class ItemModelRenderer {
         }
     }
 
-    static int[] viewLight(ItemRotation.Camera camera, View view){
+    static int[] viewLight(Camera camera, View view){
         // Transform the screen light back into model space using the rotated basis.
-        float[] x = {1, 0, 0}, y = {0, 1, 0}, z = {0, 0, 1};
-        orient(x, y, z, camera.getRoll(), camera.getYaw(), camera.getPitch());
-        view.apply(x, y, z);
+        var basis = new ItemModelRenderer(camera, view);
         int[] light = new int[3];
-        for(int i=0; i<3; i++) light[i] = round(-40*x[i]-30*y[i]-50*z[i]);
+        for(int i=0; i<3; i++) light[i] = round(-40*basis.x[i]-30*basis.y[i]-50*basis.z[i]);
         return light;
     }
 
     // Score only the front of each neighbouring camera. No additional quarter turns.
-    static ItemRotation.Camera localCamera(ItemRotation.Camera nativeCamera, int directions,
-        float[] x, float[] y, float[] z, int[] a, int[] b, int[] c, int count, int[] colors, byte[] alpha,
-        Rectangle artwork){
+    Camera localCamera(Camera nativeCamera, int directions, ModelFaces faces, Rectangle artwork){
         var candidates = nativeCamera.nearby(directions);
         var subtle = nativeCamera.closestAxis(directions);
         var best = nativeCamera;
         float[] sx = new float[x.length], sy = new float[y.length], sz = new float[z.length];
+        var trial = new ItemModelRenderer(sx, sy, sz);
+        var extent = new Extent();
         double bestScore = 0;
         for(int index=0; index<=candidates.length; index++){
             var candidate = index == candidates.length ? subtle : candidates[index];
@@ -219,10 +211,10 @@ public final class ItemModelRenderer {
             System.arraycopy(x, 0, sx, 0, x.length);
             System.arraycopy(y, 0, sy, 0, y.length);
             System.arraycopy(z, 0, sz, 0, z.length);
-            orient(sx, sy, sz, candidate.getRoll(), candidate.getYaw(), candidate.getPitch());
-            double score = viewScores(sx, sy, sz, a, b, c, count, colors, alpha, true)[View.FRONT.ordinal()];
+            trial.orient(candidate);
+            double score = trial.viewScores(faces, true)[View.FRONT.ordinal()];
             if(score > 0){
-                double w = span(sx)*artwork.height, h = span(sy)*artwork.width;
+                double w = extent.measure(sx)*artwork.height, h = extent.measure(sy)*artwork.width;
                 score *= min(w, h)/max(w, h);
             }
             // Prefer a small change when it shows at least 85% as much detail.
@@ -236,18 +228,35 @@ public final class ItemModelRenderer {
         return best;
     }
 
-    private static double span(float[] axis){
-        float low = axis[0], high = low;
-        for(float value : axis){
+    private static final class Extent {
+        float low = Float.MAX_VALUE, high = -Float.MAX_VALUE;
+
+        Extent(){}
+
+        Extent(float[] axis){ measure(axis); }
+
+        double measure(float[] axis){
+            low = high = axis[0];
+            for(float value : axis) include(value);
+            return span();
+        }
+
+        void include(float value){
             low = min(low, value);
             high = max(high, value);
         }
-        return high-low;
+
+        float span(){ return high - low; }
+
+        void fit(float[] axis, int size, float center, float scale){
+            float half = span()*scale/2, mid = (low+high)/2;
+            center = max(1+half, min(size-1-half, center));
+            for(int i=0; i<axis.length; i++) axis[i] = (axis[i]-mid)*scale + center;
+        }
     }
 
-    static View faceWidestSide(float[] x, float[] y, float[] z, int[] a, int[] b, int[] c,
-        int count, int[] colors, byte[] alpha){
-        double[] scores = viewScores(x, y, z, a, b, c, count, colors, alpha, false);
+    View faceWidestSide(ModelFaces faces){
+        double[] scores = viewScores(faces, false);
         View best = chooseView(scores);
         best.apply(x, y, z);
         return best;
@@ -255,16 +264,14 @@ public final class ItemModelRenderer {
 
     // Normal components are the dot products with the three view axes. Count
     // faces separately from area so one large rear panel cannot cancel a detailed front.
-    private static double[] viewScores(float[] x, float[] y, float[] z, int[] a, int[] b, int[] c,
-        int count, int[] colors, byte[] alpha, boolean frontOnly){
+    private double[] viewScores(ModelFaces faces, boolean frontOnly){
         double[] area = new double[6];
         int[] facing = new int[6];
-        for(int i=0; i<count; i++){
-            if(SpriteColors.isInvisibleFace(i, colors, alpha)) continue;
-            int p = a[i], q = b[i], r = c[i];
-            double ux = x[q]-x[p], uy = y[q]-y[p], uz = z[q]-z[p];
-            double vx = x[r]-x[p], vy = y[r]-y[p], vz = z[r]-z[p];
-            double weight = 255-SpriteColors.faceTransmittance(i, alpha);
+        for(int i=0; i<faces.count; i++){
+            if(faces.invisible(i)) continue;
+            int p = faces.a[i], q = faces.b[i], r = faces.c[i];
+            double ux = x[q]-x[p], uy = y[q]-y[p], uz = z[q]-z[p], vx = x[r]-x[p], vy = y[r]-y[p], vz = z[r]-z[p];
+            double weight = 255-faces.transmittance(i);
             if(weight <= 2) continue;
             double nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
             double epsilon = max(abs(nx), max(abs(ny), abs(nz)))*0.001;
@@ -282,7 +289,7 @@ public final class ItemModelRenderer {
             int i = view.ordinal(), opposite = i ^ 1;
             if(facing[i] == 0) continue;
             double frontFraction = (double)facing[i]/(facing[i]+facing[opposite]);
-            scores[i] = sqrt(area[i]*spread[i/2]) * (0.5+frontFraction);
+            scores[i] = sqrt(area[i]*spread[i/2])*(0.5+frontFraction);
         }
         return scores;
     }
@@ -332,26 +339,15 @@ public final class ItemModelRenderer {
     }
 
     static boolean project(float[] x, float[] y, int roll, int width, int height, Rectangle artwork){
-        int count = x.length;
         rotate(x, y, toRadians(roll));
-        float minX = x[0], maxX = x[0], minY = y[0], maxY = y[0];
-        for(int i=1; i<count; i++){
-            minX = min(minX, x[i]);
-            maxX = max(maxX, x[i]);
-            minY = min(minY, y[i]);
-            maxY = max(maxY, y[i]);
-        }
-        if(maxX-minX < 1e-5f || maxY-minY < 1e-5f) return false;
-        // A tilted item can swap its long and short axes. Keep its native span, not the slot's.
-        float span = max(artwork.width, artwork.height);
-        float scale = min(min(width-2f, span)/(maxX-minX), min(height-2f, span)/(maxY-minY));
-        float halfWidth = (maxX-minX)*scale/2, halfHeight = (maxY-minY)*scale/2;
-        float centerX = max(1+halfWidth, min(width-1-halfWidth, (float)artwork.getCenterX()));
-        float centerY = max(1+halfHeight, min(height-1-halfHeight, (float)artwork.getCenterY()));
-        for(int i=0; i<count; i++){
-            x[i] = (x[i]-(minX+maxX)/2)*scale + centerX;
-            y[i] = (y[i]-(minY+maxY)/2)*scale + centerY;
-        }
+        var horizontal = new Extent(x);
+        var vertical = new Extent(y);
+        if(horizontal.span() < 1e-5f || vertical.span() < 1e-5f) return false;
+        // A tilted item can swap its long and short axes. Keep its native span.
+        float span = span(artwork);
+        float scale = min(min(width-2f, span)/horizontal.span(), min(height-2f, span)/vertical.span());
+        horizontal.fit(x, width, (float)artwork.getCenterX(), scale);
+        vertical.fit(y, height, (float)artwork.getCenterY(), scale);
         return true;
     }
 
@@ -373,9 +369,7 @@ public final class ItemModelRenderer {
         return dark && opacity < 128 && top >= -32 && bottom <= 32 && bottom-top <= 8;
     }
 
-    private static int[] draw(Client client, GamePalette palette, Model model, float[] x, float[] y, float[] z, int width, int height){
-        var faces = new ModelFaces(model);
-        TextureResolver resolver = faces.textures == null ? null : new TextureResolver(client);
+    private int[] draw(ModelFaces faces, TextureResolver resolver, GamePalette palette, Model model, int width, int height){
         long now = System.currentTimeMillis();
         float[] modelY = model.getVerticesY();
         long[] order = new long[faces.count];
@@ -390,8 +384,7 @@ public final class ItemModelRenderer {
         Arrays.sort(order, 0, size);
         int[] result = new int[width*height];
         for(int n=size-1; n>=0; n--){
-            int i = (int)order[n];
-            int a = faces.a[i], b = faces.b[i], c = faces.c[i];
+            int i = (int)order[n], a = faces.a[i], b = faces.b[i], c = faces.c[i];
             int first = faces.colors1[i], third = faces.colors3[i];
             int opacity = 255 - SpriteColors.faceTransmittance(i, faces.alpha, model.getTransparency());
             TextureSample sample = null;

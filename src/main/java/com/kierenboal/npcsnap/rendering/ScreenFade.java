@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.rendering;
 
+import static java.lang.Math.*;
+
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.*;
@@ -85,7 +87,7 @@ public final class ScreenFade extends Overlay {
         int transparency = widget.getOpacity();
         var bounds = widget.getBounds();
         return transparency >= 255 || bounds.isEmpty() ? null
-            : new Tint(bounds, widget.getTextColor(), Math.max(0, transparency));
+            : new Tint(bounds, widget.getTextColor(), max(0, transparency));
     }
 
     /** Draws Java2D overheads or bubbles into a reusable transparent layer during a fade. */
@@ -141,10 +143,10 @@ public final class ScreenFade extends Overlay {
         }
 
         void apply(int[] pixels, int stride, int x, int y, int left, int top, int right, int bottom){
-            left = Math.max(left, bounds.x - x);
-            top = Math.max(top, bounds.y - y);
-            right = Math.min(right, bounds.x + bounds.width - x);
-            bottom = Math.min(bottom, bounds.y + bounds.height - y);
+            left = max(left, bounds.x - x);
+            top = max(top, bounds.y - y);
+            right = min(right, bounds.x + bounds.width - x);
+            bottom = min(bottom, bounds.y + bounds.height - y);
             if(left >= right || top >= bottom) return;
             for(int row=top; row<bottom; row++){
                 int rowStart = row*stride;

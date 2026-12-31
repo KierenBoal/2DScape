@@ -12,6 +12,18 @@ import org.junit.Test;
 public class BillboardGeometryUtilsTest
 {
 	@Test
+	public void pixelBoundsHandlePartialRowsAndIgnoreUnusedScratchPixels()
+	{
+		int[] pixels = {0, 0, 0, 0, 0, 1, 1, 0, 1};
+		Assert.assertEquals(new Rectangle(1, 1, 2, 1),
+			SpriteGeometry.pixelBounds(pixels, 4, 8, pixel -> pixel != 0));
+		Assert.assertEquals(new Rectangle(0, 1, 3, 2),
+			SpriteGeometry.pixelBounds(pixels, 4, pixel -> pixel != 0));
+		Assert.assertEquals(new Rectangle(4, 2, -4, -2),
+			SpriteGeometry.pixelBounds(pixels, 4, pixel -> pixel > 1));
+	}
+
+	@Test
 	public void drawSizeAndCanvasCoordinateGuardsEnforceSafetyLimits()
 	{
 		Assert.assertTrue(SpriteGeometry.isUsableDrawSize(1, 1));

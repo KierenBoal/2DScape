@@ -9,7 +9,7 @@ import net.runelite.api.hooks.DrawCallbacks;
 /** Tracks the static placements that the GPU uploader has agreed to suppress. */
 public final class StaticScenerySprites {
     private static final int ZONE_SIZE = 8;
-    private static final int SCENE_OFFSET = (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2;
+    private static final int SCENE_OFFSET = (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE)/2;
     private final Map<TileObject, ObjectObservation> objects = new IdentityHashMap<>();
     private final Set<TileObject> uploadedAsSprite = IdentitySets.create();
     private Set<TileObject> desired = Collections.emptySet();
@@ -48,7 +48,7 @@ public final class StaticScenerySprites {
         if(scene == null || scene != owner) return;
         var entity = object.getRenderable();
         if(entity instanceof Model){
-            var observed = ObjectObservationBuilder.build(object);
+            var observed = ObjectObservation.build(object);
             if(observed != null){
                 objects.put(object, observed);
                 revision++;
@@ -140,6 +140,6 @@ public final class StaticScenerySprites {
 
     private static Point zone(GameObject object){
         Point tile = object.getSceneMinLocation();
-        return new Point((tile.getX() + SCENE_OFFSET) / ZONE_SIZE, (tile.getY() + SCENE_OFFSET) / ZONE_SIZE);
+        return new Point((tile.getX() + SCENE_OFFSET)/ZONE_SIZE, (tile.getY() + SCENE_OFFSET)/ZONE_SIZE);
     }
 }

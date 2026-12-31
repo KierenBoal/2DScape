@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.rendering;
 
+import static java.lang.Math.*;
+
 import com.kierenboal.npcsnap.NpcSnapConfig;
 
 import net.runelite.api.*;
@@ -18,7 +20,7 @@ public final class SpriteOrientation {
     }
 
     public int relativeYaw(Actor actor, int actorOrientation){
-        int relative = cameraYaw() + angleToBillboardUnits(actorOrientation, ACTOR_FULL_CIRCLE);
+        int relative = cameraYaw() + toBillboard(actorOrientation, ACTOR_TURN);
         if(shouldCombatSnap(actor)) return combatYaw(relative);
 
         return snappedYaw(relative);
@@ -36,9 +38,8 @@ public final class SpriteOrientation {
 
     public int actorBodyRawYaw(int actorOrientation, LocalPoint mainWorldLocation){
         double bearing = ActorWorldPlane.viewingBearing(client, mainWorldLocation);
-        int viewYaw = (int)Math.round(bearing*BILLBOARD_FULL_CIRCLE/(2d*Math.PI));
-        return Math.floorMod(viewYaw + angleToBillboardUnits(actorOrientation,
-            ACTOR_FULL_CIRCLE), BILLBOARD_FULL_CIRCLE);
+        int viewYaw = (int)round(bearing*BILLBOARD_TURN/(2d*PI));
+        return floorMod(viewYaw + toBillboard(actorOrientation, ACTOR_TURN), BILLBOARD_TURN);
     }
 
     public int relativeGroundItemYaw(){ return snappedYaw(cameraYaw()); }
@@ -66,22 +67,22 @@ public final class SpriteOrientation {
     public int relativeGroundItemPitch(){ return relativePitch(true); }
 
     private int snappedYaw(int relative){
-        if(!config.enableRotationSnapping()) return Math.floorMod(relative, BILLBOARD_FULL_CIRCLE);
+        if(!config.enableRotationSnapping()) return floorMod(relative, BILLBOARD_TURN);
 
         return snapJauByAngles(relative, config.numberOfYawRotationAngles());
     }
 
-    private int cameraYaw(){ return angleToBillboardUnits(client.getCameraYaw(), CAMERA_FULL_CIRCLE); }
+    private int cameraYaw(){ return toBillboard(client.getCameraYaw(), CAMERA_TURN); }
 
     private int cameraPitch(){
-        int pitch = angleToBillboardUnits(client.getCameraPitch(), CAMERA_FULL_CIRCLE);
-        return Math.max(0, Math.min(MAX_PITCH, pitch));
+        int pitch = toBillboard(client.getCameraPitch(), CAMERA_TURN);
+        return max(0, min(MAX_PITCH, pitch));
     }
 
     private static int projectileYaw(Projectile projectile){
         return projectile == null
             ? 0
-            : angleToBillboardUnits(projectile.getOrientation(), PROJECTILE_FULL_CIRCLE);
+            : toBillboard(projectile.getOrientation(), PROJECTILE_TURN);
     }
 
     private boolean shouldCombatSnap(Actor actor){

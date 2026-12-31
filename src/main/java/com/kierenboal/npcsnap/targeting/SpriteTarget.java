@@ -11,30 +11,30 @@ import net.runelite.api.coords.LocalPoint;
 public final class SpriteTarget {
     public final TargetType type;
     public final ObjectClassification classifiedType;
-    public final Renderable renderable;
-    public final Actor parentActor;
-    public final TileObject tileObject;
-    public final ObjectObservation observedTileObject;
+    public final Renderable entity;
+    public final Actor owner;
+    public final TileObject object;
+    public final ObjectObservation observation;
     public final TrackedGroundItem groundItem;
     public final double depth;
     public final int renderPriority;
     public final long priorityGroup;
-    public final TargetKey targetKey;
+    public final TargetKey key;
 
     private SpriteTarget(TargetType type, ObjectClassification classifiedType, Renderable entity,
         Actor parentActor, ObjectObservation observed, TrackedGroundItem groundItem, double depth,
         LocalPoint point, int plane){
         this.type = type;
         this.classifiedType = classifiedType;
-        this.renderable = entity;
-        this.parentActor = parentActor;
-        this.tileObject = observed != null ? observed.tileObject : null;
-        this.observedTileObject = observed;
+        this.entity = entity;
+        owner = parentActor != null ? parentActor : entity instanceof Actor ? (Actor) entity : null;
+        object = observed != null ? observed.object : null;
+        observation = observed;
         this.groundItem = groundItem;
         this.depth = depth;
-        this.renderPriority = ObjectClassifier.renderPriority(classifiedType);
-        this.priorityGroup = priorityGroup(point, plane, renderPriority);
-        this.targetKey = TargetKey.forTarget(type, entity, parentActor, this.tileObject, point, plane);
+        renderPriority = ObjectClassification.renderPriority(classifiedType);
+        priorityGroup = priorityGroup(point, plane, renderPriority);
+        key = TargetKey.forTarget(type, entity, parentActor, object, point, plane);
     }
 
     public static SpriteTarget forRenderable(TargetType type, ObjectClassification classifiedType,
@@ -62,24 +62,20 @@ public final class SpriteTarget {
     }
 
     public List<RenderablePart> parts(){
-        return observedTileObject == null ? List.of() : observedTileObject.parts;
+        return observation == null ? List.of() : observation.parts;
     }
-
-    public double getDepth(){ return depth; }
-
-    public int getRenderPriority(){ return renderPriority; }
 
     static long priorityGroup(LocalPoint point, int plane, int priority){
         if(priority == BillboardConstants.RENDER_PRIORITY_NONE || point == null || plane < 0)
             return PaintOrder.NO_PRIORITY_GROUP;
 
-        int tileX = point.getX() / BillboardConstants.LOCAL_TILE_SIZE;
-        int tileY = point.getY() / BillboardConstants.LOCAL_TILE_SIZE;
+        int tileX = point.getX()/BillboardConstants.LOCAL_TILE_SIZE;
+        int tileY = point.getY()/BillboardConstants.LOCAL_TILE_SIZE;
         return ((long)plane << 48) ^ ((long)(tileX & 0xFFFFFF) << 24) ^ (tileY & 0xFFFFFFL);
     }
 
-    private static LocalPoint firstLocalPoint(ObjectObservation observedTileObject){
-        for(var part : observedTileObject.parts){
+    private static LocalPoint firstLocalPoint(ObjectObservation observation){
+        for(var part : observation.parts){
             if(part.localPoint != null) return part.localPoint;
         }
 

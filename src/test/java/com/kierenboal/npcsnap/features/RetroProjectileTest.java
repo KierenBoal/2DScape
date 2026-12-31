@@ -151,6 +151,37 @@ public class RetroProjectileTest
 		tracker.addExtendedProjectiles(extended, included);
 		assertEquals(Collections.singletonList(projectile), extended);
 		assertEquals(155, tracker.displayEndCycle(projectile, style));
+		cycle = 155;
+		tracker.tick();
+		assertNotNull(tracker.position(projectile));
+		cycle++;
+		tracker.tick();
+		assertNull(tracker.position(projectile));
+		assertEquals(125, tracker.displayEndCycle(projectile, style));
+		extended.clear();
+		included.clear();
+		tracker.addExtendedProjectiles(extended, included);
+		assertTrue(extended.isEmpty());
+	}
+
+	@Test
+	public void queuedShotsCanResolveAtLaunchButFinalMissesStayCached()
+	{
+		var tracker = new RetroProjectileTracker(client, config(true, true, true));
+		var projectile = shot(shooter, -1, tile, target);
+		animation = -1;
+		assertNull(tracker.resolve(projectile));
+		cycle = 105;
+		animation = AnimationID.SNAKEBOSS_BLOWPIPE_ATTACK;
+		assertSame(RetroProjectile.RANGE, tracker.resolve(projectile));
+
+		var unknown = shot(shooter, -1, tile, target);
+		animation = -1;
+		assertNull(tracker.resolve(unknown));
+		animation = AnimationID.SNAKEBOSS_BLOWPIPE_ATTACK;
+		assertNull(tracker.resolve(unknown));
+		tracker.clear();
+		assertSame(RetroProjectile.RANGE, tracker.resolve(unknown));
 	}
 
 	@Test

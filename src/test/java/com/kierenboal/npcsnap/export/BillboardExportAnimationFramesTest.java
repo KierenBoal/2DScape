@@ -12,19 +12,19 @@ public class BillboardExportAnimationFramesTest
 	{
 		assertEquals(
 			Arrays.asList(0, 12, 24, 36),
-			ExportAnimationFrames.sampledFrames(48, 4));
+			ExportBatch.sampledFrames(48, 4));
 		assertEquals(
 			Arrays.asList(0, 9, 18, 27),
-			ExportAnimationFrames.sampledFrames(36, 4));
+			ExportBatch.sampledFrames(36, 4));
 		assertEquals(
 			Arrays.asList(0, 1, 2, 3),
-			ExportAnimationFrames.sampledFrames(4, 50));
+			ExportBatch.sampledFrames(4, 50));
 	}
 
 	@Test
 	public void alwaysIncludesFrameZero()
 	{
-		assertEquals(Arrays.asList(0), ExportAnimationFrames.sampledFrames(0, 0));
-		assertEquals(Arrays.asList(0), ExportAnimationFrames.sampledFrames(1, 120));
+		assertEquals(Arrays.asList(0), ExportBatch.sampledFrames(0, 0));
+		assertEquals(Arrays.asList(0), ExportBatch.sampledFrames(1, 120));
 	}
 }

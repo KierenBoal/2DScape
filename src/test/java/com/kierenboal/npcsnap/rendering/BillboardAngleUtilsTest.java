@@ -9,12 +9,12 @@ public class BillboardAngleUtilsTest
 	@Test
 	public void convertsAndWrapsActorAndCameraAngleUnits()
 	{
-		assertEquals(0, SpriteAngles.angleToBillboardUnits(0, 2048));
-		assertEquals(4096, SpriteAngles.angleToBillboardUnits(512, 2048));
-		assertEquals(12288, SpriteAngles.angleToBillboardUnits(-512, 2048));
-		assertEquals(0, SpriteAngles.angleToBillboardUnits(2048, 2048));
-		assertEquals(8192, SpriteAngles.angleToBillboardUnits(8192, 16384));
-		assertEquals(4096, SpriteAngles.angleToBillboardUnits(20480, 16384));
+		assertEquals(0, SpriteAngles.toBillboard(0, 2048));
+		assertEquals(4096, SpriteAngles.toBillboard(512, 2048));
+		assertEquals(12288, SpriteAngles.toBillboard(-512, 2048));
+		assertEquals(0, SpriteAngles.toBillboard(2048, 2048));
+		assertEquals(8192, SpriteAngles.toBillboard(8192, 16384));
+		assertEquals(4096, SpriteAngles.toBillboard(20480, 16384));
 	}
 
 	@Test

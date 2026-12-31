@@ -70,12 +70,12 @@ public class BillboardTextureResolverTest
 		int scene = TextureResolver.SCENE_TEXTURES;
 		assertEquals(0.25f, resolver.resolveTextureSample(0, 0, scene).uOffset, 0f);
 		assertEquals(0f, resolver.resolveTextureSample(1, 0, scene).uOffset, 0f);
-		assertEquals(17, resolver.animatedTextureOffsetStateHash(animatedModel, scene, 0));
-		assertEquals(0, resolver.animatedTextureOffsetStateHash(staticModel, scene, 0));
+		assertEquals(17, resolver.textureOffsetHash(animatedModel, scene, 0));
+		assertEquals(0, resolver.textureOffsetHash(staticModel, scene, 0));
 		cycle.set(144);
-		assertEquals(17, resolver.animatedTextureOffsetStateHash(animatedModel, scene, 0));
+		assertEquals(17, resolver.textureOffsetHash(animatedModel, scene, 0));
 		cycle.incrementAndGet();
-		assertEquals(18, resolver.animatedTextureOffsetStateHash(animatedModel, scene, 0));
+		assertEquals(18, resolver.textureOffsetHash(animatedModel, scene, 0));
 		cycle.set(16);
 		direction.set(1);
 		TextureSample vertical = resolver.resolveTextureSample(0, 0, scene);

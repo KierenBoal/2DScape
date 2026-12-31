@@ -17,10 +17,14 @@ public final class PreparedDraw {
     public final BufferedImage image;
     public final Rectangle bounds, sourceBounds;
     public final DrawGeometry geometry;
-    public final TileObject occlusionIgnoredTileObject;
+    public final TileObject ignoredObject;
     public final SupportingFootprint supportingGround;
-    public final int surfaceOcclusionRow, modelHeight;
+    public final int surfaceRow, modelHeight;
     public final boolean supportsWorldOcclusion;
+
+    DrawGeometry blitGeometry(){
+        return geometry != null ? geometry : DrawGeometry.rectangular(bounds);
+    }
 
     public boolean canBlit(){
         return image != null && bounds != null && !bounds.isEmpty()
@@ -28,34 +32,26 @@ public final class PreparedDraw {
     }
 
     public Actor overheadActor(){
-        return request != null && request.renderable instanceof Actor && bounds != null && !bounds.isEmpty()
-            ? (Actor) request.renderable : null;
+        return request != null && request.entity instanceof Actor && bounds != null && !bounds.isEmpty()
+            ? (Actor) request.entity : null;
     }
 
     public PreparedDraw shadowDraw(){
         // A projected shadow shares the footprint but is never clipped by submersion.
-        return shadow == null ? null : new PreparedDraw(request, shadow, 0, occlusionIgnoredTileObject,
+        return shadow == null ? null : new PreparedDraw(request, shadow, 0, ignoredObject,
             Integer.MAX_VALUE, null, modelHeight, this);
-    }
-
-    public Rectangle visualBounds(){
-        Rectangle visual=new Rectangle(bounds);
-        visual.grow(highlightWidth, highlightWidth);
-        for(RenderResult layer=shadow; layer!=null; layer=layer.shadow)
-            if(layer.bounds!=null) visual=visual.union(layer.bounds);
-        return visual;
     }
 
     public PreparedDraw(
         RenderRequest request, RenderResult result, int paintOrder,
-        TileObject occlusionIgnoredTileObject){
-        this(request, result, paintOrder, occlusionIgnoredTileObject, Integer.MAX_VALUE, null, 0);
+        TileObject ignoredObject){
+        this(request, result, paintOrder, ignoredObject, Integer.MAX_VALUE, null, 0);
     }
 
     public PreparedDraw(RenderRequest request, RenderResult result, int paintOrder,
-        TileObject occlusionIgnoredTileObject, int surfaceOcclusionRow, ModelBounds.ActorMeasurement observation,
+        TileObject ignoredObject, int surfaceRow, ModelBounds.ActorMeasurement observation,
         int observedModelHeight){
-        this(request, result, paintOrder, occlusionIgnoredTileObject, surfaceOcclusionRow, observation, observedModelHeight, null);
+        this(request, result, paintOrder, ignoredObject, surfaceRow, observation, observedModelHeight, null);
     }
 
     private PreparedDraw(RenderRequest request, RenderResult result, int order, TileObject owner,
@@ -68,8 +64,8 @@ public final class PreparedDraw {
         bounds = result != null ? result.bounds : null;
         sourceBounds = result != null ? result.sourceBounds : null;
         geometry = result != null ? result.geometry : null;
-        occlusionIgnoredTileObject = owner;
-        surfaceOcclusionRow = cutoff;
+        ignoredObject = owner;
+        surfaceRow = cutoff;
         supportingGround = parent == null ? SupportingFootprint.capture(request, owner) : parent.supportingGround;
         if(parent != null){
             modelHeight = Math.max(1, height);
@@ -82,7 +78,7 @@ public final class PreparedDraw {
         // A world-object sprite always uses a camera-facing depth plane. Its live
         // animation can be flat or have stale/zero height while an upright cached
         // sprite is displayed; those frames must not bypass scenery occlusion.
-        boolean heldActor = observation != null ? !observation.hasModel : request != null && request.renderable instanceof Actor
+        boolean heldActor = observation != null ? !observation.hasModel : request != null && request.entity instanceof Actor
             && (request.model == null || request.model.getVerticesCount() <= 0);
         if(observation == null) height = DepthSurface.modelHeight(request);
         boolean upright = owner != null || heldActor;

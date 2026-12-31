@@ -189,11 +189,11 @@ public class BillboardedSceneryOcclusionTest
 				method("getWallObject", wall));
 		}
 
-		private OcclusionMask.SampleDebug hullAt(int x)
+		private MaskFixture.SampleDebug hullAt(int x)
 		{
 			OcclusionMask mask = new OcclusionMask();
 			MaskFixture.prepare(mask, collector.occluders(), OcclusionQuality.HIGH, 0, 0, 800, 600);
-			return mask.debugAt(x, 225, null, null);
+			return MaskFixture.debugAt(mask, x, 225, null, null);
 		}
 
 		private int collect(Set<TileObject> billboardedObjects)

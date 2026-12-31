@@ -5,7 +5,7 @@ import net.runelite.api.coords.LocalPoint;
 
 @lombok.RequiredArgsConstructor
 public final class RenderablePart {
-    public final Renderable renderable;
+    public final Renderable entity;
     public final LocalPoint localPoint;
     public final int plane, worldHeight, modelOrientation;
 

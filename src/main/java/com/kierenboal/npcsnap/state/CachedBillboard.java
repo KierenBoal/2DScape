@@ -8,7 +8,7 @@ import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.util.*;
 
-public final class CachedBillboard extends TimedCacheEntry.Base {
+public final class CachedBillboard extends TimedCacheEntry {
     public final SpriteCacheKey key;
     public final Rectangle bounds, contentBounds;
     public final BufferedImage image;
@@ -17,8 +17,7 @@ public final class CachedBillboard extends TimedCacheEntry.Base {
     public static int[] opaqueRowSpans(BufferedImage image){
         if(image == null || image.getType() != BufferedImage.TYPE_INT_ARGB) return null;
         int width = image.getWidth(), height = image.getHeight();
-        int[] pixels = SpriteColors.pixels(image);
-        int[] spans = new int[2*height];
+        int[] pixels = SpriteColors.pixels(image), spans = new int[2*height];
         for(int y=0; y<height; y++){
             int left = 0, right = width, row = y*width;
             while(left < right && pixels[row + left] >>> 24 == 0) left++;
@@ -32,22 +31,22 @@ public final class CachedBillboard extends TimedCacheEntry.Base {
     public final float lowestY;
     public final SpriteShadowMask shadow;
     private final long lastRedrawMillis;
-    private int debugRedrawFramesRemaining = 3;
-    private Set<RedrawReason> debugRedrawReasons = Collections.singleton(RedrawReason.INITIAL_DRAW);
-    private Color debugFrameInvalidatedColor;
+    private int outlineFrames = 3;
+    private Set<RedrawReason> reasons = Set.of(RedrawReason.INITIAL_DRAW);
+    private Color invalidated;
 
     public CachedBillboard(SpriteCacheKey key, Rectangle bounds, Rectangle contentBounds,
         SpriteCapture capture, long lastUsedMillis, ModelBounds modelBounds, float lowestY){
         super(lastUsedMillis);
-        this.shadow = capture.shadow;
+        shadow = capture.shadow;
         this.modelBounds = modelBounds;
         this.lowestY = lowestY;
         this.key = key;
         this.bounds = new Rectangle(bounds);
         this.contentBounds = new Rectangle(contentBounds);
-        this.image = capture.image;
-        this.rowSpans = opaqueRowSpans(image);
-        this.lastRedrawMillis = lastUsedMillis;
+        image = capture.image;
+        rowSpans = opaqueRowSpans(image);
+        lastRedrawMillis = lastUsedMillis;
     }
 
     public long lastRedrawMillis(){ return lastRedrawMillis; }
@@ -56,33 +55,29 @@ public final class CachedBillboard extends TimedCacheEntry.Base {
         return now - lastRedrawMillis > BillboardConstants.CACHE_TTL_MILLIS;
     }
 
-    public boolean matchesPreviewKey(SpriteCacheKey previewKey){ return key.matchesPreview(previewKey); }
-
-    public void markDebugFrameRedrawn(Collection<RedrawReason> reasons){
-        EnumSet<RedrawReason> capturedReasons = EnumSet.noneOf(RedrawReason.class);
-        capturedReasons.addAll(reasons);
-        debugRedrawReasons = Collections.unmodifiableSet(capturedReasons);
-        debugRedrawFramesRemaining = 3;
-        debugFrameInvalidatedColor = null;
+    public void markDebugFrameRedrawn(EnumSet<RedrawReason> changes){
+        reasons = Collections.unmodifiableSet(changes.clone());
+        outlineFrames = 3;
+        invalidated = null;
     }
 
     public int consumeDebugRedrawOutlineWidth(){
-        if(debugRedrawFramesRemaining == 0){
-            debugRedrawReasons = Collections.emptySet();
+        if(outlineFrames == 0){
+            reasons = Set.of();
             return 0;
         }
-        return debugRedrawFramesRemaining--;
+        return outlineFrames--;
     }
 
-    public Set<RedrawReason> debugRedrawReasons(){ return debugRedrawReasons; }
+    public Set<RedrawReason> debugRedrawReasons(){ return reasons; }
 
     public void markDebugFrameInvalidated(Color color){
-        debugFrameInvalidatedColor = color == null ? Color.MAGENTA : color;
+        invalidated = color == null ? Color.MAGENTA : color;
     }
 
     public Color consumeDebugFrameInvalidatedColor(){
-        Color color = debugFrameInvalidatedColor;
-        debugFrameInvalidatedColor = null;
+        Color color = invalidated;
+        invalidated = null;
         return color;
     }
 

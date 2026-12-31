@@ -7,8 +7,7 @@ import static java.lang.Math.*;
 
 @lombok.experimental.UtilityClass
 public class SpriteColors {
-    private final int CAPE_ARTIFACT_FACE = 0xff938f8f;
-    private final int NO_COLOR = -1;
+    private final int CAPE_ARTIFACT_FACE = 0xff938f8f, NO_COLOR = -1;
 
     public int[] pixels(BufferedImage image){
         return ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
@@ -44,8 +43,7 @@ public class SpriteColors {
     }
 
     public int overridePackedHsl(int hsl, int hue, int saturation, int luminance, int amount){
-        int h = blend((hsl >>> 10) & 63, hue, amount);
-        int s = blend((hsl >>> 7) & 7, saturation, amount);
+        int h = blend((hsl >>> 10) & 63, hue, amount), s = blend((hsl >>> 7) & 7, saturation, amount);
         int l = blend(hsl & 127, luminance, amount);
         return ((h << 10) | (s << 7) | l) & 0xFFFF;
     }
@@ -61,8 +59,7 @@ public class SpriteColors {
     public boolean isInvisibleFace(int face, int[] colors3, byte[] transparencies){
         // -1 is flat shading, not hidden. RuneLite stores transparency separately:
         // unsigned 0 is opaque, while unsigned 255 has no visible opacity.
-        return face >= 0
-            && ((colors3 != null && face < colors3.length && colors3[face] == -2)
+        return face >= 0 && ((colors3 != null && face < colors3.length && colors3[face] == -2)
             || faceTransmittance(face, transparencies) == 255);
     }
 
@@ -80,7 +77,7 @@ public class SpriteColors {
         int modelValue = Byte.toUnsignedInt(modelTransparency);
         if(modelValue == 255) return 255;
         return modelValue > 0 && faceTransparency < 253
-            ? faceTransparency + (((253 - faceTransparency) * modelValue) >> 8) : faceTransparency;
+            ? faceTransparency + (((253 - faceTransparency)*modelValue) >> 8) : faceTransparency;
     }
 
     public int applyLightBoost(int argb, double lightBoostPercent){
@@ -110,9 +107,9 @@ public class SpriteColors {
     }
 
     public int averageRgb(int a, int b, int c){
-        int red = ((a >>> 16) + (b >>> 16) + (c >>> 16)) / 3;
-        int green = ((a >>> 8 & 255) + (b >>> 8 & 255) + (c >>> 8 & 255)) / 3;
-        int blue = ((a & 255) + (b & 255) + (c & 255)) / 3;
+        int red = ((a >>> 16) + (b >>> 16) + (c >>> 16))/3;
+        int green = ((a >>> 8 & 255) + (b >>> 8 & 255) + (c >>> 8 & 255))/3;
+        int blue = ((a & 255) + (b & 255) + (c & 255))/3;
         return red << 16 | green << 8 | blue;
     }
 
@@ -120,7 +117,7 @@ public class SpriteColors {
 
     private float colorfulness(int rgb){
         int max = maxRgb(rgb), min = min(rgb >>> 16, min(rgb >>> 8 & 255, rgb & 255));
-        return max == 0 ? 0f : (float)(max - min) / max*(max/255f);
+        return max == 0 ? 0f : (float)(max - min)/max*(max/255f);
     }
 
     private int faceRgb(int hsl, IntUnaryOperator tint){
@@ -134,8 +131,7 @@ public class SpriteColors {
 
     private int packedHslToRgb(int hsl){
         float h = (hsl >>> 10)/64f, s = (hsl >>> 7 & 7)/7f, l = (hsl & 127)/128f;
-        float q = l < 0.5f ? l*(1f+s) : l+s-l*s;
-        float p = 2f*l-q;
+        float q = l < 0.5f ? l*(1f+s) : l+s-l*s, p = 2f*l-q;
         return clamp(hueToRgb(p, q, h + 1f/3f)) << 16
             | clamp(hueToRgb(p, q, h)) << 8 | clamp(hueToRgb(p, q, h - 1f/3f));
     }
@@ -143,9 +139,9 @@ public class SpriteColors {
     private float hueToRgb(float p, float q, float t){
         if(t < 0) t += 1f;
         if(t > 1) t -= 1f;
-        if(t < 1/6f) return p + (q - p) * 6f*t;
+        if(t < 1/6f) return p + (q - p)*6f*t;
         if(t < 0.5f) return q;
-        if(t < 2f/3f) return p + (q - p) * (2f/3f - t) * 6f;
+        if(t < 2f/3f) return p + (q - p)*(2f/3f - t)*6f;
         return p;
     }
 

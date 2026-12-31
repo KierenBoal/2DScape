@@ -23,13 +23,13 @@ public class ActorStackTrackerTest
 	private final Actor first = actor(firstLocation);
 	private final Actor second = actor(secondLocation);
 	private final Actor replacement = actor(replacementLocation);
-	private final OccupiedTileKey tile = OccupiedTileKey.of(null, new LocalPoint(128, 128), 0);
+	private final TileKey tile = TileKey.of(null, new LocalPoint(128, 128), 0);
 
 	@Test
 	public void overlapMustPersistForCompleteTickIntervalBeforeConfirmation()
 	{
 		ActorStackTracker tracker = new ActorStackTracker();
-		Map<OccupiedTileKey, List<Actor>> actorsByTile = actors(first, second);
+		Map<TileKey, List<Actor>> actorsByTile = actors(first, second);
 
 		assertFalse(tracker.confirmedStackedTiles(actorsByTile, top(first), 10).contains(tile));
 		assertFalse(tracker.confirmedStackedTiles(actorsByTile, top(first), 10).contains(tile));
@@ -97,21 +97,34 @@ public class ActorStackTrackerTest
 		assertFalse(tracker.confirmedStackedTiles(actors(first, second), top(first), 61).contains(tile));
 		assertTrue(tracker.confirmedStackedTiles(actors(first, second), top(first), 62).contains(tile));
 
-		Set<OccupiedTileKey> separated = tracker.confirmedStackedTiles(Collections.emptyMap(), Collections.emptyMap(), 62);
+		Set<TileKey> separated = tracker.confirmedStackedTiles(Collections.emptyMap(), Collections.emptyMap(), 62);
 		assertTrue(separated.isEmpty());
 		assertFalse(tracker.confirmedStackedTiles(actors(first, second), top(first), 63).contains(tile));
 	}
 
-	private Map<OccupiedTileKey, List<Actor>> actors(Actor... actors)
+	@Test
+	public void singleOccupantResetsConfirmationEvenIfTheTileRemainsOccupied()
 	{
-		Map<OccupiedTileKey, List<Actor>> result = new HashMap<>();
+		var tracker = new ActorStackTracker();
+		var pair = actors(first, second);
+		var leader = top(first);
+		assertTrue(tracker.confirmedStackedTiles(pair, leader, 10).isEmpty());
+		assertTrue(tracker.confirmedStackedTiles(pair, leader, 12).contains(tile));
+		assertTrue(tracker.confirmedStackedTiles(actors(first), leader, 12).isEmpty());
+		assertTrue(tracker.confirmedStackedTiles(pair, leader, 12).isEmpty());
+		assertTrue(tracker.confirmedStackedTiles(pair, leader, 14).contains(tile));
+	}
+
+	private Map<TileKey, List<Actor>> actors(Actor... actors)
+	{
+		Map<TileKey, List<Actor>> result = new HashMap<>();
 		result.put(tile, Arrays.asList(actors));
 		return result;
 	}
 
-	private Map<OccupiedTileKey, Actor> top(Actor actor)
+	private Map<TileKey, Actor> top(Actor actor)
 	{
-		Map<OccupiedTileKey, Actor> result = new HashMap<>();
+		Map<TileKey, Actor> result = new HashMap<>();
 		result.put(tile, actor);
 		return result;
 	}

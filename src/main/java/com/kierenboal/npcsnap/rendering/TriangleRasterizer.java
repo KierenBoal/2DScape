@@ -29,11 +29,10 @@ public final class TriangleRasterizer {
         int maxY = clampRasterCoordinate((int)ceil(max(y0, max(y1, y2))), height);
         if(minX > maxX || minY > maxY) return;
 
-        float inverseArea = 1f/area;
-        float dx0 = (y2-y1)*inverseArea, dx1 = (y0-y2)*inverseArea;
+        float inverseArea = 1f/area, dx0 = (y2-y1)*inverseArea, dx1 = (y0-y2)*inverseArea;
         float sampleX = minX + 0.5f, sampleY = minY + 0.5f;
-        float rowW0 = edge(x1, y1, x2, y2, sampleX, sampleY) * inverseArea;
-        float rowW1 = edge(x2, y2, x0, y0, sampleX, sampleY) * inverseArea;
+        float rowW0 = edge(x1, y1, x2, y2, sampleX, sampleY)*inverseArea;
+        float rowW1 = edge(x2, y2, x0, y0, sampleX, sampleY)*inverseArea;
         float dy0 = (x1-x2)*inverseArea, dy1 = (x2-x0)*inverseArea;
         for(int y=minY; y<=maxY; y++){
             int index = y*width + minX;
@@ -74,9 +73,7 @@ public final class TriangleRasterizer {
         if(alpha == 255 || behind == 0) return source;
 
         // Keep the destination weight unrounded until each channel is multiplied.
-        int weight = behind*(255-alpha);
-        int opacity = alpha + weight/255;
-        int result = opacity << 24;
+        int weight = behind*(255-alpha), opacity = alpha + weight/255, result = opacity << 24;
         for(int shift=0; shift<24; shift+=8){
             int front = source >>> shift & 255, back = destination >>> shift & 255;
             int channel = behind == 255 ? (front*alpha + back*(255-alpha))/255
@@ -87,7 +84,7 @@ public final class TriangleRasterizer {
     }
 
     public static float edge(float ax, float ay, float bx, float by, float px, float py){
-        return (px - ax) * (by - ay) - (py - ay) * (bx - ax);
+        return (px - ax)*(by - ay) - (py - ay)*(bx - ax);
     }
 
     public static int clampRasterCoordinate(int coordinate, int dimension){

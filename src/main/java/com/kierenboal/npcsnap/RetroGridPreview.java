@@ -9,6 +9,7 @@ import net.runelite.client.plugins.inventorygrid.InventoryGridConfig;
 import net.runelite.client.ui.overlay.*;
 
 /** Bracket Inventory Grid's default-priority overlay. Never change its settings or shared images. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class RetroGridPreview {
     private final RetroItemOverlay items;
     private final Slot source = new Slot(), target = new Slot();
@@ -16,8 +17,6 @@ final class RetroGridPreview {
     private BufferedImage canvas;
     volatile boolean enabled;
     final Overlay before = new Pass(true), after = new Pass(false);
-
-    RetroGridPreview(RetroItemOverlay items){ this.items = items; }
 
     private final class Pass extends Overlay {
         private final boolean capture;

@@ -8,7 +8,7 @@ import net.runelite.api.*;
 @lombok.experimental.UtilityClass
 public class NpcSurfaceClip {
     public int firstOccludedRow(Client client, SceneProjection depthCalculator, RenderRequest request){
-        if(request == null || !(request.renderable instanceof NPC) || request.model == null || request.localPoint == null)
+        if(request == null || !(request.entity instanceof NPC) || request.model == null || request.localPoint == null)
             return Integer.MAX_VALUE;
         var model = request.model;
         model.calculateBoundsCylinder();
@@ -17,9 +17,9 @@ public class NpcSurfaceClip {
 
     public int firstOccludedRow(Client client, SceneProjection depthCalculator,
         RenderRequest request, int bottomY){
-        if(!(request.renderable instanceof NPC) || request.localPoint == null || bottomY <= request.verticalOffset)
+        if(!(request.entity instanceof NPC) || request.localPoint == null || bottomY <= request.verticalOffset)
             return Integer.MAX_VALUE;
-        var npc = (NPC) request.renderable;
+        var npc = (NPC) request.entity;
         var view = npc.getWorldView();
         var location = request.localPoint;
         // Nested actors stand on their own deck, not the top-level sea surface.

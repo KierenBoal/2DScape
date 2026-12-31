@@ -6,12 +6,12 @@ import net.runelite.api.*;
 /** Looks up scene tiles and traverses initial scene snapshots. */
 @lombok.experimental.UtilityClass
 public class SceneTiles {
+    public <T> T at(T[] values, int index){
+        return values != null && index >= 0 && index < values.length ? values[index] : null;
+    }
+
     public Tile at(Tile[][][] tiles, int plane, int x, int y){
-        if(tiles == null || plane < 0 || plane >= tiles.length) return null;
-        Tile[][] level = tiles[plane];
-        if(level == null || x < 0 || x >= level.length) return null;
-        Tile[] row = level[x];
-        return row != null && y >= 0 && y < row.length ? row[y] : null;
+        return at(at(at(tiles, plane), x), y);
     }
 
     /** Searches the menu tile in the same order for hover and export. */

@@ -7,15 +7,15 @@ import java.awt.*;
 import net.runelite.api.Point;
 
 public final class DrawGeometry {
-    public final Rectangle unskewedBounds, bounds;
-    public final ProjectedQuad projectedQuad;
+    public final Rectangle flatBounds, bounds;
+    public final ProjectedQuad quad;
     private final double contentTopY, contentBottomY, centerX, topShear, bottomShear;
 
     private DrawGeometry(
-        Rectangle unskewedBounds, double centerX, double contentTopY, double contentBottomY,
+        Rectangle flatBounds, double centerX, double contentTopY, double contentBottomY,
         double topShear, double bottomShear){
-        this.unskewedBounds = new Rectangle(unskewedBounds);
-        this.projectedQuad = null;
+        this.flatBounds = new Rectangle(flatBounds);
+        this.quad = null;
         this.centerX = centerX;
         this.contentTopY = contentTopY;
         this.contentBottomY = contentBottomY;
@@ -25,9 +25,9 @@ public final class DrawGeometry {
     }
 
     private DrawGeometry(ProjectedQuad quad){
-        projectedQuad = quad;
+        this.quad = quad;
         bounds = new Rectangle(quad.bounds);
-        unskewedBounds = new Rectangle(bounds);
+        flatBounds = new Rectangle(bounds);
         centerX = contentTopY = contentBottomY = topShear = bottomShear = 0d;
     }
 
@@ -52,9 +52,9 @@ public final class DrawGeometry {
     }
 
     boolean sameSampling(DrawGeometry other){
-        if(other == null || !unskewedBounds.equals(other.unskewedBounds)) return false;
-        if(projectedQuad != null) return projectedQuad.sameSampling(other.projectedQuad);
-        return other.projectedQuad == null && contentTopY == other.contentTopY && contentBottomY == other.contentBottomY
+        if(other == null || !flatBounds.equals(other.flatBounds)) return false;
+        if(quad != null) return quad.sameSampling(other.quad);
+        return other.quad == null && contentTopY == other.contentTopY && contentBottomY == other.contentBottomY
             && topShear == other.topShear && bottomShear == other.bottomShear;
     }
 
@@ -67,52 +67,48 @@ public final class DrawGeometry {
             return rectangular(drawBounds);
 
         double scaleX = drawBounds.width/(double)bounds.width, scaleY = drawBounds.height/(double)bounds.height;
-        double contentTop = drawBounds.y + (contentBounds.y - bounds.y) * scaleY;
-        double contentBottom = drawBounds.y + (contentBounds.getMaxY() - bounds.y) * scaleY;
-        double contentCenter = drawBounds.x + (contentBounds.getCenterX() - bounds.x) * scaleX;
+        double contentTop = drawBounds.y + (contentBounds.y - bounds.y)*scaleY;
+        double contentBottom = drawBounds.y + (contentBounds.getMaxY() - bounds.y)*scaleY;
+        double contentCenter = drawBounds.x + (contentBounds.getCenterX() - bounds.x)*scaleX;
         // Pivot around model-local zero. The bottom of a pitched or animated sprite
         // is not the actor's ground point, and may lie on either side of this pivot.
         return sheared(drawBounds, contentCenter, contentTop, contentBottom,
-            -contentBounds.y*scaleY*slope, -contentBounds.getMaxY() * scaleY*slope);
+            -contentBounds.y*scaleY*slope, -contentBounds.getMaxY()*scaleY*slope);
     }
 
-    public int rowLeftAt(int canvasY){ return unskewedBounds.x + (int)round(offsetAt(canvasY + 0.5)); }
+    public int rowLeftAt(int canvasY){ return flatBounds.x + (int)round(offsetAt(canvasY + 0.5)); }
 
     public double offsetAt(double canvasY){
         if(!isSheared()) return 0d;
-        double fraction = (canvasY - contentTopY) / (contentBottomY - contentTopY);
-        return topShear + (bottomShear - topShear) * fraction;
-    }
-
-    public int sourceXAt(int canvasX, int canvasY, int width){
-        return sourceIndex(canvasX - rowLeftAt(canvasY), unskewedBounds.width, width);
+        double fraction = (canvasY - contentTopY)/(contentBottomY - contentTopY);
+        return topShear + (bottomShear - topShear)*fraction;
     }
 
     public int sourceYAt(int canvasY, int height){
-        return sourceIndex(canvasY - unskewedBounds.y, unskewedBounds.height, height);
+        return sourceIndex(canvasY - flatBounds.y, flatBounds.height, height);
     }
 
-    private static int sourceIndex(int offset, int size, int sourceSize){
+    static int sourceIndex(int offset, int size, int sourceSize){
         if(sourceSize <= 0 || offset < 0 || offset >= size) return -1;
         return (int)((long)offset*sourceSize/size);
     }
 
     public Point canvasPoint(double sourceXFraction, double sourceYFraction){
-        if(projectedQuad != null) return projectedQuad.canvasPoint(sourceXFraction, sourceYFraction);
-        double canvasY = unskewedBounds.y + sourceYFraction*unskewedBounds.height;
-        double canvasX = unskewedBounds.x + sourceXFraction*unskewedBounds.width + offsetAt(canvasY);
+        if(quad != null) return quad.canvasPoint(sourceXFraction, sourceYFraction);
+        double canvasY = flatBounds.y + sourceYFraction*flatBounds.height;
+        double canvasX = flatBounds.x + sourceXFraction*flatBounds.width + offsetAt(canvasY);
         return new Point((int)round(canvasX), (int)round(canvasY));
     }
 
     public Point contentTopCenter(){
-        if(projectedQuad != null) return projectedQuad.contentTopCenter();
+        if(quad != null) return quad.contentTopCenter();
         double canvasX = centerX + offsetAt(contentTopY);
         return new Point((int)round(canvasX), (int)round(contentTopY));
     }
 
     public Polygon polygon(){
-        if(projectedQuad != null) return projectedQuad.polygon();
-        var rect = unskewedBounds;
+        if(quad != null) return quad.polygon();
+        var rect = flatBounds;
         int top = rect.y, bottom = top + rect.height, left = rect.x + (int)round(offsetAt(top));
         int lowerLeft = rect.x + (int)round(offsetAt(bottom));
         return new Polygon(new int[] {left, left + rect.width, lowerLeft + rect.width, lowerLeft},
@@ -120,7 +116,7 @@ public final class DrawGeometry {
     }
 
     private Rectangle enclosingBounds(){
-        var rect = unskewedBounds;
+        var rect = flatBounds;
         double top = offsetAt(rect.y), bottom = offsetAt(rect.y + rect.height);
         int left = (int)floor(rect.x + min(top, bottom)), right = (int)ceil(rect.x + rect.width + max(top, bottom));
         return new Rectangle(left, rect.y, max(1, right-left), rect.height);

@@ -6,8 +6,7 @@ import java.nio.BufferUnderflowException;
 /** Reads quantity thresholds from an item definition in the client's config index. */
 final class ItemStackVariants {
     static final int ITEM_ARCHIVE = 10;
-    private static final int FIRST_STACK_OPCODE = 100;
-    private static final int STACK_SLOTS = 10;
+    private static final int FIRST_STACK_OPCODE = 100, STACK_SLOTS = 10;
 
     private final int[] ids = new int[STACK_SLOTS], thresholds = new int[STACK_SLOTS];
 
@@ -22,7 +21,7 @@ final class ItemStackVariants {
     static ItemStackVariants decode(byte[] definition){
         if(definition == null) return null;
         ByteBuffer data = ByteBuffer.wrap(definition);
-        ItemStackVariants variants = new ItemStackVariants();
+        var variants = new ItemStackVariants();
         try {
             while(data.hasRemaining()){
                 int opcode = Byte.toUnsignedInt(data.get());

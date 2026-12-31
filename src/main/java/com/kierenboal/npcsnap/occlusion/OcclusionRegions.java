@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.occlusion;
 
+import static java.lang.Math.*;
+
 import com.kierenboal.npcsnap.rendering.*;
 import java.awt.Rectangle;
 import java.util.*;
@@ -37,39 +39,49 @@ public final class OcclusionRegions {
         regions.add(clipped);
         if(bounds == null) bounds = new Rectangle(clipped);
         else bounds.add(clipped);
-        int start = (clipped.y - viewport.y) * viewport.width + clipped.x - viewport.x;
-        int end = start + (clipped.height-1) * viewport.width + clipped.width;
-        int words = ((end-1) >>> 6) + 1;
-        int viewportWords = (int)(((long)viewport.width*viewport.height+63) >>> 6);
-        if(viewportWords > pixels.length) pixels = Arrays.copyOf(pixels, viewportWords);
-        usedWords = Math.max(usedWords, words);
-        for(int row=0; row<clipped.height; row++, start += viewport.width){
-            int last = start + clipped.width-1;
-            int from = start >>> 6, to = last >>> 6;
+        int words = (int)(((long)viewport.width*viewport.height+63) >>> 6);
+        if(words > pixels.length) pixels = Arrays.copyOf(pixels, words);
+        int last = index(clipped.x + clipped.width-1, clipped.y + clipped.height-1);
+        usedWords = max(usedWords, (last >>> 6)+1);
+        return scanRows(clipped.x, clipped.y, clipped.width, clipped.height, true);
+    }
+
+    private int index(int x, int y){ return (y - viewport.y)*viewport.width + x - viewport.x; }
+
+    // Mark a clipped rectangle or test whether any of its pixels have been marked.
+    private boolean scanRows(int x, int y, int width, int height, boolean mark){
+        int start = index(x, y);
+        for(int row=0; row<height; row++, start += viewport.width){
+            int last = start + width-1, from = start >>> 6, to = last >>> 6;
             long firstMask = -1L << start, lastMask = -1L >>> (63 - (last & 63));
-            if(from == to) pixels[from] |= firstMask & lastMask;
-            else {
+            if(from == to) firstMask &= lastMask;
+            if(mark){
                 pixels[from] |= firstMask;
-                Arrays.fill(pixels, from+1, to, -1L);
-                pixels[to] |= lastMask;
+                if(from != to){
+                    Arrays.fill(pixels, from+1, to, -1L);
+                    pixels[to] |= lastMask;
+                }
+            } else {
+                if((pixels[from] & firstMask) != 0) return true;
+                if(from != to && (pixels[to] & lastMask) != 0) return true;
+                for(int word=from+1; word<to; word++) if(pixels[word] != 0) return true;
             }
         }
-        return true;
+        return mark;
     }
 
     boolean contains(int x, int y){
         if(bounds == null || !bounds.contains(x, y)) return false;
-        int index = (y - viewport.y) * viewport.width + x - viewport.x;
+        int index = index(x, y);
         return (pixels[index >>> 6] & (1L << index)) != 0;
     }
 
     // Callers provide a row segment already clipped to the viewport (at most one mask cell).
     int rowBits(int x, int y, int width){
-        int start = (y - viewport.y) * viewport.width + x - viewport.x;
-        int word = start >>> 6, shift = start & 63;
+        int start = index(x, y), word = start >>> 6, shift = start & 63;
         long bits = pixels[word] >>> shift;
         if(shift + width > 64) bits |= pixels[word+1] << 64 - shift;
-        return (int)bits & ((1 << width) - 1);
+        return (int)bits & ((1 << width)-1);
     }
 
     boolean intersects(Rectangle rectangle){
@@ -84,33 +96,13 @@ public final class OcclusionRegions {
                 if(regions.get(i).intersects(left, top, width, height)) return true;
             return false;
         }
-        int x = Math.max(bounds.x, left), y = Math.max(bounds.y, top);
-        int endX = (int)Math.min(bounds.x + bounds.width, (long)left + width);
-        int endY = (int)Math.min(bounds.y + bounds.height, (long)top + height);
-        int start = (y - viewport.y) * viewport.width + x - viewport.x;
-        int clippedWidth = endX - x;
-        for(int row=y; row<endY; row++, start += viewport.width){
-            int last = start + clippedWidth-1;
-            int firstWord = start >>> 6, lastWord = last >>> 6;
-            long first = pixels[firstWord] & (-1L << start);
-            long lastMask = -1L >>> (63 - (last & 63));
-            if(firstWord == lastWord){
-                if((first & lastMask) != 0) return true;
-                continue;
-            }
-            if(first != 0 || (pixels[lastWord] & lastMask) != 0) return true;
-            for(int word=firstWord+1; word<lastWord; word++)
-                if(pixels[word] != 0) return true;
-        }
-        return false;
+        int x = max(bounds.x, left), y = max(bounds.y, top);
+        int endX = (int)min(bounds.x + bounds.width, (long)left + width);
+        int endY = (int)min(bounds.y + bounds.height, (long)top + height);
+        return scanRows(x, y, endX - x, endY - y, false);
     }
 
     public static Rectangle expanded(Rectangle bounds, int margin){
-        if(bounds == null || bounds.isEmpty() || margin <= 0) return bounds;
-        return new Rectangle(
-            bounds.x - margin,
-            bounds.y - margin,
-            bounds.width + margin*2,
-            bounds.height + margin*2);
+        return bounds == null || bounds.isEmpty() ? bounds : SpriteGeometry.expandedBounds(bounds, margin);
     }
 }

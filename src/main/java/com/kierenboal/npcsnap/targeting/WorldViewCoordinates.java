@@ -64,8 +64,7 @@ public class WorldViewCoordinates {
     }
 
     public WorldEntity owningEntity(WorldView topLevel, WorldView source){
-        if(topLevel == null || source == null || source.isTopLevel() || topLevel.worldEntities() == null)
-            return null;
+        if(topLevel == null || source == null || source.isTopLevel() || topLevel.worldEntities() == null) return null;
         for(var entity : topLevel.worldEntities()){
             if(entity != null && entity.getWorldView() == source) return entity;
         }
@@ -80,8 +79,6 @@ public class WorldViewCoordinates {
 
     public LocalPoint toMainWorld(WorldView topLevel, WorldView source, LocalPoint point){
         if(point == null || source == null || source.isTopLevel()) return point;
-        if(topLevel == null) return null;
-        if(topLevel.worldEntities() == null) return null;
         var owner = owningEntity(topLevel, source);
         return owner != null ? owner.transformToMainWorld(point) : null;
     }

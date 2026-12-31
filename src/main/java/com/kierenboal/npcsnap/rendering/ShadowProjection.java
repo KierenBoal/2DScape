@@ -16,33 +16,18 @@ public class ShadowProjection {
         int x = feet.getX();
         if(flightPivot != null) x += (int)round(ground.x) - flightPivot.getX();
         int y = actor ? (int)round(ground.y) : feet.getY();
-        return new CanvasPoint(x, y + 1, ground.depth, 0, 0);
+        return new CanvasPoint(x, y+1, ground.depth, 0, 0);
     }
 
     /** Source mapping preserves the sprite projection, including its snapped view. */
     public DrawGeometry downward(SpriteShadowMask mask, DrawGeometry sprite,
-        ShadowLighting lighting){
-        return downward(mask,sprite,lighting,100);
-    }
-
-    public DrawGeometry downward(SpriteShadowMask mask, DrawGeometry sprite,
-        ShadowLighting lighting, double receiverDepth){
-        return downward(mask,sprite,lighting,receiverDepth,null);
-    }
-
-    public DrawGeometry downward(SpriteShadowMask mask, DrawGeometry sprite,
         ShadowLighting lighting, CanvasPoint receiver){
-        return downward(mask,sprite,lighting,receiver.depth,receiver);
-    }
-
-    private DrawGeometry downward(SpriteShadowMask mask, DrawGeometry sprite,
-        ShadowLighting lighting, double receiverDepth, CanvasPoint receiver){
+        double receiverDepth = receiver == null ? 100 : receiver.depth;
         Point oldAnchor=sprite.canvasPoint(mask.centerU(),mask.feetV());
         double dx=receiver==null ? 0 : receiver.x-oldAnchor.getX();
-        double dy=receiver==null ? 0 : receiver.y-oldAnchor.getY();
-        double liftPixels=0;
+        double dy=receiver==null ? 0 : receiver.y-oldAnchor.getY(), liftPixels=0;
         if(lighting == ShadowLighting.DIRECTIONAL_DOWN){
-            if(sprite.projectedQuad==null) liftPixels=sprite.unskewedBounds.height/(double)mask.sourceHeight;
+            if(sprite.quad==null) liftPixels=sprite.flatBounds.height/(double)mask.sourceHeight;
             else {
                 Point above=sprite.canvasPoint(mask.centerU(),mask.feet/(double)mask.sourceHeight);
                 liftPixels=oldAnchor.getY()-above.getY();
@@ -50,13 +35,13 @@ public class ShadowProjection {
         }
         CanvasPoint[] corners=new CanvasPoint[4];
         for(int i=0;i<4;i++){
-            double u = (double)mask.cornerX(i) / mask.sourceWidth;
-            double v = (double)mask.cornerY(i) / mask.sourceHeight;
+            double u = (double)mask.cornerX(i)/mask.sourceWidth;
+            double v = (double)mask.cornerY(i)/mask.sourceHeight;
             Point point=sprite.canvasPoint(u,v);
-            double depth=receiver!=null || sprite.projectedQuad==null ? receiverDepth : sprite.projectedQuad.depthAt(u,v);
+            double depth=receiver!=null || sprite.quad==null ? receiverDepth : sprite.quad.depthAt(u,v);
             corners[i]=new CanvasPoint(point.getX()+dx,point.getY()+dy-liftPixels,depth,0,0);
         }
-        return quad(corners,mask);
+        return quad(corners, mask, 0, 0, 0);
     }
 
     public DrawGeometry ground(SpriteShadowMask mask, DrawGeometry sprite,
@@ -71,8 +56,7 @@ public class ShadowProjection {
         CanvasPoint[] corners=new CanvasPoint[4];
         for(int i=0;i<4;i++){
             double x = mask.cornerX(i) - mask.centerX, y = mask.cornerY(i) - (mask.feet+1);
-            double wx=(x*basis[0]+y*basis[2])*unit;
-            double wy=(x*basis[1]+y*basis[3])*unit;
+            double wx=(x*basis[0]+y*basis[2])*unit, wy=(x*basis[1]+y*basis[3])*unit;
             CanvasPoint p=calculator.projectCanvasPoint(localX+wx,localY+wy,groundZ);
             if(p==null) return null;
             corners[i]=new CanvasPoint(p.x+anchorX-base.x,p.y+anchorY-base.y,p.depth,0,0);
@@ -89,7 +73,7 @@ public class ShadowProjection {
             double height = mask.visibleHeight;
             if(sprite != null){
                 Point top = sprite.canvasPoint(mask.centerU(),
-                    (mask.feet + 1.0 - mask.visibleHeight) / mask.sourceHeight);
+                    (mask.feet + 1.0 - mask.visibleHeight)/mask.sourceHeight);
                 height = hypot(spriteAnchor.getX() - top.getX(), spriteAnchor.getY() - top.getY());
             }
             limitCastLength(corners, mask, anchorX, anchorY, max(2, height*0.5));
@@ -101,14 +85,12 @@ public class ShadowProjection {
      * cast length, not its direction, width axis, or ground-contact position. */
     void limitCastLength(CanvasPoint[] points,SpriteShadowMask mask,
         double anchorX,double anchorY,double maximumLength){
-        double u=mask.anchorU();
-        double v=mask.anchorV();
+        double u=mask.anchorU(), v=mask.anchorV();
         CanvasPoint tip=interpolate(points[0],points[1],u);
         double length=hypot(tip.x-anchorX,tip.y-anchorY);
         if(!Double.isFinite(length) || length<=maximumLength || maximumLength<=0) return;
         CanvasPoint bottom=interpolate(points[3],points[2],u);
-        double anchorDepth=tip.depth+(bottom.depth-tip.depth)*v;
-        double ratio=maximumLength/length;
+        double anchorDepth=tip.depth+(bottom.depth-tip.depth)*v, ratio=maximumLength/length;
         double scale=ratio*anchorDepth/(tip.depth*(1-ratio)+ratio*anchorDepth);
         for(int a=0; a<2; a++){
             int b = 3-a;
@@ -119,16 +101,14 @@ public class ShadowProjection {
     }
 
     private CanvasPoint interpolate(CanvasPoint a,CanvasPoint b,double t){
-        double depth = a.depth + (b.depth-a.depth)*t;
-        double x = a.x*a.depth, y = a.y*a.depth;
+        double depth = a.depth + (b.depth-a.depth)*t, x = a.x*a.depth, y = a.y*a.depth;
         return new CanvasPoint((x + (b.x*b.depth-x)*t)/depth, (y + (b.y*b.depth-y)*t)/depth, depth, 0, 0);
     }
 
     /** Maps native silhouette pixels into the ground plane; also used by the export rasterizer. */
     public double[] groundBasis(SpriteShadowMask mask, double bearing, ShadowLightVector light){
         double rx=cos(bearing), ry=sin(bearing), fx=-ry, fy=rx;
-        double scale=mask.visibleHeight/mask.projectionSpan();
-        double length=hypot(light.x,light.y);
+        double scale=mask.visibleHeight/mask.projectionSpan(), length=hypot(light.x,light.y);
         if(length<1e-6){
             // Down has no azimuth; retain a compact footprint.
             double depth=mask.fullResolution ? min(0.1,2.0/mask.visibleHeight)*scale : 1;
@@ -153,12 +133,10 @@ public class ShadowProjection {
         return max(2,displayedWidth*ratio);
     }
 
-    DrawGeometry quad(CanvasPoint[] points, SpriteShadowMask mask){ return quad(points,mask,0,0,0); }
-
     DrawGeometry quad(CanvasPoint[] points, SpriteShadowMask mask,
         double anchorX, double anchorY, double minWidth){
         if(minWidth>0) preserveThickness(points,mask,anchorX,anchorY,minWidth);
-        Rectangle bounds=new Rectangle(0,0,mask.image.getWidth(),mask.image.getHeight());
+        Rectangle bounds=new Rectangle(mask.image.getWidth(),mask.image.getHeight());
         return DrawGeometry.projected(ProjectedQuad.create(points[0],points[1],points[2],points[3],bounds,bounds));
     }
 
@@ -166,30 +144,26 @@ public class ShadowProjection {
         * line, light direction and foot anchor therefore stay fixed while rotating. */
     private void preserveThickness(CanvasPoint[] points, SpriteShadowMask mask,
         double anchorX, double anchorY, double minWidth){
-        double u=mask.anchorU();
-        double depth=points[0].depth*(1-u)+points[1].depth*u;
+        double u=mask.anchorU(), depth=points[0].depth*(1-u)+points[1].depth*u;
         if(!Double.isFinite(depth) || depth<=0) return;
         double tipX=(points[0].x*points[0].depth*(1-u)+points[1].x*points[1].depth*u)/depth;
         double tipY=(points[0].y*points[0].depth*(1-u)+points[1].y*points[1].depth*u)/depth;
         double ax=tipX-anchorX, ay=tipY-anchorY, length=hypot(ax,ay);
         if(!Double.isFinite(length) || length<1e-9) return;
         ax/=length; ay/=length;
-        double nx=ay, ny=-ax;
-        double min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY;
+        double nx=ay, ny=-ax, min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY;
         for(CanvasPoint point:points){
             double across=(point.x-anchorX)*nx+(point.y-anchorY)*ny;
             min=min(min,across); max=max(max,across);
         }
         double width=max-min;
         if(width>=minWidth && length>=1.01) return;
-        double widthScale=width>1e-9 ? max(1,minWidth/width) : 1;
-        double lengthScale=max(1,1.01/length);
+        double widthScale=width>1e-9 ? max(1,minWidth/width) : 1, lengthScale=max(1,1.01/length);
         double v=mask.anchorV();
         double anchorDepth=points[0].depth+u*(points[1].depth-points[0].depth)+v*(points[3].depth-points[0].depth);
         for(int i=0;i<4;i++){
             CanvasPoint point=points[i];
-            double dx=point.x-anchorX,dy=point.y-anchorY;
-            double along=(dx*ax+dy*ay)*lengthScale;
+            double dx=point.x-anchorX,dy=point.y-anchorY, along=(dx*ax+dy*ay)*lengthScale;
             double across=width>1e-9 ? (dx*nx+dy*ny)*widthScale
                 : ((i==1 || i==2 ? 1 : 0)-u)*minWidth*anchorDepth/point.depth;
             points[i]=new CanvasPoint(anchorX+ax*along+nx*across,anchorY+ay*along+ny*across,

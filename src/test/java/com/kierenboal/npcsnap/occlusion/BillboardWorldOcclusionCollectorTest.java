@@ -29,6 +29,21 @@ import static org.junit.Assert.assertTrue;
 public class BillboardWorldOcclusionCollectorTest
 {
 	@Test
+	public void missingOrShortSceneRowsGiveUnknownRoofMetadata()
+	{
+		SceneFixture fixture = sceneFixture();
+		Tile tile = fixture.tile(1, 0, 0);
+		int x = fixture.offset;
+		var unknown = WorldOcclusionCollector.RoofClassificationKind.UNKNOWN;
+		fixture.roofs[0][x] = new int[0];
+		assertEquals(unknown, WorldOcclusionCollector.classifyRoof(fixture.scene, tile, 1).kind);
+		fixture.settings[1][x] = null;
+		assertEquals(unknown, WorldOcclusionCollector.classifyRoof(fixture.scene, tile, 0).kind);
+		fixture.settings[0] = null;
+		assertEquals(unknown, WorldOcclusionCollector.classifyRoof(fixture.scene, tile, 0).kind);
+	}
+
+	@Test
 	public void zbufFacilitiesUseRecordedModelsAndDoNotRegenerateMissingModels()
 	{
 		Model normal = proxy(Model.class), recorded = proxy(Model.class);
@@ -90,7 +105,7 @@ public class BillboardWorldOcclusionCollectorTest
 	{
 		SceneFixture fixture = sceneFixture();
 		WorldOcclusionCollector.RoofClassification classification =
-			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
+			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), 1);
 
 		assertEquals(WorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
 		assertEquals(0, classification.roofId);
@@ -103,7 +118,7 @@ public class BillboardWorldOcclusionCollectorTest
 		fixture.settings[1][fixture.offset][fixture.offset] = 8;
 
 		WorldOcclusionCollector.RoofClassification classification =
-			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
+			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), 1);
 
 		assertEquals(WorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
 		assertTrue(classification.visibleBelow);
@@ -116,11 +131,11 @@ public class BillboardWorldOcclusionCollectorTest
 		fixture.settings[1][fixture.offset][fixture.offset] = (byte) Constants.TILE_FLAG_UNDER_ROOF;
 
 		WorldOcclusionCollector.RoofClassification classification =
-			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
+			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), 1);
 
 		assertEquals(WorldOcclusionCollector.RoofClassificationKind.NON_ROOF, classification.kind);
 		assertEquals(0, classification.roofId);
-		assertTrue(classification.underRoof);
+		assertFalse(classification.visibleBelow);
 	}
 
 	@Test
@@ -130,13 +145,14 @@ public class BillboardWorldOcclusionCollectorTest
 		fixture.roofs[0][fixture.offset][fixture.offset] = 42;
 
 		WorldOcclusionCollector.RoofClassification classification =
-			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), fixture.tile(1, 0, 0) == null ? 0 : fixture.tile(1, 0, 0).getPlane());
+			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 0, 0), 1);
 
 		assertEquals(WorldOcclusionCollector.RoofClassificationKind.ROOF, classification.kind);
 		assertEquals(42, classification.roofId);
-		assertTrue(WorldOcclusionCollector.canUseRenderedRoofEvidence(false, true));
-		assertFalse(WorldOcclusionCollector.canUseRenderedRoofEvidence(false, false));
-		assertFalse(WorldOcclusionCollector.canUseRenderedRoofEvidence(true, true));
+		assertTrue(WorldOcclusionCollector.roofVisibleWithoutSnapshot(false, true));
+		assertFalse(WorldOcclusionCollector.roofVisibleWithoutSnapshot(false, false));
+		assertTrue(WorldOcclusionCollector.roofVisibleWithoutSnapshot(true, true));
+		assertTrue(WorldOcclusionCollector.roofVisibleWithoutSnapshot(true, false));
 	}
 
 	@Test
@@ -144,7 +160,7 @@ public class BillboardWorldOcclusionCollectorTest
 	{
 		SceneFixture fixture = sceneFixture();
 		WorldOcclusionCollector.RoofClassification classification =
-			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 900, 900), fixture.tile(1, 900, 900) == null ? 0 : fixture.tile(1, 900, 900).getPlane());
+			WorldOcclusionCollector.classifyRoof(fixture.scene, fixture.tile(1, 900, 900), 1);
 
 		assertEquals(WorldOcclusionCollector.RoofClassificationKind.UNKNOWN, classification.kind);
 	}

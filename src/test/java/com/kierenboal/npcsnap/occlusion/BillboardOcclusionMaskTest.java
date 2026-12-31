@@ -101,10 +101,10 @@ public class BillboardOcclusionMaskTest
 				{
 					for (int x = viewport.x; x < viewport.x + viewport.width; x++)
 					{
-						float z = strip.debugAt(x, y, null, null).depth;
-						assertEquals(z, full.debugAt(x, y, null, null).depth, 0d);
+						float z = MaskFixture.debugAt(strip, x, y, null, null).depth;
+						assertEquals(z, MaskFixture.debugAt(full, x, y, null, null).depth, 0d);
 						if (!Float.isFinite(z)) continue;
-						double threshold = z + strip.occlusionDepthBias();
+						double threshold = z + strip.depthBias();
 						for (int offset = -1; offset <= 1; offset++)
 							assertEquals(strip.transmittanceAt(x, y, threshold + offset, null, null),
 								full.transmittanceAt(x, y, threshold + offset, null, null));
@@ -330,7 +330,7 @@ public class BillboardOcclusionMaskTest
 		SceneProjection camera = new SceneProjection(proxy(Client.class));
 		DepthSurface surface = DepthSurface.from(camera, draw, 0);
 		assertTrue("Projected surfaces must support occlusion even with a flat source model", surface.supportsWorldOcclusion());
-		assertEquals(quad.depthAt(0.5 / 8.0, 0.5 / 8.0), surface.debugPointAt(0, 0, 8, 8, 1).depth, 1e-8);
+		assertEquals(quad.depthAt(0.5 / 8.0, 0.5 / 8.0), surface.depthAt(0, 0, 8, 8, 1), 1e-8);
 		ProjectedQuad.Sample sample = new ProjectedQuad.Sample();
 		assertTrue(quad.sample(7.5, 1.5, sample));
 		double farDepth = sample.depth;
@@ -537,7 +537,7 @@ public class BillboardOcclusionMaskTest
 				new OcclusionMask.Occluder(new Rectangle(0, 0, 16, 16), 200f, "blue", 128, 0x0000FF, null)),
 				quality, 0, 0, 16, 16);
 			assertEquals(0x8000007F, mask.tintPixel(2, 2, 400d, 0x80000000, owner, null));
-			assertEquals(0x80000000, mask.tintPixel(2, 2, 200d + mask.occlusionDepthBias(), 0x80000000, owner, null));
+			assertEquals(0x80000000, mask.tintPixel(2, 2, 200d + mask.depthBias(), 0x80000000, owner, null));
 			assertEquals(0x80000000, mask.tintPixel(2, 2, Double.NaN, 0x80000000, null, null));
 			assertEquals(0x80000000, mask.tintPixel(-1, 2, 400d, 0x80000000, null, null));
 		}
@@ -620,7 +620,7 @@ public class BillboardOcclusionMaskTest
 			OcclusionQuality.HIGH, 0, 0, 12, 12);
 		assertTrue(mask.transmittanceAt(1, 1, 300d, null, null) == 0);
 		assertFalse(mask.transmittanceAt(10, 10, 300d, null, null) == 0);
-		assertEquals(null, mask.debugAt(10, 10, null, null).source);
+		assertEquals(null, MaskFixture.debugAt(mask, 10, 10, null, null).source);
 	}
 
 	@Test
@@ -747,9 +747,9 @@ public class BillboardOcclusionMaskTest
 			12
 		);
 
-		assertEquals(1f / (.8f / 10f + .1f / 110f + .1f / 210f), mask.debugAt(1, 1, null, null).depth, 0.01f);
-		assertEquals(1f / (.1f / 10f + .8f / 110f + .1f / 210f), mask.debugAt(8, 1, null, null).depth, 0.01f);
-		assertEquals(1f / (.1f / 10f + .1f / 110f + .8f / 210f), mask.debugAt(1, 8, null, null).depth, 0.01f);
+		assertEquals(1f / (.8f / 10f + .1f / 110f + .1f / 210f), MaskFixture.debugAt(mask, 1, 1, null, null).depth, 0.01f);
+		assertEquals(1f / (.1f / 10f + .8f / 110f + .1f / 210f), MaskFixture.debugAt(mask, 8, 1, null, null).depth, 0.01f);
+		assertEquals(1f / (.1f / 10f + .1f / 110f + .8f / 210f), MaskFixture.debugAt(mask, 1, 8, null, null).depth, 0.01f);
 	}
 
 	@Test
@@ -782,8 +782,8 @@ public class BillboardOcclusionMaskTest
 			12
 		);
 
-		assertEquals(25f, mask.debugAt(1, 1, null, null).depth, 0.0f);
-		assertEquals(25f, mask.debugAt(10, 10, null, null).depth, 0.0f);
+		assertEquals(25f, MaskFixture.debugAt(mask, 1, 1, null, null).depth, 0.0f);
+		assertEquals(25f, MaskFixture.debugAt(mask, 10, 10, null, null).depth, 0.0f);
 	}
 
 	@Test
@@ -803,10 +803,10 @@ public class BillboardOcclusionMaskTest
 			12
 		);
 
-		assertEquals(200f, mask.debugAt(5, 0, null, null).depth, 0.01f);
-		assertEquals(133.33f, mask.debugAt(5, 5, null, null).depth, 0.02f);
-		assertEquals(100f, mask.debugAt(5, 10, null, null).depth, 0.01f);
-		assertEquals("vertical-wall", mask.debugAt(5, 5, null, null).source);
+		assertEquals(200f, MaskFixture.debugAt(mask, 5, 0, null, null).depth, 0.01f);
+		assertEquals(133.33f, MaskFixture.debugAt(mask, 5, 5, null, null).depth, 0.02f);
+		assertEquals(100f, MaskFixture.debugAt(mask, 5, 10, null, null).depth, 0.01f);
+		assertEquals("vertical-wall", MaskFixture.debugAt(mask, 5, 5, null, null).source);
 		assertFalse(mask.transmittanceAt(5, 0, 200d, null, null) == 0);
 		assertTrue(mask.transmittanceAt(5, 0, 220d, null, null) == 0);
 	}
@@ -832,7 +832,7 @@ public class BillboardOcclusionMaskTest
 		{
 			double t = (y - 16) / -16.0d;
 			double surfaceDepth = 1.0d / (((1.0d - t) / 100.0d) + (t / 400.0d));
-			assertEquals(surfaceDepth, mask.debugAt(2, y, null, null).depth, 0.02d);
+			assertEquals(surfaceDepth, MaskFixture.debugAt(mask, 2, y, null, null).depth, 0.02d);
 			assertFalse(mask.transmittanceAt(2, y, surfaceDepth, null, null) == 0);
 			assertTrue(mask.transmittanceAt(2, y, surfaceDepth + 20.0d, null, null) == 0);
 		}
@@ -874,8 +874,8 @@ public class BillboardOcclusionMaskTest
 			16
 		);
 
-		assertEquals("near-wall", mask.debugAt(2, 2, null, null).source);
-		assertEquals(null, mask.debugAt(12, 12, null, null).source);
+		assertEquals("near-wall", MaskFixture.debugAt(mask, 2, 2, null, null).source);
+		assertEquals(null, MaskFixture.debugAt(mask, 12, 12, null, null).source);
 	}
 
 	@Test

@@ -6,16 +6,16 @@ import net.runelite.api.*;
 
 public final class SceneDrawCallbacks {
     public interface OverlayAccess {
-        void noteSceneRenderable(Renderable renderable);
+        void noteSceneRenderable(Renderable entity);
 
         default void noteSceneActorDraw(Actor actor){
         }
 
         void observeTileObject(TileObject tileObject);
 
-        boolean shouldHideRenderable(Renderable renderable);
+        boolean shouldHideRenderable(Renderable entity);
 
-        boolean shouldHideActor2d(Renderable renderable);
+        boolean shouldHideActor2d(Renderable entity);
 
         boolean shouldHideTileObject(TileObject tileObject);
     }
@@ -33,13 +33,13 @@ public final class SceneDrawCallbacks {
 
     /** Picks up the settings that decide whether drawn objects are worth observing. */
     public void beginFrame(){
-        observesTileObjects = ObjectClassifier.isEnabled(ObjectClassification.OBJECT, config)
+        observesTileObjects = ObjectClassification.OBJECT.isEnabled(config)
             || config.applyToGraphicsObjects();
     }
 
-    public boolean addEntity(Renderable renderable, boolean drawingUi){
-        if(drawingUi) return !overlay.shouldHideActor2d(renderable);
-        overlay.noteSceneRenderable(renderable);
+    public boolean addEntity(Renderable entity, boolean drawingUi){
+        if(drawingUi) return !overlay.shouldHideActor2d(entity);
+        overlay.noteSceneRenderable(entity);
         // addEntity() controls whether RuneLite adds the temporary entity at all.
         // It must not be used for visual suppression: returning false removes the
         // entity from the scene traversal before the draw callback can hide its

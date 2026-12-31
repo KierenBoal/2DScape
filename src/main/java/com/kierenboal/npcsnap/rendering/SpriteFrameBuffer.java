@@ -7,6 +7,7 @@ import static com.kierenboal.npcsnap.rendering.TriangleRasterizer.blendPixel;
 import com.kierenboal.npcsnap.RenderUpscale;
 
 import com.kierenboal.npcsnap.occlusion.OcclusionMask;
+import static com.kierenboal.npcsnap.occlusion.OcclusionMask.CellResult.*;
 
 import java.awt.image.*;
 import java.util.*;
@@ -27,8 +28,7 @@ public final class SpriteFrameBuffer {
     // Shared by every body, shadow and highlight in a blit pass.
     final Rectangle view = new Rectangle();
     boolean debug, canSkip;
-    final Rectangle clipped = new Rectangle();
-    final Rectangle touched = new Rectangle();
+    final Rectangle clipped = new Rectangle(), touched = new Rectangle();
     long skippedPixels;
 
     public long skippedPixels(){ return skippedPixels; }
@@ -63,7 +63,7 @@ public final class SpriteFrameBuffer {
         }
         if(!touched.isEmpty()){
             if(touched.width == width){
-                clearRange(touched.y*width, (touched.y + touched.height) * width);
+                clearRange(touched.y*width, (touched.y + touched.height)*width);
             } else {
                 for(int y=touched.y; y < touched.y + touched.height; y++){
                     int start = y*width + touched.x;
@@ -122,9 +122,8 @@ public final class SpriteFrameBuffer {
 
     private boolean coveredRectangle(int order){
         for(int y=0; y<clipped.height; y++){
-            int first = (clipped.y - view.y + y) * width + clipped.x - view.x;
-            int end = first + clipped.width;
-            for(int i=first; i<end; i = (i | (BLOCK_WIDTH-1)) + 1){
+            int first = (clipped.y - view.y + y)*width + clipped.x - view.x, end = first + clipped.width;
+            for(int i=first; i<end; i = (i | (BLOCK_WIDTH-1))+1){
                 if(!coveredBlock(i, order)) return false;
             }
         }
@@ -132,9 +131,8 @@ public final class SpriteFrameBuffer {
     }
 
     private boolean isFullyOccluded(PreparedDraw draw, DepthSurface surface){
-        if(surface == null || !surface.supportsWorldOcclusion() || !mask.mightFullyCover(clipped))
-            return false;
-        var quad = draw.geometry == null ? null : draw.geometry.projectedQuad;
+        if(surface == null || !surface.supportsWorldOcclusion() || !mask.mightFullyCover(clipped)) return false;
+        var quad = draw.geometry == null ? null : draw.geometry.quad;
         double nearest;
         if(quad == null){
             int height = draw.image.getHeight();
@@ -142,7 +140,7 @@ public final class SpriteFrameBuffer {
         } else {
             nearest = quad.nearestDepth();
         }
-        return mask.fullyCovers(clipped, nearest, draw.occlusionIgnoredTileObject, draw.supportingGround);
+        return mask.fullyCovers(clipped, nearest, draw.ignoredObject, draw.supportingGround);
     }
 
     private void beginPass(int x, int y, int width, int height, boolean debug, boolean canSkip){
@@ -177,7 +175,7 @@ public final class SpriteFrameBuffer {
         int left = max(draw.bounds.x, view.x), top = max(draw.bounds.y, view.y);
         int right = min(draw.bounds.x + draw.bounds.width, view.x + view.width);
         int bottom = min(draw.bounds.y + draw.bounds.height, view.y + view.height);
-        if(!debug) bottom = min(bottom, draw.surfaceOcclusionRow);
+        if(!debug) bottom = min(bottom, draw.surfaceRow);
         clipped.setBounds(left, top, right - left, bottom - top);
         boolean highlight = draw.highlightWidth > 0;
         if(clipped.isEmpty() && !highlight) return false;
@@ -209,24 +207,22 @@ public final class SpriteFrameBuffer {
     private void blitLayer(PreparedDraw draw, DepthSurface depth, boolean checkBlocks){
         int clipLeft = clipped.x, clipRight = clipLeft + clipped.width;
         int clipTop = clipped.y, clipBottom = clipTop + clipped.height;
-        int[] sourcePixels = SpriteColors.pixels(draw.image);
+        int[] source = SpriteColors.pixels(draw.image);
         int width = draw.image.getWidth(), sourceHeight = draw.image.getHeight();
-        DrawGeometry geometry = draw.geometry != null
-            ? draw.geometry
-            : DrawGeometry.rectangular(draw.bounds);
-        int drawWidth = geometry.unskewedBounds.width, drawHeight = geometry.unskewedBounds.height;
-        var quad = geometry.projectedQuad;
+        var geometry = draw.blitGeometry();
+        int drawWidth = geometry.flatBounds.width, drawHeight = geometry.flatBounds.height;
+        var quad = geometry.quad;
         SpriteSampler sampler = null;
         if(upscale != RenderUpscale.NEAREST_NEIGHBOR){
-            double scaleX = (quad == null ? drawWidth : quad.axisLength(true)) / width;
-            double scaleY = (quad == null ? drawHeight : quad.axisLength(false)) / sourceHeight;
+            double scaleX = (quad == null ? drawWidth : quad.axisLength(true))/width;
+            double scaleY = (quad == null ? drawHeight : quad.axisLength(false))/sourceHeight;
             if(scaleX > 1 || scaleY > 1)
-                sampler = new SpriteSampler(sourcePixels, width, sourceHeight, upscale, scaleX, scaleY);
+                sampler = new SpriteSampler(source, width, sourceHeight, upscale, scaleX, scaleY);
         }
-        double nearestQuadDepth = quad == null ? Double.NaN : quad.nearestDepth();
+        double nearestDepth = quad == null ? Double.NaN : quad.nearestDepth();
         // Sheared rectangles translate whole rows and share one nearest-neighbour mapping.
         boolean columns = sampler == null && quad == null && drawWidth > 0 && drawWidth <= view.width
-            && (long)(clipRight - clipLeft) * (clipBottom - clipTop) >= 4L*drawWidth;
+            && (long)(clipRight - clipLeft)*(clipBottom - clipTop) >= 4L*drawWidth;
         if(columns && (width != mappedSourceWidth || drawWidth != mappedDrawWidth)){
             if(sourceColumns.length < drawWidth) sourceColumns = new int[view.width];
             for(int column=0; column<drawWidth; column++)
@@ -234,59 +230,59 @@ public final class SpriteFrameBuffer {
             mappedSourceWidth = width;
             mappedDrawWidth = drawWidth;
         }
-        int drawPaintOrder = draw.paintOrder;
-        var ignoredTileObject = draw.occlusionIgnoredTileObject;
-        boolean hasActiveOcclusion = depth != null && depth.supportsWorldOcclusion();
-        int sampleStep = hasActiveOcclusion ? mask.sampleStep() : 0;
+        int order = draw.paintOrder;
+        var ignored = draw.ignoredObject;
+        boolean occlusion = depth != null && depth.supportsWorldOcclusion();
+        int sampleStep = occlusion ? mask.sampleStep() : 0;
         if(sampleStep > 1 && transmissionRow.length < sampleStep)
             transmissionRow = new int[sampleStep];
         for(int y=clipTop; y<clipBottom; y++){
             int sourceY = quad == null ? geometry.sourceYAt(y, sourceHeight) : 0;
             if(sourceY < 0 || sourceY >= sourceHeight) continue;
-            int targetRow = (y - view.y) * view.width - view.x, sourceRow = sourceY*width;
+            int targetRow = (y - view.y)*view.width - view.x, sourceRow = sourceY*width;
             // Translate whole pixel rows, preserving the same nearest-neighbour
             // sampling at every slope, including zero. Compute the shear once per row.
             int rowLeft = geometry.rowLeftAt(y);
-            boolean belowSurface = y >= draw.surfaceOcclusionRow;
-            boolean maskedRow = hasActiveOcclusion && mask.hasCoverageAt(y);
-            int cachedSampleX = Integer.MIN_VALUE;
+            boolean belowSurface = y >= draw.surfaceRow;
+            boolean maskedRow = occlusion && mask.hasCoverageAt(y);
+            int lastCell = Integer.MIN_VALUE;
             int endX = quad == null ? min(clipRight, rowLeft + drawWidth) : clipRight;
             int startX = quad == null ? max(clipLeft, rowLeft) : clipLeft;
             if(sampler == null && quad == null && draw.result.rowSpans != null){
                 int first = draw.result.rowSpans[2*sourceY], after = draw.result.rowSpans[2*sourceY+1];
                 if(first == after) continue;
-                if(first > 0) startX = max(startX, rowLeft + (int)(((long)first*drawWidth + width-1) / width));
-                if(after < width) endX = min(endX, rowLeft + (int)(((long)after*drawWidth + width-1) / width));
+                if(first > 0) startX = max(startX, rowLeft + (int)(((long)first*drawWidth + width-1)/width));
+                if(after < width) endX = min(endX, rowLeft + (int)(((long)after*drawWidth + width-1)/width));
             }
-            double texelY = sampler == null ? 0 : (y + 0.5 - geometry.unskewedBounds.y) * sourceHeight/drawHeight;
+            double texelY = sampler == null ? 0 : (y + 0.5 - geometry.flatBounds.y)*sourceHeight/drawHeight;
             if(quad == null && maskedRow && !belowSurface){
                 if(startX < endX)
-                    blitMaskedRow(draw, depth.depthAtRow(sourceHeight, y), y, sourcePixels, sourceRow,
+                    blitMaskedRow(draw, depth.depthAtRow(sourceHeight, y), y, source, sourceRow,
                         width, drawWidth, rowLeft, targetRow, startX, endX,
                         columns, checkBlocks, sampler, texelY);
                 continue;
             }
             if(columns && !maskedRow && !belowSurface){
-                blitVisibleSpan(sourcePixels, sourceRow, rowLeft, targetRow, startX, endX, drawPaintOrder);
+                blitVisibleSpan(source, sourceRow, rowLeft, targetRow, startX, endX, order);
                 continue;
             }
             for(int x=startX; x<endX; x++){
                 int targetIndex = targetRow + x;
-                if(paintOrder[targetIndex] > drawPaintOrder){
-                    x += coveredRun(targetIndex, drawPaintOrder, endX - x, checkBlocks)-1;
+                if(paintOrder[targetIndex] > order){
+                    x += coveredRun(targetIndex, order, endX - x, checkBlocks)-1;
                     continue;
                 }
 
                 int color;
                 if(quad == null){
-                    color = rowPixel(sourcePixels, sourceRow, x - rowLeft, width, drawWidth,
+                    color = rowPixel(source, sourceRow, x - rowLeft, width, drawWidth,
                         columns, sampler, texelY);
                 } else {
                     if(maskedRow && !debug){
                         int sample = mask.sampleX(x);
-                        if(sample != cachedSampleX){
-                            cachedSampleX = sample;
-                            if(mask.opaqueCell(sample, y, nearestQuadDepth, ignoredTileObject, draw.supportingGround)){
+                        if(sample != lastCell){
+                            lastCell = sample;
+                            if(mask.opaqueCell(sample, y, nearestDepth, ignored, draw.supportingGround)){
                                 int skip = mask.sampleEndX(x, sample, endX) - x;
                                 skippedPixels += skip;
                                 x += skip-1;
@@ -295,7 +291,7 @@ public final class SpriteFrameBuffer {
                         }
                     }
                     if(!quad.sample(x + 0.5, y + 0.5, projection)) continue;
-                    color = sampler == null ? projection.pixel(sourcePixels, width, sourceHeight)
+                    color = sampler == null ? projection.pixel(source, width, sourceHeight)
                         : sampler.sample(projection.u*width, projection.v*sourceHeight);
                 }
                 if((color >>> 24) == 0) continue;
@@ -304,7 +300,7 @@ public final class SpriteFrameBuffer {
                     continue;
                 }
                 int transmission = maskedRow ? mask.transmittanceAt(x, y, projection.depth,
-                    ignoredTileObject, draw.supportingGround) : 255;
+                    ignored, draw.supportingGround) : 255;
                 paint(draw, targetIndex, x, y, projection.depth, color, transmission);
             }
         }
@@ -322,21 +318,19 @@ public final class SpriteFrameBuffer {
                 x += coveredRun(index, order, end - x, checkBlocks);
                 continue;
             }
-            int cell = mask.sampleX(x);
-            int after = mask.sampleEndX(x, cell, end);
-            var result = mask.classifySample(cell, y, depth,
-                draw.occlusionIgnoredTileObject, draw.supportingGround);
-            if(result == OcclusionMask.CellResult.REFINE)
+            int cell = mask.sampleX(x), after = mask.sampleEndX(x, cell, end);
+            var result = mask.classifySample(cell, y, depth, draw.ignoredObject, draw.supportingGround);
+            if(result == REFINE)
                 result = mask.refinedSampleTransmittance(cell, y, depth, transmissionRow,
-                    draw.occlusionIgnoredTileObject, draw.supportingGround);
-            if(result == OcclusionMask.CellResult.VISIBLE){
+                    draw.ignoredObject, draw.supportingGround);
+            if(result == VISIBLE){
                 after = mask.visibleRunEnd(cell, y, depth, after, end);
                 if(columns){
                     blitVisibleSpan(source, sourceRow, rowLeft, targetRow, x, after, order);
                     x = after;
                     continue;
                 }
-            } else if(result == OcclusionMask.CellResult.OCCLUDED && !debug){
+            } else if(result == OCCLUDED && !debug){
                 skippedPixels += after - x;
                 x = after;
                 continue;
@@ -347,8 +341,8 @@ public final class SpriteFrameBuffer {
                 if(paintOrder[index] > order) continue;
                 int color = rowPixel(source, sourceRow, x - rowLeft, width, drawWidth, columns, sampler, texelY);
                 if((color >>> 24) == 0) continue;
-                int transmission = result == OcclusionMask.CellResult.VISIBLE ? 255
-                    : result == OcclusionMask.CellResult.OCCLUDED ? 0 : transmissionRow[x - base];
+                int transmission = result == VISIBLE ? 255
+                    : result == OCCLUDED ? 0 : transmissionRow[x - base];
                 paint(draw, index, x, y, depth, color, transmission);
             }
         }
@@ -363,7 +357,7 @@ public final class SpriteFrameBuffer {
 
     private int rowPixel(int[] source, int row, int offset, int width, int drawWidth,
         boolean columns, SpriteSampler sampler, double texelY){
-        if(sampler != null) return sampler.sample((offset + 0.5) * width/drawWidth, texelY);
+        if(sampler != null) return sampler.sample((offset + 0.5)*width/drawWidth, texelY);
         int column = columns ? sourceColumns[offset] : (int)((long)offset*width/drawWidth);
         return source[row + column];
     }
@@ -373,8 +367,7 @@ public final class SpriteFrameBuffer {
         for(int x=start; x<end; x++){
             int index = targetRow + x;
             if(paintOrder[index] > order) continue;
-            int color = source[sourceRow + sourceColumns[x - rowLeft]];
-            int alpha = color >>> 24;
+            int color = source[sourceRow + sourceColumns[x - rowLeft]], alpha = color >>> 24;
             if(alpha == 0) continue;
             compositePixel(index, color, alpha, order);
         }
@@ -392,7 +385,7 @@ public final class SpriteFrameBuffer {
             if(debug) pixels[index] = blendPixel(pixels[index], debugOcclusionPixel(transmission));
             if(transmission == 0) return;
             color = mask.tintTransmittedPixel(x, y, depth, color, transmission,
-                draw.occlusionIgnoredTileObject, draw.supportingGround);
+                draw.ignoredObject, draw.supportingGround);
         }
         compositePixel(index, color, alpha, draw.paintOrder);
     }
@@ -406,18 +399,18 @@ public final class SpriteFrameBuffer {
         var region = new Rectangle(draw.bounds);
         region.grow(radius, radius);
         var output = viewport.intersection(region);
-        output.height = min(output.height, (int)min(Integer.MAX_VALUE, (long)draw.surfaceOcclusionRow - output.y));
+        output.height = min(output.height, (int)min(Integer.MAX_VALUE, (long)draw.surfaceRow - output.y));
         if(output.isEmpty()) return;
         touch(output);
         viewport.grow(radius, radius);
         region = region.intersection(viewport);
         int stride = region.width;
-        var geometry = draw.geometry != null ? draw.geometry : DrawGeometry.rectangular(draw.bounds);
-        if(draw.image != maskSource || draw.surfaceOcclusionRow != maskCutoff
+        var geometry = draw.blitGeometry();
+        if(draw.image != maskSource || draw.surfaceRow != maskCutoff
             || !region.equals(maskRegion) || !geometry.sameSampling(maskGeometry)){
             prepareHighlightMask(draw, geometry, region);
             maskSource = draw.image;
-            maskCutoff = draw.surfaceOcclusionRow;
+            maskCutoff = draw.surfaceRow;
             maskRegion = region;
             maskGeometry = geometry;
         }
@@ -426,7 +419,7 @@ public final class SpriteFrameBuffer {
         for(int y=output.y; y < output.y + output.height; y++){
             int row = y - region.y;
             for(int x=output.x; x < output.x + output.width; x++){
-                int col = x - region.x, index = (y - view.y) * width + x - view.x;
+                int col = x - region.x, index = (y - view.y)*width + x - view.x;
                 int nearest = nearestX[row*stride + col];
                 if(nearest < 0){
                     // Solid run. Every pixel through its end is inside the silhouette.
@@ -434,8 +427,7 @@ public final class SpriteFrameBuffer {
                     continue;
                 }
                 if(paintOrder[index] > draw.paintOrder) continue;
-                int best = radius*radius+1, seedX = 0, seedY = 0;
-                int horizontalGap = output.x + output.width - x;
+                int best = radius*radius+1, seedX = 0, seedY = 0, horizontalGap = output.x + output.width - x;
                 for(int ry=max(0, row - radius); ry <= min(region.height-1, row + radius); ry++){
                     int nx = nearestX[ry*stride + col];
                     if(nx < 0) nx = col;
@@ -455,14 +447,14 @@ public final class SpriteFrameBuffer {
                     continue;
                 }
                 int alpha = draw.highlight.getAlpha();
-                if(fade > 0) alpha = (int)round(alpha*min(1, (radius + 0.5 - sqrt(best)) / fade));
+                if(fade > 0) alpha = (int)round(alpha*min(1, (radius + 0.5 - sqrt(best))/fade));
                 int pixel = (draw.highlight.getRGB() & 0xffffff) | alpha << 24;
                 if(depth != null && depth.supportsWorldOcclusion() && mask.hasCoverageAt(y)){
-                    double z = geometry.projectedQuad != null && geometry.projectedQuad.sample(seedX + 0.5, seedY + 0.5, projection)
+                    double z = geometry.quad != null && geometry.quad.sample(seedX + 0.5, seedY + 0.5, projection)
                         ? projection.depth : depth.depthAtRow(sourceHeight, seedY);
-                    int transmission = mask.transmittanceAt(x, y, z, draw.occlusionIgnoredTileObject, draw.supportingGround);
+                    int transmission = mask.transmittanceAt(x, y, z, draw.ignoredObject, draw.supportingGround);
                     if(transmission == 0) continue;
-                    if(transmission < 255) pixel = mask.tintTransmittedPixel(x, y, z, pixel, transmission, draw.occlusionIgnoredTileObject, draw.supportingGround);
+                    if(transmission < 255) pixel = mask.tintTransmittedPixel(x, y, z, pixel, transmission, draw.ignoredObject, draw.supportingGround);
                 }
                 compositePixel(index, pixel, pixel >>> 24, draw.paintOrder);
             }
@@ -470,24 +462,27 @@ public final class SpriteFrameBuffer {
     }
 
     private void prepareHighlightMask(PreparedDraw draw, DrawGeometry geometry, Rectangle region){
-        int stride = region.width;
-        int size = stride*region.height;
+        int stride = region.width, size = stride*region.height;
         if(nearestX.length < size) nearestX = new int[size];
         int width = draw.image.getWidth(), sourceHeight = draw.image.getHeight();
         int[] source = SpriteColors.pixels(draw.image);
+        var quad = geometry.quad;
         for(int row=0; row<region.height; row++){
             int y = region.y + row, offset = row*stride, nearest = Integer.MIN_VALUE/2;
+            int sy = quad == null ? geometry.sourceYAt(y, sourceHeight) : 0;
+            if(y >= draw.surfaceRow || sy < 0){
+                Arrays.fill(nearestX, offset, offset + stride, Integer.MAX_VALUE/2);
+                continue;
+            }
+            int leftEdge = geometry.rowLeftAt(y);
             for(int x=0; x<stride; x++){
-                int canvasX = region.x + x;
-                if(y < draw.surfaceOcclusionRow){
-                    int pixel = 0;
-                    if(geometry.projectedQuad == null){
-                        int sx = geometry.sourceXAt(canvasX, y, width), sy = geometry.sourceYAt(y, sourceHeight);
-                        if(sx >= 0 && sy >= 0) pixel = source[sy*width + sx];
-                    } else if(geometry.projectedQuad.sample(canvasX + 0.5, y + 0.5, projection))
-                        pixel = projection.pixel(source, width, sourceHeight);
-                    if(pixel >>> 24 != 0) nearest = x;
-                }
+                int canvasX = region.x + x, pixel = 0;
+                if(quad == null){
+                    int sx = DrawGeometry.sourceIndex(canvasX - leftEdge, geometry.flatBounds.width, width);
+                    if(sx >= 0) pixel = source[sy*width + sx];
+                } else if(quad.sample(canvasX + 0.5, y + 0.5, projection))
+                    pixel = projection.pixel(source, width, sourceHeight);
+                if(pixel >>> 24 != 0) nearest = x;
                 nearestX[offset + x] = nearest;
             }
             nearest = Integer.MAX_VALUE/2;
@@ -511,7 +506,7 @@ public final class SpriteFrameBuffer {
     }
 
     private static int debugOcclusionPixel(int transmittance){
-        int alpha = ((DEBUG_OCCLUDED_PIXEL >>> 24) & 0xFF) * (255 - transmittance) / 255;
+        int alpha = ((DEBUG_OCCLUDED_PIXEL >>> 24) & 0xFF)*(255 - transmittance)/255;
         return (DEBUG_OCCLUDED_PIXEL & 0x00FFFFFF) | (alpha << 24);
     }
 

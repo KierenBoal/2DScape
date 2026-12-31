@@ -29,9 +29,10 @@ public class BillboardDrawGeometryTest
 		DrawGeometry geometry = DrawGeometry.sheared(
 			new Rectangle(1, 0, 2, 2), 2.0d, 0.0d, 2.0d, -1.0d, 0.0d);
 
-		assertEquals(0, geometry.sourceXAt(0, 0, 2));
-		assertEquals(1, geometry.sourceXAt(1, 0, 2));
-		assertEquals(-1, geometry.sourceXAt(2, 0, 2));
+		int left = geometry.rowLeftAt(0);
+		assertEquals(0, DrawGeometry.sourceIndex(0 - left, geometry.flatBounds.width, 2));
+		assertEquals(1, DrawGeometry.sourceIndex(1 - left, geometry.flatBounds.width, 2));
+		assertEquals(-1, DrawGeometry.sourceIndex(2 - left, geometry.flatBounds.width, 2));
 		assertEquals(1, geometry.sourceYAt(1, 2));
 	}
 
@@ -67,7 +68,7 @@ public class BillboardDrawGeometryTest
 		Rectangle image = new Rectangle(-50, -100, 100, 120);
 		DrawGeometry geometry = DrawGeometry.actorSkew(draw, image, image, 0.1d);
 
-		assertEquals(draw, geometry.unskewedBounds);
+		assertEquals(draw, geometry.flatBounds);
 		assertEquals(draw.height, geometry.bounds.height);
 		assertEquals(new Point(125, 100), geometry.canvasPoint(0.5d, 100.0d / 120.0d));
 		assertEquals(0.0d, geometry.offsetAt(100.0d), 1e-10d);

@@ -17,6 +17,7 @@ import net.runelite.client.events.PluginMessage;
 /** Optional model bridge. Provider and capture state belongs to the client thread. */
 @Singleton
 @lombok.extern.slf4j.Slf4j
+@RequiredArgsConstructor(onConstructor_=@Inject)
 public final class RetroModelCompatibility {
     private static final String NAMESPACE = "npc-model-swap";
     private static final String SOURCE = "retro-npc-swapper";
@@ -34,9 +35,6 @@ public final class RetroModelCompatibility {
     private BiFunction<Player, Model, Model> playerModel;
     private Function<TileObject, List<?>> sceneryStandIns;
     private Function<RuneLiteObjectController, Model> sceneryModel;
-
-    @Inject
-    public RetroModelCompatibility(Client client){ this.client = client; }
 
     public PluginMessage request(){
         return new PluginMessage(NAMESPACE, "modelsSyncReq", Map.of("version", 1, "source", "2dscape"));
@@ -180,8 +178,7 @@ public final class RetroModelCompatibility {
                 entity.model = owned;
                 current.put(controller, entity);
                 var location = controller.getLocation();
-                int level = controller.getLevel();
-                int z = controller.getZ();
+                int level = controller.getLevel(), z = controller.getZ();
                 parts.add(new RenderablePart(entity, location, level, z, controller.getOrientation()));
                 placements.add(new Placement(controller.getModel(), model, location, level, z));
             }
@@ -243,9 +240,7 @@ public final class RetroModelCompatibility {
         if(entity instanceof Actor || entity instanceof ActorSpotAnim || entity instanceof GraphicsObject
             || entity instanceof Projectile || entity instanceof TileItem)
             return false;
-        int view = scene.getWorldViewId();
-        int level = object.getPlane();
-        int x = object.getX(), y = object.getY();
+        int view = scene.getWorldViewId(), level = object.getPlane(), x = object.getX(), y = object.getY();
         int z = object.getZ();
         for(var placement : placements){
             if(view == placement.location.getWorldView() && level == placement.level
@@ -294,8 +289,7 @@ public final class RetroModelCompatibility {
 
     @RequiredArgsConstructor
     private static final class Placement {
-        private final Model carrier;
-        private final Model drawnModel;
+        private final Model carrier, drawnModel;
         private final LocalPoint location;
         private final int level, z;
     }

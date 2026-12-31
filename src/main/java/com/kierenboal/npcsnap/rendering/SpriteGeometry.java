@@ -4,19 +4,38 @@ import static java.lang.Double.isFinite;
 
 import java.awt.Rectangle;
 import java.util.List;
+import java.util.function.IntPredicate;
 import net.runelite.api.*;
 
 import static java.lang.Math.*;
 
 @lombok.experimental.UtilityClass
 public class SpriteGeometry {
-    private final int MAX_SOURCE_SIZE = 4096;
-    private final int MAX_SOURCE_COORD = 32768;
-    private final int MAX_DRAW_SIZE = 8192;
+    private final int MAX_SOURCE_SIZE = 4096, MAX_SOURCE_COORD = 32768, MAX_DRAW_SIZE = 8192;
     private final int MAX_CANVAS_COORDINATE = 1_000_000;
-    private final double MAX_PROJECTION_SHEAR_SLOPE = 0.20;
-    private final double MIN_VERTICAL_PROJECTION = 0.15;
+    private final double MAX_PROJECTION_SHEAR_SLOPE = 0.20, MIN_VERTICAL_PROJECTION = 0.15;
     private final double FULL_VERTICAL_PROJECTION = 0.50;
+
+    public Rectangle pixelBounds(int[] pixels, int width, IntPredicate visible){
+        return pixelBounds(pixels, width, pixels.length, visible);
+    }
+
+    // Only the ends of each occupied row can extend the bounds.
+    static Rectangle pixelBounds(int[] pixels, int width, int size, IntPredicate visible){
+        if(width <= 0) throw new IllegalArgumentException("Expected positive stride");
+        int left = width, top = size/width, right = -1, bottom = -1;
+        for(int row=0, y=0; row<size; row+=width, y++){
+            int first = 0, last = min(width, size-row)-1;
+            while(first <= last && !visible.test(pixels[row+first])) first++;
+            if(first > last) continue;
+            while(last > first && !visible.test(pixels[row+last])) last--;
+            left = min(left, first);
+            right = max(right, last);
+            top = min(top, y);
+            bottom = y;
+        }
+        return new Rectangle(left, top, right-left+1, bottom-top+1);
+    }
 
     public Rectangle expandedBounds(Rectangle bounds, int padding){
         if(bounds == null || padding <= 0) return bounds;
@@ -25,13 +44,9 @@ public class SpriteGeometry {
     }
 
     public boolean isUsableSourceBounds(Rectangle bounds){
-        return bounds != null
-            && bounds.width > 0
-            && bounds.height > 0
-            && bounds.width <= MAX_SOURCE_SIZE
-            && bounds.height <= MAX_SOURCE_SIZE
-            && abs(bounds.x) <= MAX_SOURCE_COORD
-            && abs(bounds.y) <= MAX_SOURCE_COORD;
+        return bounds != null && bounds.width > 0 && bounds.height > 0
+            && bounds.width <= MAX_SOURCE_SIZE && bounds.height <= MAX_SOURCE_SIZE
+            && abs(bounds.x) <= MAX_SOURCE_COORD && abs(bounds.y) <= MAX_SOURCE_COORD;
     }
 
     public boolean isUsableDistance(double distance){ return isFinite(distance) && distance >= 1; }
@@ -86,14 +101,12 @@ public class SpriteGeometry {
      * projected up direction degenerates; smoothly fade it out before dividing.
      */
     public double projectionShearSlope(double verticalRight, double verticalUp){
-        if(!isFinite(verticalRight) || !isFinite(verticalUp)
-            || verticalUp <= MIN_VERTICAL_PROJECTION)
+        if(!isFinite(verticalRight) || !isFinite(verticalUp) || verticalUp <= MIN_VERTICAL_PROJECTION)
             return 0d;
 
         double fraction = min(1d,
-            (verticalUp - MIN_VERTICAL_PROJECTION) / (FULL_VERTICAL_PROJECTION - MIN_VERTICAL_PROJECTION));
-        double fade = fraction*fraction*(3d - 2d*fraction);
-        double slope = verticalRight/verticalUp;
+            (verticalUp - MIN_VERTICAL_PROJECTION)/(FULL_VERTICAL_PROJECTION - MIN_VERTICAL_PROJECTION));
+        double fade = fraction*fraction*(3d - 2d*fraction), slope = verticalRight/verticalUp;
         // A soft limit avoids a sudden change in speed as the camera pans.
         return fade*MAX_PROJECTION_SHEAR_SLOPE*tanh(slope/MAX_PROJECTION_SHEAR_SLOPE);
     }
@@ -128,7 +141,7 @@ public class SpriteGeometry {
         // Connected feet close the gap. Require the entire layer to be thin
         // and the empty space above it to exceed its thickness.
         float thickness = layerBottom - layerTop;
-        if(!Float.isFinite(bodyBottom) || thickness > 8 || layerTop - bodyBottom <= max(8, 2 * thickness))
+        if(!Float.isFinite(bodyBottom) || thickness > 8 || layerTop - bodyBottom <= max(8, 2*thickness))
             bodyBottom = max(bodyBottom, layerBottom);
         return Float.isFinite(bodyBottom) && bodyBottom < 0 ? bodyBottom : Float.NaN;
     }
@@ -153,16 +166,14 @@ public class SpriteGeometry {
         float[] verticesX = model.getVerticesX(), verticesY = model.getVerticesY();
         float[] verticesZ = model.getVerticesZ();
         int vertices = model.getVerticesCount();
-        double yawSin = Perspective.SINE14[yaw] / 65536.0;
-        double yawCos = Perspective.COSINE14[yaw] / 65536.0;
-        int inversePitch = floorMod(-pitch, SpriteAngles.BILLBOARD_FULL_CIRCLE);
-        double pitchSin = Perspective.SINE14[inversePitch] / 65536.0;
-        double pitchCos = Perspective.COSINE14[inversePitch] / 65536.0;
+        double yawSin = Perspective.SINE14[yaw]/65536.0, yawCos = Perspective.COSINE14[yaw]/65536.0;
+        int inversePitch = floorMod(-pitch, SpriteAngles.BILLBOARD_TURN);
+        double pitchSin = Perspective.SINE14[inversePitch]/65536.0;
+        double pitchCos = Perspective.COSINE14[inversePitch]/65536.0;
         float lowestY = Float.NEGATIVE_INFINITY;
         for(int i=0; i<vertices; i++){
             double modelX = verticesX[i] + offsetX, modelZ = verticesZ[i] + offsetZ;
-            double rotatedX = modelX*yawCos + modelZ*yawSin;
-            double rotatedZ = modelZ*yawCos - modelX*yawSin;
+            double rotatedX = modelX*yawCos + modelZ*yawSin, rotatedZ = modelZ*yawCos - modelX*yawSin;
             double y = verticesY[i]*pitchCos - rotatedZ*pitchSin;
             if(bounds == null){
                 spriteX[i] = (float)rotatedX;
@@ -187,8 +198,7 @@ public class SpriteGeometry {
 
     public boolean isBackFace(float[] spriteX, float[] spriteY, float[] spriteDepth, int a, int b, int c){
         float abx = spriteX[b] - spriteX[a], aby = spriteY[b] - spriteY[a];
-        float acx = spriteX[c] - spriteX[a], acy = spriteY[c] - spriteY[a];
-        float normalZ = abx*acy - aby*acx;
+        float acx = spriteX[c] - spriteX[a], acy = spriteY[c] - spriteY[a], normalZ = abx*acy - aby*acx;
         if(abs(normalZ) <= 1.0e-4f) return true;
 
         float abz = spriteDepth[b] - spriteDepth[a], acz = spriteDepth[c] - spriteDepth[a];
@@ -197,8 +207,7 @@ public class SpriteGeometry {
     }
 
     public Rectangle computeBounds(List<FaceDraw> faces){
-        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
-        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
 
         for(var face : faces){
             minX = min(minX, min(face.x0, min(face.x1, face.x2)));
@@ -216,10 +225,7 @@ public class SpriteGeometry {
         return new Rectangle(minX, minY, max(1, maxX - minX+1), max(1, maxY - minY+1));
     }
 
-    public double wrapUnit(double coordinate){
-        double wrapped = coordinate - floor(coordinate);
-        return wrapped < 0 ? wrapped + 1d : wrapped;
-    }
+    public double wrapUnit(double coordinate){ return coordinate - floor(coordinate); }
 
     private boolean validDimension(int dimension){
         return dimension > 0 && dimension <= MAX_DRAW_SIZE;

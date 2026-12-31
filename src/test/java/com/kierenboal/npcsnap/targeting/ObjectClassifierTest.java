@@ -22,7 +22,7 @@ public class ObjectClassifierTest
 		DynamicObject dynamicObject = proxy(DynamicObject.class);
 		ObjectObservation groundObject = observation(proxy(GroundObject.class), dynamicObject);
 
-		Assert.assertEquals(ObjectClassification.UNKNOWN, ObjectClassifier.resolveObservedTileObjectType(groundObject));
+		Assert.assertEquals(ObjectClassification.UNKNOWN, ObjectClassification.classify(groundObject));
 	}
 
 	@Test
@@ -31,7 +31,7 @@ public class ObjectClassifierTest
 		GraphicsObject graphicsObject = proxy(GraphicsObject.class);
 		ObjectObservation groundObject = observation(proxy(GroundObject.class), graphicsObject);
 
-		Assert.assertEquals(ObjectClassification.EFFECT, ObjectClassifier.resolveObservedTileObjectType(groundObject));
+		Assert.assertEquals(ObjectClassification.EFFECT, ObjectClassification.classify(groundObject));
 	}
 
 	@Test
@@ -39,7 +39,7 @@ public class ObjectClassifierTest
 	{
 		Renderable dynamicObject = proxy(DynamicObject.class);
 
-		Assert.assertEquals(ObjectClassification.OBJECT, ObjectClassifier.resolveObservedTileObjectType(observation(proxy(GameObject.class), dynamicObject)));
+		Assert.assertEquals(ObjectClassification.OBJECT, ObjectClassification.classify(observation(proxy(GameObject.class), dynamicObject)));
 	}
 
 	private ObjectObservation observation(net.runelite.api.TileObject object, Renderable part)
@@ -56,8 +56,8 @@ public class ObjectClassifierTest
 		parts.add(null);
 		parts.add(new RenderablePart(effect, new LocalPoint(128, 128), 0, 0));
 		ObjectObservation observed = new ObjectObservation(decoration, parts, ObjectClassification.UNKNOWN);
-		Assert.assertEquals(ObjectClassification.EFFECT, ObjectClassifier.resolveObservedTileObjectType(observed));
+		Assert.assertEquals(ObjectClassification.EFFECT, ObjectClassification.classify(observed));
 		parts.clear();
-		Assert.assertEquals(ObjectClassification.EFFECT, ObjectClassifier.resolveObservedTileObjectType(observed));
+		Assert.assertEquals(ObjectClassification.EFFECT, ObjectClassification.classify(observed));
 	}
 }

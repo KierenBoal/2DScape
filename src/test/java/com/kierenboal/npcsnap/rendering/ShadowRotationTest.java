@@ -23,7 +23,7 @@ public class ShadowRotationTest
 		// Asymmetric weapon and wing reach the occupied bounds.
 		for(int x=0;x<width;x++) source.setRGB(x,height/4,0xffffffff);
 		source.setRGB(width-1,height/2,0xffffffff);
-		return SpriteShadowRenderer.capture(source,style,new SpriteShadowRenderer.Scratch()).directionalCaster();
+		return ShadowFixture.capture(source,style,new SpriteShadowRenderer.Scratch()).directionalCaster();
 	}
 
 	private Client camera(double x,double y,double z,double yaw,double pitch)
@@ -42,14 +42,14 @@ public class ShadowRotationTest
 	private void assertThicknessAndAnchor(DrawGeometry draw,SpriteShadowMask mask,
 		double anchorX,double anchorY,double minimumWidth)
 	{
-		assertNotNull(draw); assertNotNull(draw.projectedQuad);
+		assertNotNull(draw); assertNotNull(draw.quad);
 		double u=(mask.centerX-mask.offsetX)/mask.image.getWidth();
 		double v=(mask.feet+1.0-mask.offsetY)/mask.image.getHeight();
 		Point foot=draw.canvasPoint(u,v), tip=draw.canvasPoint(u,0);
 		assertEquals(anchorX,foot.getX(),1); assertEquals(anchorY,foot.getY(),1);
 		double dx=tip.getX()-anchorX,dy=tip.getY()-anchorY,length=Math.hypot(dx,dy);
 		assertTrue(length>0);
-		Polygon polygon=draw.projectedQuad.polygon();
+		Polygon polygon=draw.quad.polygon();
 		double min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY;
 		for(int i=0;i<polygon.npoints;i++)
 		{
@@ -243,7 +243,7 @@ public class ShadowRotationTest
 			Point tip=limited.canvasPoint(u,0);
 			assertEquals(70,Math.hypot(tip.getX()-400,tip.getY()-400),1);
 			assertEquals(new Point(400,400),limited.canvasPoint(u,v));
-			assertEquals(1000,limited.projectedQuad.depthAt(u,v),1e-8);
+			assertEquals(1000,limited.quad.depthAt(u,v),1e-8);
 			assertEquals(left,limited.canvasPoint(0,v)); assertEquals(right,limited.canvasPoint(1,v));
 			double oldLength=Math.hypot(oldTip.getX()-400,oldTip.getY()-400);
 			assertEquals((oldTip.getX()-400)/oldLength,(tip.getX()-400)/70.0,0.02);

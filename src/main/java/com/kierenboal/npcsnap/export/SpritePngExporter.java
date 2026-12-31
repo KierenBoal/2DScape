@@ -85,7 +85,7 @@ public class SpritePngExporter {
     static int maximumScale(List<ExportFrame> frames, long pixelBudget){
         long largestFrame = 0;
         for(var frame : frames)
-            largestFrame = Math.max(largestFrame, (long)frame.image.getWidth() * frame.image.getHeight());
+            largestFrame = Math.max(largestFrame, (long)frame.image.getWidth()*frame.image.getHeight());
         int maximum = 0;
         for(var scale : ExportUpscale.values()){
             if(largestFrame > pixelBudget/(scale.factor*scale.factor)) break;

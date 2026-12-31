@@ -10,7 +10,7 @@ public class RenderQuality {
 
     public double clamp(double quality){ return max(MIN_RENDER_QUALITY, min(1d, quality)); }
 
-    public int key(double quality){ return (int)round(clamp(quality) * 10_000.0d); }
+    public int key(double quality){ return (int)round(clamp(quality)*10_000.0d); }
 
     public int rasterSafePadding(int sourcePadding, double quality){
         if(sourcePadding <= 0) return 0;
@@ -19,8 +19,7 @@ public class RenderQuality {
     }
 
     public double seededScale(double fullQualityScale, int nearPriorityIndex, int maxUpdatesPerFrame){
-        int updatesPerFrame = max(1, maxUpdatesPerFrame);
-        int maxBootstrapEntries = updatesPerFrame*3;
+        int updatesPerFrame = max(1, maxUpdatesPerFrame), maxBootstrapEntries = updatesPerFrame*3;
         int clampedPriorityIndex = min(max(0, nearPriorityIndex), max(0, maxBootstrapEntries-1));
         int qualityTier = clampedPriorityIndex/updatesPerFrame;
         double seededQualityScale = clamp(fullQualityScale);

@@ -1,6 +1,5 @@
 package com.kierenboal.npcsnap.targeting;
 
-import com.kierenboal.npcsnap.TestProxies;
 import com.kierenboal.npcsnap.features.TrackedGroundItem;
 
 import java.util.Collections;
@@ -82,7 +81,10 @@ public class BillboardHoverInteractionResolverTest
 			method("isMenuOpen", false)
 		);
 
-		Assert.assertSame(actor, HoverTargets.hoveredActor(client));
+		InteractionState state = new InteractionState();
+		state.update(client, null);
+		Assert.assertSame(actor, state.hovered);
+		Assert.assertSame(actor, state.priorityTarget());
 	}
 
 	@Test
@@ -102,7 +104,10 @@ public class BillboardHoverInteractionResolverTest
 			method("getMouseCanvasPosition", new Point(40, 55))
 		);
 
-		Assert.assertSame(actor, HoverTargets.hoveredActor(client));
+		InteractionState state = new InteractionState();
+		state.update(client, null);
+		Assert.assertSame(actor, state.hovered);
+		Assert.assertSame(actor, state.priorityTarget());
 	}
 
 	@Test
@@ -111,10 +116,15 @@ public class BillboardHoverInteractionResolverTest
 		Actor explicitActor = proxy(Actor.class);
 		Actor playerTarget = proxy(Actor.class);
 		Player localPlayer = proxy(Player.class, method("getInteracting", playerTarget));
-		Client client = proxy(Client.class, method("getLocalPlayer", localPlayer));
-
-		Assert.assertSame(explicitActor, HoverTargets.interactedActor(client, explicitActor));
-		Assert.assertSame(playerTarget, HoverTargets.interactedActor(client, null));
+		Client client = proxy(Client.class, method("getLocalPlayer", localPlayer), method("getTickCount", 5));
+		MenuEntry attack = proxy(MenuEntry.class, method("getType", MenuAction.NPC_FIRST_OPTION),
+			method("getActor", explicitActor));
+		InteractionState state = new InteractionState();
+		state.click(client, attack, false, null);
+		state.onLocalPlayerInteractionChanged(client.getLocalPlayer().getInteracting(), 5);
+		Assert.assertSame(explicitActor, state.interacted);
+		state.onLocalPlayerInteractionChanged(client.getLocalPlayer().getInteracting(), 6);
+		Assert.assertSame(playerTarget, state.interacted);
 	}
 	@Test
 	public void objectLookupUsesWorldViewTileAndIdentityWithoutScanning()

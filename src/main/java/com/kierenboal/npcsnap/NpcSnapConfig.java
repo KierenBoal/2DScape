@@ -133,6 +133,18 @@ public interface NpcSnapConfig extends Config {
     @ConfigItem(keyName="retroNpcSwapperBrightness", name="RetroNPC Swapper brightness", description="Adjust the brightness of RetroNPC Swapper models separately from Light boost in Rendering config.", section=retroSection, position=6)
     default int retroNpcSwapperBrightness(){ return 64; }
 
+    @ConfigItem(keyName="enableUiTextureBanding", name="Reduce UI quality", description="Pixelate interface artwork, including custom styles. Text and item icons stay separate.", section=retroSection, position=7)
+    default boolean enableUiTextureBanding(){ return false; }
+
+    @Range(min=1, max=100)
+    @Units(Units.PERCENT)
+    @ConfigItem(keyName="uiSpriteQuality", name="UI quality", description="Percentage of the original resolution. Lower values give larger pixels.", section=retroSection, position=8)
+    default double uiSpriteQuality(){ return 33d; }
+
+    @Range(min=1, max=256)
+    @ConfigItem(keyName="uiTextureColorBands", name="UI color bands", description="Brightness levels for reduced interface artwork.", section=retroSection, position=9)
+    default int uiTextureColorBands(){ return 8; }
+
     /**
      * Legacy settings retained only so existing saved values can be migrated to useRetroOverheads.
      */
@@ -145,7 +157,7 @@ public interface NpcSnapConfig extends Config {
     @ConfigItem(keyName="useRetroChatEffects", name="Use retro chat effects", description="Legacy setting migrated to useRetroOverheads.", section=retroSection, position=92, hidden=true)
     default boolean useRetroChatEffects(){ return true; }
 
-    @ConfigSection(name="Retro Inventory", description="Customize item icons. Enable Apply to inventory items in Render Targets.", position=8, closedByDefault=true)
+    @ConfigSection(name="Retro Inventory", description="Customize item icons and the independent Classic inventory grid.", position=8, closedByDefault=true)
     String retroInventorySection = "retroInventorySection";
 
     @Range(min=1, max=100)
@@ -165,6 +177,16 @@ public interface NpcSnapConfig extends Config {
     @Alpha
     @ConfigItem(keyName="retroItemOutline", name="Item outline", description="Set the colour and opacity of item outlines. Zero opacity hides the outline. Selected items keep a white outline.", section=retroInventorySection, position=4)
     default Color retroItemOutline(){ return Color.BLACK; }
+
+    @ConfigItem(keyName="classicInventory", name="Classic inventory", description="Draw a white inventory grid and highlight occupied equipment slots in red.", section=retroInventorySection, position=5)
+    default boolean classicInventory(){ return false; }
+
+    @Range(min=0, max=8)
+    @ConfigItem(keyName="classicInventoryPadding", name="Classic inventory padding", description="Temporary adjustment in pixels. Increase to expand the outer grid edges.", section=retroInventorySection, position=6)
+    default int classicInventoryPadding(){ return 0; }
+
+    @ConfigItem(keyName="keepEquipmentSilhouettes", name="Keep equipment silhouettes", description="Show slot icons under empty Classic equipment squares.", section=retroInventorySection, position=7)
+    default boolean keepEquipmentSilhouettes(){ return false; }
 
     @ConfigSection(name="Shadows", description="Adjust the appearance and number of shadows cast by sprites.", position=9, closedByDefault=true)
     String spriteSection = "spriteSection";

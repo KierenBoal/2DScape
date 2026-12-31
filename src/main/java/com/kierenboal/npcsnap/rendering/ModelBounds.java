@@ -1,5 +1,6 @@
 package com.kierenboal.npcsnap.rendering;
 
+import com.kierenboal.npcsnap.BillboardConstants;
 import lombok.*;
 import net.runelite.api.*;
 
@@ -21,7 +22,12 @@ public final class ModelBounds {
     }
 
     private static boolean changed(double current, double previous, int percent){
-        return previous > 0 && abs(current - previous) / previous > min(100, percent) / 100d;
+        return previous > 0 && abs(current - previous)/previous > min(100, percent)/100d;
+    }
+
+    public static int vertexCount(Model model, float[] x, float[] y, float[] z){
+        return x == null || y == null || z == null ? 0
+            : min(model.getVerticesCount(), min(x.length, min(y.length, z.length)));
     }
 
     public static ModelBounds sample(Model model, boolean rotationInvariant){
@@ -30,15 +36,18 @@ public final class ModelBounds {
 
         // Projectile models may already contain their changing flight pitch.
         float[] x = model.getVerticesX(), y = model.getVerticesY(), z = model.getVerticesZ();
-        int count = x == null || y == null || z == null ? 0
-            : min(model.getVerticesCount(), min(x.length, min(y.length, z.length)));
+        int count = vertexCount(model, x, y, z);
         if(count <= 0) return null;
         double radiusSquared = 0;
         for(int i=0; i<count; i++){
-            radiusSquared = max(radiusSquared, (double)x[i] * x[i] + (double)y[i] * y[i] + (double)z[i] * z[i]);
+            radiusSquared = max(radiusSquared, (double)x[i]*x[i] + (double)y[i]*y[i] + (double)z[i]*z[i]);
         }
         double diameter = 2*sqrt(radiusSquared);
         return new ModelBounds(diameter, diameter);
+    }
+
+    static boolean isLowProfile(Model model, int height){
+        return measureActor(model, false).lowProfile(height);
     }
 
     public static ActorMeasurement measureActor(Model model, boolean measureBounds){
@@ -51,7 +60,7 @@ public final class ModelBounds {
         float minX = Float.POSITIVE_INFINITY, minY = minX, minZ = minX;
         float maxX = Float.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
         float minSum = minX, maxSum = maxX, minDiff = minX, maxDiff = maxX;
-        // HotSpot 21.0.12 C2 crashes compiling the ten Math.min/max reductions
+        // HotSpot 21.0.12 C2 crashes compiling the ten min/max reductions
         // together. Use comparisons and reject NaNs explicitly to keep the same profile checks.
         for(int i=0; i<count; i++){
             float vx = x[i], vy = y[i], vz = z[i];
@@ -73,19 +82,17 @@ public final class ModelBounds {
         }
 
         // The profile uses the original float spans and requires all advertised vertices.
-        double horizontalSpan = max(maxX - minX, maxZ - minZ);
-        double verticalSpan = maxY - minY;
+        double horizontalSpan = max(maxX - minX, maxZ - minZ), verticalSpan = maxY - minY;
         boolean validProfile = count > 0 && count == vertexCount
             && Double.isFinite(horizontalSpan) && Double.isFinite(verticalSpan);
-        boolean vertical = validProfile && ModelProfile.supportsVerticalPlaneOcclusion(horizontalSpan, verticalSpan);
+        boolean vertical = validProfile && verticalSpan >= max(2d, horizontalSpan*0.10);
         var bounds = measureBounds ? measuredBounds(box,
             count > 0 ? (double)maxX - minX : 0, count > 0 ? (double)maxY - minY : 0,
             count > 0 ? (double)maxZ - minZ : 0) : null;
         // A broad footprint can disappear edge-on. Keep narrow shafts and small upright models as-is.
-        double depth = min(maxX - minX, maxZ - minZ);
-        double sumSpan = maxSum - minSum, diffSpan = maxDiff - minDiff;
-        boolean flat = validProfile && count >= 3 && depth > 0 && depth * 4 >= horizontalSpan
-            && min(sumSpan, diffSpan) * 4 >= max(sumSpan, diffSpan) && verticalSpan * 3 <= depth;
+        double depth = min(maxX - minX, maxZ - minZ), sumSpan = maxSum - minSum, diffSpan = maxDiff - minDiff;
+        boolean flat = validProfile && count >= 3 && depth > 0 && depth*4 >= horizontalSpan
+            && min(sumSpan, diffSpan)*4 >= max(sumSpan, diffSpan) && verticalSpan*3 <= depth;
         return new ActorMeasurement(bounds, vertexCount > 0, validProfile, vertical, flat);
     }
 
@@ -107,5 +114,10 @@ public final class ModelBounds {
         final boolean validProfile;
         public final boolean supportsVerticalPlane;
         final boolean flat;
+
+        // Short or ground-aligned models need a ground plane.
+        boolean lowProfile(int height){
+            return validProfile && (!supportsVerticalPlane || (height >= 0 && height <= BillboardConstants.LOCAL_TILE_SIZE/4));
+        }
     }
 }

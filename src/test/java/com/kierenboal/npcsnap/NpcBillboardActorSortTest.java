@@ -32,7 +32,7 @@ public class NpcBillboardActorSortTest
 		Rectangle backgroundBounds=new Rectangle(200,100,100,200);
 		int anchor=overlay.sortBottomY(near,new Rectangle(200,0,100,100));
 		double distance=overlay.sortDepth(near);
-		assertNotEquals(near.getDepth(),distance,0);
+		assertNotEquals(near.depth,distance,0);
 		for(int bottom:new int[]{50,100,150,250,350})
 		{
 			Rectangle flyingBounds=new Rectangle(200,0,100,bottom);

@@ -19,7 +19,7 @@ public final class TextureResolver {
 
     public void expire(long now){ cache.values().removeIf(entry -> entry.expired(now)); }
 
-    public int animatedTextureOffsetStateHash(Model model, int textureId, long now){
+    public int textureOffsetHash(Model model, int textureId, long now){
         short[] faces = textureId == SCENE_TEXTURES && model != null ? model.getFaceTextures() : null;
         if(faces != null){
             var provider = client.getTextureProvider();
@@ -62,7 +62,7 @@ public final class TextureResolver {
         if(animatedTextureId == SCENE_TEXTURES){
             // The GPU scrolls UVs in the shader. The software provider updates its pixels.
             if(scrolls(texture) && client.isGpu()){
-                float shift = (client.getGameCycle() & 127) * texture.getAnimationSpeed() / 128f;
+                float shift = (client.getGameCycle() & 127)*texture.getAnimationSpeed()/128f;
                 int direction = texture.getAnimationDirection();
                 uOffset = direction == 2 ? -shift : direction == 4 ? shift : 0f;
                 vOffset = direction == 1 ? -shift : direction == 3 ? shift : 0f;
@@ -90,26 +90,23 @@ public final class TextureResolver {
             return DEFAULT_UVS;
 
         int uvFace = textureFaces[face] & 0xFF;
-        if(uvFace >= texIndices1.length || uvFace >= texIndices2.length || uvFace >= texIndices3.length)
-            return null;
+        if(uvFace >= texIndices1.length || uvFace >= texIndices2.length || uvFace >= texIndices3.length) return null;
 
         int a = texIndices1[uvFace], b = texIndices2[uvFace], c = texIndices3[uvFace];
         int limit = min(x.length, min(y.length, z.length));
         if(min(a, min(b, c)) < 0 || max(a, max(b, c)) >= limit) return null;
         double bx = x[b] - x[a], by = y[b] - y[a], bz = z[b] - z[a];
         double cx = x[c] - x[a], cy = y[c] - y[a], cz = z[c] - z[a];
-        double bb = bx*bx + by*by + bz*bz, cc = cx*cx + cy*cy + cz*cz;
-        double bc = bx*cx + by*cy + bz*cz;
+        double bb = bx*bx + by*by + bz*bz, cc = cx*cx + cy*cy + cz*cz, bc = bx*cx + by*cy + bz*cz;
         double determinant = bb*cc - bc*bc;
         if(!(determinant >= 1.0e-6)) return null;
         for(int i=0; i<3; i++){
             int vertex = i == 0 ? indices1[face] : i == 1 ? indices2[face] : indices3[face];
             if(vertex < 0 || vertex >= limit) return null;
             double dx = x[vertex] - x[a], dy = y[vertex] - y[a], dz = z[vertex] - z[a];
-            double alongB = dx*bx + dy*by + dz*bz;
-            double alongC = dx*cx + dy*cy + dz*cz;
-            uvScratch[2*i] = (float)((cc*alongB - bc*alongC) / determinant);
-            uvScratch[2*i+1] = (float)((bb*alongC - bc*alongB) / determinant);
+            double alongB = dx*bx + dy*by + dz*bz, alongC = dx*cx + dy*cy + dz*cz;
+            uvScratch[2*i] = (float)((cc*alongB - bc*alongC)/determinant);
+            uvScratch[2*i+1] = (float)((bb*alongC - bc*alongB)/determinant);
         }
         return new TextureUvs(uvScratch[0], uvScratch[1], uvScratch[2], uvScratch[3], uvScratch[4], uvScratch[5]);
     }

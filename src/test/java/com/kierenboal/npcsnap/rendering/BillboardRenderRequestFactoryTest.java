@@ -4,7 +4,7 @@ import com.kierenboal.npcsnap.features.TrackedGroundItem;
 import com.kierenboal.npcsnap.NpcSnapConfig;
 import com.kierenboal.npcsnap.targeting.RenderablePart;
 import com.kierenboal.npcsnap.targeting.SpriteTarget;
-import com.kierenboal.npcsnap.targeting.ObjectObservationBuilder;
+import com.kierenboal.npcsnap.targeting.ObjectObservation;
 import com.kierenboal.npcsnap.TestProxies;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -46,8 +46,8 @@ public class BillboardRenderRequestFactoryTest
 		GameObject object = TestProxies.proxy(GameObject.class, TestProxies.method("getId", 1),
 			TestProxies.method("getLocalLocation", new LocalPoint(128, 128)),
 			TestProxies.method("getRenderable", renderable));
-		SpriteTarget target = SpriteTarget.forTileObject(ObjectObservationBuilder.build(object), 100.0d);
-		RenderRequest request = factory(true, animation).build(target, target.observedTileObject.parts.get(0));
+		SpriteTarget target = SpriteTarget.forTileObject(ObjectObservation.build(object), 100.0d);
+		RenderRequest request = factory(true, animation).build(target, target.observation.parts.get(0));
 		assertSame(model, request.model);
 		assertEquals(88, request.animationId);
 		assertEquals(5, request.animationFrame);
@@ -114,7 +114,7 @@ public class BillboardRenderRequestFactoryTest
 
 		RenderRequest request = factory.buildGroundItem(item, new TrackedGroundItem(2, point, 96));
 
-		assertSame(item, request.renderable);
+		assertSame(item, request.entity);
 		assertSame(model, request.model);
 		assertSame(point, request.localPoint);
 		assertEquals(2, request.plane);
@@ -204,7 +204,7 @@ public class BillboardRenderRequestFactoryTest
 
 		assertFalse(request.lowProfile);
 		assertEquals(0, request.relativePitch);
-		assertTrue(ModelProfile.supportsVerticalPlaneOcclusion(request.model));
+		assertTrue(ModelBounds.measureActor(request.model, false).supportsVerticalPlane);
 	}
 
 	@Test

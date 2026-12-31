@@ -15,7 +15,7 @@ public final class UpdateState {
 
     public UpdateState(double qualityScale){ this.qualityScale = qualityScale; }
 
-    public boolean isReady(int cycle, boolean cached){ return !cached || cycle >= ceil(nextCycle - 1e-9); }
+    public boolean isReady(int cycle, boolean cached){ return !cached || cycle >= ceil(nextCycle-1e-9); }
 
     double changeScore(UpdateSnapshot current){
         if(current == null) return 0;
@@ -61,7 +61,7 @@ public final class UpdateState {
     public int overdueCycles(int cycle){
         if(nextCycle == MIN_VALUE) return cyclesSinceRedraw(cycle);
 
-        return max(0, cycle - (int)ceil(nextCycle - 1e-9));
+        return max(0, cycle - (int)ceil(nextCycle-1e-9));
     }
 
     public void observe(UpdateSnapshot snapshot){
@@ -80,14 +80,30 @@ public final class UpdateState {
             nextCycle = cycle + interval;
         } else {
             // Preserve the fractional phase, skip missed deadlines, and never catch up in bursts.
-            nextCycle += (floor((cycle - nextCycle) / interval) + 1) * interval;
+            nextCycle += (floor((cycle - nextCycle)/interval)+1)*interval;
         }
-        nextCycle = max(cycle + 1d, nextCycle);
+        nextCycle = max(cycle+1d, nextCycle);
         previousInterval = interval;
         captured = snapshot;
         qualityScale = min(fullQuality, currentQuality*2d);
         redrawCycle = cycle;
         if(snapshot != null) lastRedraw = snapshot;
     }
-}
 
+    public double score(
+        boolean cached, boolean resized, boolean local,
+        boolean priority, boolean spot,
+        UpdateSnapshot snapshot, int cycle, int queueIndex){
+        double score = cached ? 0 : 10_000;
+        if(resized) score += 100_000;
+        if(local) score += 6_000;
+        if(priority) score += 8_000;
+        if(spot) score += 2_500;
+
+        score += changeScore(snapshot);
+        score += 8_000d/(128d + max(0d, snapshot.depth));
+        score += min(4_000, cyclesSinceRedraw(cycle)*160d);
+        score += min(3_000, overdueCycles(cycle)*220d);
+        return score - queueIndex*0.01;
+    }
+}

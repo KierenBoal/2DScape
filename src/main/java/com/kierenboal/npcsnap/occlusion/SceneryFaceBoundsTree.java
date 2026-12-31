@@ -68,7 +68,7 @@ final class SceneryFaceBoundsTree {
         float[] values = axis == 0 ? x : axis == 1 ? y : z;
         int v0 = a[face], v1 = b[face], v2 = c[face];
         if(v0 < 0 || v1 < 0 || v2 < 0 || v0 >= values.length || v1 >= values.length || v2 >= values.length) return 0f;
-        float result = (values[v0] + values[v1] + values[v2]) / 3f;
+        float result = (values[v0] + values[v1] + values[v2])/3f;
         return Float.isFinite(result) ? result : 0f;
     }
 

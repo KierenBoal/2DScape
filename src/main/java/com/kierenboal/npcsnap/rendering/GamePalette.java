@@ -39,20 +39,18 @@ public final class GamePalette {
         int hsl = packedHsl & 0xFFFF;
         if(palette[hsl] != 0) return palette[hsl] & 0xFFFFFF;
         // Same bin centres and gamma as RuneLite GPU's hsl_to_rgb.glsl.
-        double hue = ((hsl >>> 10) + 0.5) / 64d;
-        double saturation = (((hsl >>> 7) & 7) + 0.5) / 8d;
-        double lightness = (hsl & 127) / 128d;
-        int rgb = (hslChannel(hue, saturation, lightness, 0) << 16)
-            | (hslChannel(hue, saturation, lightness, 8) << 8)
-            | hslChannel(hue, saturation, lightness, 4);
+        double hue = ((hsl >>> 10) + 0.5)/64d, saturation = (((hsl >>> 7) & 7) + 0.5)/8d;
+        double light = (hsl & 127)/128d, amplitude = saturation*min(light, 1 - light);
+        hue *= 12;
+        int rgb = channel(hue, light, amplitude) << 16 | channel(hue+8, light, amplitude) << 8
+            | channel(hue+4, light, amplitude);
         palette[hsl] = 0x01000000 | rgb;
         return rgb;
     }
 
-    private int hslChannel(double hue, double saturation, double lightness, int offset){
-        double phase = (offset + hue*12d) % 12d;
-        double amplitude = saturation*min(lightness, 1d - lightness);
-        double value = lightness - amplitude*max(-1d, min(1d, min(phase - 3d, 9d - phase)));
+    private int channel(double phase, double light, double amplitude){
+        phase %= 12;
+        double value = light - amplitude*max(-1d, min(1d, min(phase-3d, 9d - phase)));
         return max(0, min(255, (int)round(255d*pow(value, brightness))));
     }
 }

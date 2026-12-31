@@ -101,7 +101,7 @@ public class NpcBillboardFlightTest
 
 		private double angle()
 		{
-			return pitch * (Math.PI * 2 / SpriteAngles.CAMERA_FULL_CIRCLE);
+			return pitch * (Math.PI * 2 / SpriteAngles.CAMERA_TURN);
 		}
 
 		private double cameraY() { return location.getY() - 1500 * Math.cos(angle()); }
@@ -147,7 +147,7 @@ public class NpcBillboardFlightTest
 				}
 				if (worldPlane)
 				{
-					assertEquals(raw.projectedQuad.depthAt(0.5, pivotV), corrected.projectedQuad.depthAt(0.5, pivotV), 1e-8);
+					assertEquals(raw.quad.depthAt(0.5, pivotV), corrected.quad.depthAt(0.5, pivotV), 1e-8);
 				}
 			}
 		}

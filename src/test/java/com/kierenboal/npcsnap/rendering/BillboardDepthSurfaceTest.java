@@ -31,7 +31,7 @@ public class BillboardDepthSurfaceTest
 			new Rectangle(0, 0, 20, 100)
 		);
 
-		double centerPixelDepth = surface.debugPointAt(9, 49, 20, 100, 50).depth;
+		double centerPixelDepth = surface.depthAt(9, 49, 20, 100, 50);
 		double anchorDepth = calculator.cameraForwardDepthOnVerticalPlane(0, 0, 50);
 
 		assertEquals(anchorDepth, centerPixelDepth, 0.01d);
@@ -50,7 +50,7 @@ public class BillboardDepthSurfaceTest
 			new Rectangle(0, 0, 20, 100)
 		);
 
-		assertTrue(surface.debugPointAt(10, 0, 20, 100, 1).depth < surface.debugPointAt(10, 99, 20, 100, 100).depth);
+		assertTrue(surface.depthAt(10, 0, 20, 100, 1) < surface.depthAt(10, 99, 20, 100, 100));
 	}
 
 	@Test
@@ -66,8 +66,8 @@ public class BillboardDepthSurfaceTest
 			new Rectangle(0, 0, 20, 100)
 		);
 
-		double leftDepth = surface.debugPointAt(0, 50, 20, 100, 51).depth;
-		double rightDepth = surface.debugPointAt(19, 50, 20, 100, 51).depth;
+		double leftDepth = surface.depthAt(0, 50, 20, 100, 51);
+		double rightDepth = surface.depthAt(19, 50, 20, 100, 51);
 
 		assertTrue(Math.abs(leftDepth - rightDepth) < 1.0d);
 	}
@@ -87,7 +87,7 @@ public class BillboardDepthSurfaceTest
 
 		for (int sourceY : new int[]{0, 50, 99})
 		{
-			assertTrue(near.debugPointAt(10, sourceY, 20, 100, sourceY + 1).depth < far.debugPointAt(10, sourceY, 20, 100, sourceY + 1).depth);
+			assertTrue(near.depthAt(10, sourceY, 20, 100, sourceY + 1) < far.depthAt(10, sourceY, 20, 100, sourceY + 1));
 		}
 	}
 
@@ -114,7 +114,7 @@ public class BillboardDepthSurfaceTest
 		DepthSurface turnedSprite = BillboardDepthSurfaceFixture.fromRequest(
 			calculator, turnedRequest, new Rectangle(-10, -100, 20, 100), new Rectangle(0, 0, 20, 100), 0.0d);
 
-		assertTrue(Math.abs(forwardSprite.debugPointAt(10, 80, 20, 100, 81).depth - turnedSprite.debugPointAt(10, 80, 20, 100, 81).depth) < 1.0d);
+		assertTrue(Math.abs(forwardSprite.depthAt(10, 80, 20, 100, 81) - turnedSprite.depthAt(10, 80, 20, 100, 81)) < 1.0d);
 	}
 
 	@Test
@@ -130,7 +130,7 @@ public class BillboardDepthSurfaceTest
 			new Rectangle(400, 100, 20, 100)
 		);
 
-		assertTrue(surface.debugPointAt(10, 49, 20, 100, -50).depth < surface.debugPointAt(10, 49, 20, 100, 150).depth);
+		assertTrue(surface.depthAt(10, 49, 20, 100, -50) < surface.depthAt(10, 49, 20, 100, 150));
 	}
 
 	@Test
@@ -151,7 +151,7 @@ public class BillboardDepthSurfaceTest
 			new SceneProjection(client(0, 2048)), request,
 			new Rectangle(0, 0, 10, 10), new Rectangle(0, 0, 10, 10), 100.0d);
 
-		assertEquals(60.0d, surface.debugPointAt(5, 5, 10, 10, 5).height, 0.0d);
+		assertEquals(60.0d, surface.baseHeight, 0.0d);
 	}
 
 	@Test
@@ -168,8 +168,8 @@ public class BillboardDepthSurfaceTest
 			method("getVerticesY", new float[] {0, 0, -100, -100}),
 			method("getVerticesZ", new float[] {-20, -20, 20, 20}));
 
-		assertFalse(ModelProfile.supportsVerticalPlaneOcclusion(flat));
-		assertTrue(ModelProfile.supportsVerticalPlaneOcclusion(upright));
+		assertFalse(ModelBounds.measureActor(flat, false).supportsVerticalPlane);
+		assertTrue(ModelBounds.measureActor(upright, false).supportsVerticalPlane);
 	}
 
 	@Test
@@ -246,7 +246,7 @@ public class BillboardDepthSurfaceTest
 		DepthSurface surface = DepthSurface.from(new SceneProjection(client(0, 2048)), draw, 0);
 		assertTrue(surface.supportsWorldOcclusion());
 		assertTrue(Double.isFinite(surface.depthAtRow(10, 50)));
-		assertEquals(125, surface.debugPointAt(5, 5, 10, 10, 50).depth, 1e-9);
+		assertEquals(125, surface.depthAt(5, 5, 10, 10, 50), 1e-9);
 	}
 
 	private static Client client(int yaw, int pitch)

@@ -21,32 +21,6 @@ public class HoverTargets {
         GAME_OBJECT_SECOND_OPTION, GAME_OBJECT_THIRD_OPTION, GAME_OBJECT_FOURTH_OPTION,
         GAME_OBJECT_FIFTH_OPTION);
 
-    public Actor hoveredActor(Client client){
-        var target = hoveredTarget(client, null);
-        return target instanceof Actor ? (Actor) target : null;
-    }
-
-    public Renderable hoveredTarget(Client client, Iterable<Map.Entry<TileItem, TrackedGroundItem>> groundItems){
-        return hoveredTarget(hoveredMenuEntry(client), groundItems);
-    }
-
-    Renderable hoveredTarget(MenuEntry hoveredEntry, Iterable<Map.Entry<TileItem, TrackedGroundItem>> groundItems){
-        if(hoveredEntry == null) return null;
-
-        if(isActorHoverAction(hoveredEntry.getType()) || hoveredEntry.getType() == EXAMINE_NPC)
-            return hoveredEntry.getActor();
-        return isGroundItemAction(hoveredEntry.getType()) || hoveredEntry.getType() == EXAMINE_ITEM_GROUND
-            ? groundItem(hoveredEntry, groundItems)
-            : null;
-    }
-
-    public Actor interactedActor(Client client, Actor explicitInteraction){
-        if(explicitInteraction != null) return explicitInteraction;
-
-        var localPlayer = client.getLocalPlayer();
-        return localPlayer != null ? localPlayer.getInteracting() : null;
-    }
-
     public boolean isActorHoverAction(MenuAction action){ return ACTOR_ACTIONS.contains(action); }
 
     public boolean isActorInteractionAction(MenuAction action){
@@ -69,10 +43,16 @@ public class HoverTargets {
         return null;
     }
 
-    public MenuEntry hoveredMenuEntry(Client client){
+    MenuEntry hoveredMenuEntry(Client client){
         var entries = client.getMenuEntries();
-        return entries == null || entries.length == 0 ? null
-            : client.isMenuOpen() ? hoveredMenuEntry(client, entries) : entries[entries.length-1];
+        if(entries == null || entries.length == 0) return null;
+        int last = entries.length-1;
+        if(!client.isMenuOpen()) return entries[last];
+        Point mouse = client.getMouseCanvasPosition();
+        int offset = mouse.getY() - client.getMenuY()-19, x = client.getMenuX();
+        if(offset < 0 || mouse.getX() <= x || mouse.getX() >= x + client.getMenuWidth()) return entries[last];
+        int row = last - offset/15;
+        return entries[row < 0 ? last : row];
     }
 
     public boolean isObjectAction(MenuAction action){ return OBJECT_ACTIONS.contains(action); }
@@ -83,20 +63,9 @@ public class HoverTargets {
         var view = client.getWorldView(entry.getWorldViewId());
         if(view == null || view.getScene() == null) return null;
         int offset = view.isTopLevel()
-            ? (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2 : 0;
+            ? (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE)/2 : 0;
         int x = entry.getParam0() + offset, y = entry.getParam1() + offset;
         Tile tile = SceneTiles.at(view.getScene().getExtendedTiles(), view.getPlane(), x, y);
         return SceneTiles.findObject(client, tile, entry.getIdentifier(), null);
-    }
-
-    private MenuEntry hoveredMenuEntry(Client client, MenuEntry[] menuEntries){
-        Point mouse = client.getMouseCanvasPosition();
-        int last = menuEntries.length-1;
-        int offset = mouse.getY() - client.getMenuY()-19;
-        int x = client.getMenuX();
-        if(offset < 0 || mouse.getX() <= x || mouse.getX() >= x + client.getMenuWidth())
-            return menuEntries[last];
-        int row = last - offset/15;
-        return menuEntries[row < 0 ? last : row];
     }
 }

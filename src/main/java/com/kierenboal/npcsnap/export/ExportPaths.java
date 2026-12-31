@@ -18,11 +18,8 @@ public class ExportPaths {
     public String stripTags(String value){ return value == null ? "" : value.replaceAll("<[^>]*>", ""); }
 
     public Filepath uniqueExportDirectory(Filepath root, LocalDateTime time, String name){
-        var candidate = root.joinSegment(TIMESTAMP.format(time) + "_" + name);
-        return unique(candidate);
+        return unique(root.joinSegment(TIMESTAMP.format(time) + "_" + name), false);
     }
-
-    public Filepath unique(Filepath candidate){ return unique(candidate, false); }
 
     public Filepath uniquePng(Filepath candidate){ return unique(candidate, true); }
 

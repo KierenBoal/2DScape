@@ -12,6 +12,34 @@ public final class MaskFixture
 	{
 	}
 
+	static SampleDebug debugAt(OcclusionMask mask, int x, int y, TileObject ignored, SupportingFootprint ground)
+	{
+		SampleDebug sample = new SampleDebug();
+		if (!mask.visitPixel(x, y, ignored, ground, (id, depth, source, terrain, excluded) ->
+		{
+			if (ground != null && ground.contains(terrain)) sample.supportingGroundExcluded = true;
+			if (excluded) return;
+			// Keep the first nearest terrain face, but break source ties by insertion order.
+			if (depth < sample.depth) sample.terrain = terrain;
+			if (depth < sample.depth || depth == sample.depth && id < sample.winner)
+			{
+				sample.depth = depth;
+				sample.source = source;
+				sample.winner = id;
+			}
+		})) sample.depth = Float.NaN;
+		return sample;
+	}
+
+	static final class SampleDebug
+	{
+		private int winner = Integer.MAX_VALUE;
+		float depth = Float.POSITIVE_INFINITY;
+		String source;
+		TerrainSurface terrain;
+		boolean supportingGroundExcluded;
+	}
+
 	public static void prepare(OcclusionMask mask, List<Occluder> occluders, OcclusionQuality quality,
 		int x, int y, int w, int h)
 	{
@@ -53,7 +81,7 @@ public final class MaskFixture
 		}
 
 		Occluder occluder = new Occluder();
-		occluder.setTriangle(x0, y0, depth0, x1, y1, depth1, x2, y2, depth2, source, transmittance, tintRgb, owner);
+		occluder.setTriangle(x0, y0, depth0, x1, y1, depth1, x2, y2, depth2, source, transmittance, tintRgb, owner, 0, null, false);
 		return occluder;
 	}
 

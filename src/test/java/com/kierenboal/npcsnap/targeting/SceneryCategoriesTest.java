@@ -164,10 +164,10 @@ public class SceneryCategoriesTest
 		{
 			Set<SceneryCategory> enabled = SceneryCategories.enabled(config);
 			assertEquals(enabled.toString(), !enabled.isEmpty(), SceneryCategories.anyEnabled(config));
-			assertEquals(enabled.toString(), !enabled.isEmpty(), ObjectClassifier.isEnabled(ObjectClassification.OBJECT, config));
+			assertEquals(enabled.toString(), !enabled.isEmpty(), ObjectClassification.OBJECT.isEnabled(config));
 		}
 		assertFalse("World objects with no box ticked convert nothing",
-			ObjectClassifier.isEnabled(ObjectClassification.OBJECT, config(false, true, false)));
+			ObjectClassification.OBJECT.isEnabled(config(false, true, false)));
 	}
 
 	@Test

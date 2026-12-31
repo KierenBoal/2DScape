@@ -64,10 +64,9 @@ public final class SceneVisibility {
             if(state == null) state = previousSnapshots.get(scene);
         }
         if(state == null) return false;
-        int offset = view.isTopLevel() ? (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE) / 2 : 0;
+        int offset = view.isTopLevel() ? (Constants.EXTENDED_SCENE_SIZE - Constants.SCENE_SIZE)/2 : 0;
         int x = (object.getX() >> Perspective.LOCAL_COORD_BITS) + offset;
-        int y = (object.getY() >> Perspective.LOCAL_COORD_BITS) + offset;
-        int plane = object.getPlane();
+        int y = (object.getY() >> Perspective.LOCAL_COORD_BITS) + offset, plane = object.getPlane();
         int[][][] roofs = scene.getRoofs();
         int roof = roofs != null && plane >= 0 && plane < roofs.length && x >= 0 && x < roofs[plane].length
             && y >= 0 && y < roofs[plane][x].length ? roofs[plane][x][y] : 0;
@@ -229,8 +228,7 @@ public final class SceneVisibility {
 
         @Override
         @SuppressWarnings("deprecation")
-        public void preSceneDraw(Scene scene,
-            float x, float y, float z, float pitch, float yaw,
+        public void preSceneDraw(Scene scene, float x, float y, float z, float pitch, float yaw,
             int minLevel, int level, int maxLevel, Set<Integer> hidden){
             delegate.preSceneDraw(scene, x, y, z, pitch, yaw, minLevel, level, maxLevel, hidden);
             capture(scene, null, minLevel, level, maxLevel, hidden);

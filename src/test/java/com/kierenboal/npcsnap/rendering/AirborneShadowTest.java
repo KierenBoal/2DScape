@@ -63,7 +63,7 @@ public class AirborneShadowTest
 	}
 	private SpriteShadowMask mask(BufferedImage image, SpriteShadowType type)
 	{
-		return SpriteShadowRenderer.capture(image,type,new SpriteShadowRenderer.Scratch());
+		return ShadowFixture.capture(image,type,new SpriteShadowRenderer.Scratch());
 	}
 	private Point contact(DrawGeometry geometry, SpriteShadowMask mask)
 	{
@@ -97,7 +97,7 @@ public class AirborneShadowTest
 						body.canvasPoint(mask.centerX/32,(mask.feet+1.0)/40).getY()-body.canvasPoint(mask.centerX/32,mask.feet/40.0).getY();
 					assertEquals(floor.x,planted.getX(),1); assertEquals(floor.y-lift,planted.getY(),1);
 					assertEquals(before,body.bounds);
-					assertEquals(floor.depth,shadow.projectedQuad.depthAt(0.5,0.5),1e-8);
+					assertEquals(floor.depth,shadow.quad.depthAt(0.5,0.5),1e-8);
 				}
 			}
 		}

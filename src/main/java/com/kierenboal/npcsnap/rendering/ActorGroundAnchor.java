@@ -5,15 +5,12 @@ import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 
 /** The actor's supporting floor, independent of its displayed model and animation elevation. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PRIVATE)
 public final class ActorGroundAnchor {
     public final LocalPoint localPoint;
     public final double height;
     public final CanvasPoint canvas;
     public final double cameraDistance;
-
-    private ActorGroundAnchor(LocalPoint point, double height, CanvasPoint canvas, double distance){
-        localPoint=point; this.height=height; this.canvas=canvas; cameraDistance=distance;
-    }
 
     public static ActorGroundAnchor resolve(Client client, SceneProjection calculator, Actor actor){
         if(actor==null || actor.getWorldView()==null || actor.getLocalLocation()==null) return null;

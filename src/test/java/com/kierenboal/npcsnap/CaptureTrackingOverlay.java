@@ -38,10 +38,10 @@ class CaptureTrackingOverlay extends NpcBillboardOverlay
 	RenderResult drawCachedBillboard(RenderRequest request, CachedBillboard cached, long touchMillis,
 		DrawGeometry geometry)
 	{
-		if (tracking && cached != null && request.renderable instanceof Actor)
+		if (tracking && cached != null && request.entity instanceof Actor)
 		{
 			lastBody = cached;
-			frames.put((Actor) request.renderable, new Frames(request.animationFrame, cached.key.animationFrame));
+			frames.put((Actor) request.entity, new Frames(request.animationFrame, cached.key.animationFrame));
 		}
 		if (tracking && cached != null && request.attachmentOwner != null) lastAttachment = cached;
 		return super.drawCachedBillboard(request, cached, touchMillis, geometry);

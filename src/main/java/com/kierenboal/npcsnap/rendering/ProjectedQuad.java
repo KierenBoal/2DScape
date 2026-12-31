@@ -32,7 +32,7 @@ public final class ProjectedQuad {
             maxY = max(maxY, p.y);
         }
         for(int i=0; i<4; i++){
-            CanvasPoint a = corners[i], b = corners[(i+1) % 4];
+            CanvasPoint a = corners[i], b = corners[(i+1)%4];
             area += a.x*b.y - b.x*a.y;
         }
         int left = (int)floor(minX), top = (int)floor(minY);
@@ -49,7 +49,7 @@ public final class ProjectedQuad {
         double[] inv = invert(h);
         if(inv == null) return null;
         return new ProjectedQuad(new Rectangle(left, top, width, height), h, inv,
-            (content.getCenterX() - image.x) / image.width, (content.y - image.y) / (double)image.height);
+            (content.getCenterX() - image.x)/image.width, (content.y - image.y)/(double)image.height);
     }
 
     /** Reusable output avoids allocating in the pixel loop. Depth is camera-forward depth. */
@@ -67,10 +67,10 @@ public final class ProjectedQuad {
     }
 
     public boolean sample(double x, double y, Sample result){
-        double reciprocalDepth = inverse[6] * x + inverse[7] * y + inverse[8];
+        double reciprocalDepth = inverse[6]*x + inverse[7]*y + inverse[8];
         if(!isFinite(reciprocalDepth) || reciprocalDepth <= 0) return false;
-        result.u = (inverse[0] * x + inverse[1] * y + inverse[2]) / reciprocalDepth;
-        result.v = (inverse[3] * x + inverse[4] * y + inverse[5]) / reciprocalDepth;
+        result.u = (inverse[0]*x + inverse[1]*y + inverse[2])/reciprocalDepth;
+        result.v = (inverse[3]*x + inverse[4]*y + inverse[5])/reciprocalDepth;
         result.depth = 1d/reciprocalDepth;
         return result.u >= 0 && result.u < 1 && result.v >= 0 && result.v < 1
             && isFinite(result.depth);
@@ -78,22 +78,20 @@ public final class ProjectedQuad {
 
     public double nearestDepth(){ return depthAt(forward[6] < 0 ? 1 : 0, forward[7] < 0 ? 1 : 0); }
 
-    public double depthAt(double u, double v){ return forward[6] * u + forward[7] * v + forward[8]; }
+    public double depthAt(double u, double v){ return forward[6]*u + forward[7]*v + forward[8]; }
 
     /** Screen-space length of a texture axis, estimated at the center of the quad. */
     double axisLength(boolean horizontal){
         int axis = horizontal ? 0 : 1;
-        double depth = depthAt(0.5,0.5);
-        double x = (0.5*(forward[0] + forward[1]) + forward[2]) / depth;
-        double y = (0.5*(forward[3] + forward[4]) + forward[5]) / depth;
-        return hypot(forward[axis] - x*forward[6 + axis],
-            forward[3 + axis] - y*forward[6 + axis]) / depth;
+        double depth = depthAt(0.5,0.5), x = (0.5*(forward[0] + forward[1]) + forward[2])/depth;
+        double y = (0.5*(forward[3] + forward[4]) + forward[5])/depth;
+        return hypot(forward[axis] - x*forward[6 + axis], forward[3 + axis] - y*forward[6 + axis])/depth;
     }
 
     public Point canvasPoint(double u, double v){
         double depth = depthAt(u, v);
-        return new Point((int)round((forward[0] * u + forward[1] * v + forward[2]) / depth),
-            (int)round((forward[3] * u + forward[4] * v + forward[5]) / depth));
+        return new Point((int)round((forward[0]*u + forward[1]*v + forward[2])/depth),
+            (int)round((forward[3]*u + forward[4]*v + forward[5])/depth));
     }
 
     public Point contentTopCenter(){ return canvasPoint(contentCenterU, contentTopV); }
@@ -105,8 +103,7 @@ public final class ProjectedQuad {
     }
 
     private static double[] invert(double[] m){
-        double a = m[0], b = m[1], c = m[2];
-        double d = m[3], e = m[4], f = m[5];
+        double a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5];
         double g = m[6], h = m[7], i = m[8];
         double[] cofactors = {
             e*i-f*h, c*h-b*i, b*f-c*e,

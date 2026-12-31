@@ -2,7 +2,6 @@ package com.kierenboal.npcsnap.targeting;
 
 import com.kierenboal.npcsnap.*;
 import com.kierenboal.npcsnap.features.TrackedGroundItem;
-import com.kierenboal.npcsnap.occlusion.ScenePlanes;
 import com.kierenboal.npcsnap.rendering.*;
 import static net.runelite.api.Perspective.localToCanvas;
 
@@ -41,7 +40,7 @@ public final class BillboardTargetEligibility {
         }
 
         int centerOffset = spot != null ? (int)EffectGeometry.spotCenterOffset(actor, spot)
-            : actor.getAnimationHeightOffset() + actor.getModelHeight() / 2;
+            : actor.getAnimationHeightOffset() + actor.getModelHeight()/2;
         Point center = projectCenter(anchor, plane, centerOffset, location);
         if(isInside(viewport, center)) return true;
 
@@ -59,15 +58,13 @@ public final class BillboardTargetEligibility {
     }
 
     public boolean projectileInWorld(LocalPoint playerPoint, Projectile projectile){
-        return projectile != null
-            && projectile.getModel() != null
+        return projectile != null && projectile.getModel() != null
             && hasEligibleLocation(playerPoint, ProjectileGeometry.localPoint(projectile), projectile.getFloor());
     }
 
     public boolean graphicsObject(LocalPoint playerPoint, GraphicsObject object, Rectangle viewport){
         var location = object.getLocation();
-        if(!hasEligibleLocation(playerPoint, location, object.getLevel()) || object.getModel() == null)
-            return false;
+        if(!hasEligibleLocation(playerPoint, location, object.getLevel()) || object.getModel() == null) return false;
 
         Point center = localToCanvas(client, location, object.getLevel(),
             EffectGeometry.graphicsVerticalOffset(client, object));
@@ -88,7 +85,7 @@ public final class BillboardTargetEligibility {
         Point center = localToCanvas(
             client, groundItem.localPoint,
             groundItem.plane,
-            groundItem.verticalOffset + Math.max(0, item.getModelHeight() / 2));
+            groundItem.verticalOffset + Math.max(0, item.getModelHeight()/2));
         return isInside(viewport, center)
             || inView(item, factory.buildGroundItem(item, groundItem), viewport);
     }
@@ -97,7 +94,7 @@ public final class BillboardTargetEligibility {
         if(playerPoint == null || observed == null) return false;
 
         for(var part : observed.parts){
-            if(part.localPoint == null || part.renderable == null) continue;
+            if(part.localPoint == null || part.entity == null) continue;
             int world = part.localPoint.getWorldView();
             boolean nested = world != WorldView.TOPLEVEL;
             var location = nested ? WorldViewCoordinates.resolvePart(client, client.getWorldView(world), part) : null;
@@ -106,8 +103,8 @@ public final class BillboardTargetEligibility {
             int plane = nested ? client.getTopLevelWorldView().getPlane() : part.plane;
             if(!hasEligibleLocation(playerPoint, mainPoint, plane)) continue;
 
-            Point center = projectCenter(mainPoint, plane, Math.max(0, part.renderable.getModelHeight() / 2), location);
-            if(isInside(viewport, center) || inView(part.renderable, factory.buildStaticObjectPart(part), viewport)) return true;
+            Point center = projectCenter(mainPoint, plane, Math.max(0, part.entity.getModelHeight()/2), location);
+            if(isInside(viewport, center) || inView(part.entity, factory.buildStaticObjectPart(part), viewport)) return true;
         }
         return false;
     }
@@ -118,15 +115,13 @@ public final class BillboardTargetEligibility {
     }
 
     public boolean hasEligibleLocation(LocalPoint player, LocalPoint target, int targetPlane){
-        return player != null
-            && target != null
-            && eligiblePlane(targetPlane)
+        return player != null && target != null && eligiblePlane(targetPlane)
             && isWithinRadius(player, target, config.billboardRadiusTiles());
     }
 
     private boolean eligiblePlane(int targetPlane){
         return config.renderBillboardsOnAllPlanes()
-            || ScenePlanes.shouldRenderTargetPlane(client.getPlane(), targetPlane);
+            || client.getPlane() == targetPlane;
     }
 
     private static boolean isWithinRadius(LocalPoint source, LocalPoint target, int radiusTiles){

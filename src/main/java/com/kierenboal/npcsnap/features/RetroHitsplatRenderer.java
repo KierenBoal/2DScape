@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.features;
 
+import static java.lang.Math.*;
+
 import java.awt.*;
 import lombok.*;
 
@@ -12,13 +14,10 @@ import static net.runelite.api.HitsplatID.*;
 @lombok.experimental.UtilityClass
 public class RetroHitsplatRenderer {
     // Unnamed in RuneLite 1.13.10. OSRS build 243, config group 32, matched to sprite group 8.
-    final int DODGE = 8, DODGE_OTHER = 9;
-    final int PRAYER = 59, PRAYER_MAX = 61;
-    final int WARMTH = 75, WARMTH_OTHER = 76, CORROSION = 78;
-    final int SHIP = 79, SHIP_OTHER = 80, SHIP_MAX = 81;
+    final int DODGE = 8, DODGE_OTHER = 9, PRAYER = 59, PRAYER_MAX = 61;
+    final int WARMTH = 75, WARMTH_OTHER = 76, CORROSION = 78, SHIP = 79, SHIP_OTHER = 80, SHIP_MAX = 81;
 
-    private final Color GOLD = new Color(0xFFD65A);
-    private final Color TINTED_DAMAGE_BORDER = new Color(0x752B28);
+    private final Color GOLD = new Color(0xFFD65A), TINTED_DAMAGE_BORDER = new Color(0x752B28);
     private final Color TINTED_BLOCK_BORDER = new Color(0x252F72);
     private final Stroke OUTLINE = new BasicStroke(1, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL);
     private final Stroke TRIM_BACKING = new BasicStroke(3, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL);
@@ -70,56 +69,50 @@ public class RetroHitsplatRenderer {
         }
     }
 
-    Style style(int type){
-        switch(type){
-            case BLOCK_ME: case BLOCK_OTHER: return Style.BLOCK;
-            case DAMAGE_ME: case DAMAGE_OTHER: case DAMAGE_MAX_ME: return Style.DAMAGE;
-            case DAMAGE_ME_CYAN: case DAMAGE_OTHER_CYAN: case DAMAGE_MAX_ME_CYAN: return Style.SHIELD;
-            case DAMAGE_ME_ORANGE: case DAMAGE_OTHER_ORANGE: case DAMAGE_MAX_ME_ORANGE: return Style.ARMOUR;
-            case DAMAGE_ME_YELLOW: case DAMAGE_OTHER_YELLOW: case DAMAGE_MAX_ME_YELLOW: return Style.CHARGE;
-            case DAMAGE_ME_WHITE: case DAMAGE_OTHER_WHITE: case DAMAGE_MAX_ME_WHITE: return Style.UNCHARGE;
-            case CYAN_UP: return Style.ALT_CHARGE;
-            case CYAN_DOWN: return Style.ALT_UNCHARGE;
-            case DAMAGE_ME_POISE: case DAMAGE_OTHER_POISE: case DAMAGE_MAX_ME_POISE: return Style.POISE;
-            case POISON: return Style.POISON;
-            case VENOM: return Style.VENOM;
-            case DISEASE: case DISEASE_BLOCKED: return Style.DISEASE;
-            case HEAL: return Style.HEAL;
-            case PRAYER: case PRAYER_DRAIN: case PRAYER_MAX: return Style.PRAYER;
-            case DODGE: case DODGE_OTHER: return Style.DODGE;
-            case WARMTH: case WARMTH_OTHER: return Style.WARMTH;
-            case CORROSION: return Style.CORROSION;
-            case SHIP: case SHIP_OTHER: case SHIP_MAX: return Style.SHIP;
-            case CORRUPTION: return Style.CORRUPTION;
-            case BLEED: return Style.BLEED;
-            case BURN: return Style.BURN;
-            case SANITY_DRAIN: return Style.SANITY;
-            case SANITY_RESTORE: return Style.SANITY_RESTORE;
-            case DOOM: return Style.DOOM;
-            default: return Style.UNKNOWN;
+    // Lazily initialized so Style can build its shapes using the outer class.
+    private static final class Types {
+        static final Map<Integer, Style> styles = new HashMap<>();
+        static final BitSet tinted = new BitSet(), maximum = new BitSet();
+
+        static {
+            register(Style.BLOCK, BLOCK_ME, BLOCK_OTHER);
+            register(Style.DAMAGE, DAMAGE_ME, DAMAGE_OTHER, DAMAGE_MAX_ME);
+            register(Style.SHIELD, DAMAGE_ME_CYAN, DAMAGE_OTHER_CYAN, DAMAGE_MAX_ME_CYAN);
+            register(Style.ARMOUR, DAMAGE_ME_ORANGE, DAMAGE_OTHER_ORANGE, DAMAGE_MAX_ME_ORANGE);
+            register(Style.CHARGE, DAMAGE_ME_YELLOW, DAMAGE_OTHER_YELLOW, DAMAGE_MAX_ME_YELLOW);
+            register(Style.UNCHARGE, DAMAGE_ME_WHITE, DAMAGE_OTHER_WHITE, DAMAGE_MAX_ME_WHITE);
+            register(Style.ALT_CHARGE, CYAN_UP);
+            register(Style.ALT_UNCHARGE, CYAN_DOWN);
+            register(Style.POISE, DAMAGE_ME_POISE, DAMAGE_OTHER_POISE, DAMAGE_MAX_ME_POISE);
+            register(Style.POISON, POISON);
+            register(Style.VENOM, VENOM);
+            register(Style.DISEASE, DISEASE_BLOCKED);
+            register(Style.DISEASE, DISEASE);
+            register(Style.HEAL, HEAL);
+            register(Style.PRAYER, PRAYER, PRAYER_DRAIN, PRAYER_MAX);
+            register(Style.DODGE, DODGE, DODGE_OTHER);
+            register(Style.WARMTH, WARMTH, WARMTH_OTHER);
+            register(Style.CORROSION, CORROSION);
+            register(Style.SHIP, SHIP, SHIP_OTHER, SHIP_MAX);
+            register(Style.CORRUPTION, CORRUPTION);
+            register(Style.BLEED, BLEED);
+            register(Style.BURN, BURN);
+            register(Style.SANITY, SANITY_DRAIN);
+            register(Style.SANITY_RESTORE, SANITY_RESTORE);
+            register(Style.DOOM, DOOM);
+        }
+
+        // In order: normal, other player's tinted variant, maximum hit.
+        private static void register(Style style, int... ids){
+            for(int id : ids) styles.put(id, style);
+            if(ids.length > 1) tinted.set(ids[1]);
+            if(ids.length > 2) maximum.set(ids[2]);
         }
     }
 
-    boolean tinted(int type){
-        switch(type){
-            case BLOCK_OTHER: case DAMAGE_OTHER:
-            case DAMAGE_OTHER_CYAN: case DAMAGE_OTHER_ORANGE:
-            case DAMAGE_OTHER_YELLOW: case DAMAGE_OTHER_WHITE:
-            case DODGE_OTHER: case WARMTH_OTHER: case SHIP_OTHER:
-            case PRAYER_DRAIN: case DAMAGE_OTHER_POISE: return true;
-            default: return false;
-        }
-    }
-
-    boolean maxHit(int type){
-        switch(type){
-            case PRAYER_MAX: case SHIP_MAX:
-            case DAMAGE_MAX_ME: case DAMAGE_MAX_ME_CYAN:
-            case DAMAGE_MAX_ME_ORANGE: case DAMAGE_MAX_ME_YELLOW:
-            case DAMAGE_MAX_ME_WHITE: case DAMAGE_MAX_ME_POISE: return true;
-            default: return false;
-        }
-    }
+    Style style(int type){ return Types.styles.getOrDefault(type, Style.UNKNOWN); }
+    boolean tinted(int type){ return type >= 0 && Types.tinted.get(type); }
+    boolean maxHit(int type){ return type >= 0 && Types.maximum.get(type); }
 
     Color fill(int type){
         Style style = style(type);
@@ -131,8 +124,7 @@ public class RetroHitsplatRenderer {
     private Color rollUnknownColor(Random random){
         int[] channels = {random.nextBoolean() ? 255 : 128, random.nextBoolean() ? 255 : 128,
             129 + random.nextInt(126)};
-        int intermediate = random.nextInt(3);
-        int temporary = channels[intermediate];
+        int intermediate = random.nextInt(3), temporary = channels[intermediate];
         channels[intermediate] = channels[2];
         channels[2] = temporary;
         return new Color(channels[0], channels[1], channels[2]);
@@ -204,7 +196,7 @@ public class RetroHitsplatRenderer {
             String text = Integer.toString(amount);
             Style style = style(type);
             int textWidth = metrics.stringWidth(text);
-            int width = style == Style.UNKNOWN ? Math.max(20, textWidth+12) : Math.max(20, textWidth+8);
+            int width = max(20, textWidth + (style == Style.UNKNOWN ? 12 : 8));
             int x = centerX - width/2, y = baselineY-18;
             Shape shape = style == Style.UNKNOWN
                 ? unknownGeometry(type, centerX, baselineY-8, width)
@@ -218,11 +210,7 @@ public class RetroHitsplatRenderer {
             g.setStroke(OUTLINE);
             g.setColor(border(type));
             g.draw(shape);
-            int textX = centerX - textWidth/2;
-            g.setColor(Color.BLACK);
-            g.drawString(text, textX+1, baselineY+1);
-            g.setColor(Color.WHITE);
-            g.drawString(text, textX, baselineY);
+            ActorOverheadRenderer.drawText(g, text, centerX - textWidth/2, baselineY, Color.WHITE);
         } finally {
             g.dispose();
         }
@@ -244,9 +232,8 @@ public class RetroHitsplatRenderer {
     private Shape burst(int points){
         var path = new Path2D.Double();
         for(int i=0; i < points*2; i++){
-            double angle = -Math.PI/2 + i*Math.PI/points;
-            double radius = i % 2 == 0 ? 10 : 6;
-            double x = 10 + Math.cos(angle) * radius, y = 10 + Math.sin(angle) * radius;
+            double angle = -PI/2 + i*PI/points, radius = i%2 == 0 ? 10 : 6;
+            double x = 10 + cos(angle)*radius, y = 10 + sin(angle)*radius;
             if(i == 0){ path.moveTo(x, y); } else { path.lineTo(x, y); }
         }
         path.closePath();
@@ -256,10 +243,8 @@ public class RetroHitsplatRenderer {
     private Shape brain(){ return polygon(0,7,6,0,10,3,14,0,20,7,20,13,14,20,10,17,6,20,0,13); }
 
     Polygon classicStar(int x, int y, int width, int height){
-        int right = x + width, bottom = y + height;
-        int midX = x + width/2, midY = y + height/2;
-        int top = y + height/4, low = bottom - height/4;
-        int left = x + width/6, inner = right - width/6;
+        int right = x + width, bottom = y + height, midX = x + width/2, midY = y + height/2;
+        int top = y + height/4, low = bottom - height/4, left = x + width/6, inner = right - width/6;
         return new Polygon(
             new int[] {midX, midX+4, right, inner, right, midX+4, midX, midX-4, x, left, x, midX-4},
             new int[] {y, top, top, midY, low, low, bottom, low, low, midY, top, top}, 12);

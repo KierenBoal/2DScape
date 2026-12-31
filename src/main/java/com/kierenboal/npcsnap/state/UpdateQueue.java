@@ -13,6 +13,9 @@ public final class UpdateQueue {
     public static final class Entry {
         public final TargetKey key;
         public final UpdateState state;
+        // Rebuilt on every scoring pass, even when the game cycle has not advanced.
+        public UpdateSnapshot snapshot;
+        public FrameUpdatePlan plan;
         public double score;
     }
 
@@ -49,6 +52,8 @@ public final class UpdateQueue {
         maxScore = Double.NEGATIVE_INFINITY;
         for(int i=0; i < ranked.size(); i++){
             Entry entry = ranked.get(i);
+            entry.plan = null;
+            entry.snapshot = null;
             score.accept(entry, i);
             if(debug){
                 minScore = Math.min(minScore, entry.score);

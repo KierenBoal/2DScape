@@ -60,15 +60,17 @@ public class NpcSnapPlugin extends Plugin
     @Inject private InteractHighlightCompatibility highlights;
 
     @Subscribe public void onPluginChanged(PluginChanged event){
-        if(event.getPlugin() == this && event.isLoaded()){
+        uiSprites.invalidate();
+        var plugin = event.getPlugin();
+        if(plugin == this && event.isLoaded()){
             whenStarted(() -> {
                 applySafetyState();
                 applyHighlights(false);
             });
             if(active) eventBus.post(retroModels.request());
-        } else if(event.getPlugin() instanceof InventoryGridPlugin){
+        } else if(plugin instanceof InventoryGridPlugin){
             retroItems.grid.enabled = event.isLoaded();
-        } else if(highlights.isInteractHighlightPlugin(event.getPlugin())){
+        } else if(highlights.isInteractHighlightPlugin(plugin)){
             syncHighlights();
         }
     }
@@ -93,6 +95,8 @@ public class NpcSnapPlugin extends Plugin
 
     @Inject private OverlayManager overlayManager;
     @Inject private RetroItemOverlay retroItems;
+    @Inject private ClassicInventory classicInventory;
+    @Inject private RetroUiSprites uiSprites;
     @Inject private EquipmentPreview equipmentPreview;
     @Inject private DialoguePortraits portraits;
 
@@ -112,7 +116,6 @@ public class NpcSnapPlugin extends Plugin
         warning.reset();
         gpuPlugin = pluginManager.getPlugins().stream().filter(GpuPlugin.class::isInstance).findFirst().orElse(null);
         active = false;
-        scheduleChangelog();
         migrateOverheads();
         exporter.start();
         retroItems.grid.enabled = pluginManager.getPlugins().stream().filter(InventoryGridPlugin.class::isInstance)
@@ -129,12 +132,10 @@ public class NpcSnapPlugin extends Plugin
     private boolean shouldSuspend(){
         if(client.getGameState() != LOGGED_IN) return false;
 
-        if(config.disableInWilderness()
-            && client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1)
+        if(config.disableInWilderness() && client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1)
             return true;
 
-        return config.disableInPvpWorlds()
-            && client.getWorldType() != null
+        return config.disableInPvpWorlds() && client.getWorldType() != null
             && WorldType.isPvpWorld(client.getWorldType());
     }
 
@@ -144,21 +145,19 @@ public class NpcSnapPlugin extends Plugin
         boolean shouldBeActive = !shouldSuspend();
         if(active == shouldBeActive) return;
 
-        if(shouldBeActive){
-            resumeAfterSafetySuspend();
-        } else {
-            deactivateFeatures();
-        }
+        if(shouldBeActive) resumeAfterSafetySuspend();
+        else deactivateFeatures();
     }
 
     private void resumeAfterSafetySuspend(){
+        callbacks = new SceneDrawCallbacks(config, billboards);
         active = true;
         syncHighlights();
         warning.reset();
         billboards.setActive(true);
         seedPending = client.getGameState() == LOGGED_IN;
         if(seedPending) skills.onLoggedIn();
-        scheduleChangelog();
+        scheduleChangelog(seedPending);
         overlayManager.add(billboards);
         overlayManager.add(billboards.getPerformanceOverlay());
         itemOverlays().forEach(overlayManager::add);
@@ -169,73 +168,76 @@ public class NpcSnapPlugin extends Plugin
 
     private List<Overlay> itemOverlays(){
         return List.of(retroItems.beforeTags, retroItems, retroItems.dragOverlay, retroItems.grid.before, retroItems.grid.after,
-            retroItems.bankTabOverlay, equipmentPreview, portraits);
+            retroItems.bankTabOverlay, equipmentPreview, portraits, classicInventory.inventory, classicInventory.equipment);
     }
 
     private void deactivateFeatures(){
         active = false;
-        cleanupStep("Interaction Highlight compatibility", highlights::restore);
+        cleanup("UI sprites", () -> clientThread.invoke(uiSprites::clear));
+        cleanup("Classic inventory", () -> clientThread.invoke(classicInventory::clear));
+        cleanup("Interaction Highlight compatibility", highlights::restore);
         exportTargets.clear();
-        cleanupStep("model compatibility", () -> clientThread.invoke(retroModels::clear));
-        cleanupStep("static scenery", () -> clientThread.invoke(billboards::restoreStaticScenery));
-        cleanupStep("billboard overlay activity", () -> billboards.setActive(false));
-        cleanupStep("scene visibility", sceneVisibility::stop);
-        cleanupStep("render callback", () -> renderCallbackManager.unregister(this));
-        cleanupStep("billboard overlay", () -> overlayManager.remove(billboards));
-        cleanupStep("performance overlay", () -> overlayManager.remove(billboards.getPerformanceOverlay()));
-        cleanupStep("retro item icons", () -> {
+        cleanup("model compatibility", () -> clientThread.invoke(retroModels::clear));
+        cleanup("static scenery", () -> clientThread.invoke(billboards::restoreStaticScenery));
+        cleanup("billboard overlay activity", () -> billboards.setActive(false));
+        cleanup("scene visibility", sceneVisibility::stop);
+        cleanup("render callback", () -> renderCallbackManager.unregister(this));
+        cleanup("billboard overlay", () -> overlayManager.remove(billboards));
+        cleanup("performance overlay", () -> overlayManager.remove(billboards.getPerformanceOverlay()));
+        cleanup("retro item icons", () -> {
             itemOverlays().forEach(overlayManager::remove);
             clientThread.invoke(equipmentPreview::clear);
             clientThread.invoke(portraits::clear);
             clientThread.invoke(retroItems::clear);
         });
-        cleanupStep("screen fade", () -> {
+        cleanup("screen fade", () -> {
             screenFade.reset();
             overlayManager.remove(screenFade);
         });
-        cleanupStep("ground item state", this::clearGroundItems);
-        cleanupStep("tile object state", billboards::clearTileObjects);
-        cleanupStep("billboard cache", billboards::clearBillboardCache);
-        cleanupStep("texture cache", billboards::clearTextureCache);
-        cleanupStep("interaction state", billboards::clearInteractionState);
-        cleanupStep("skilling state", skills::clear);
-        callbacks = null;
+        cleanup("ground item state", this::clearGroundItems);
+        cleanup("tile object state", billboards::clearTileObjects);
+        cleanup("billboard cache", billboards::clearBillboardCache);
+        cleanup("texture cache", billboards::clearTextureCache);
+        cleanup("interaction state", billboards::clearInteractionState);
+        cleanup("skilling state", skills::clear);
         seedPending = false;
         skills.onLoggedOut();
         changelogTicks = 0;
         warning.reset();
     }
 
-    private void scheduleChangelog(){
+    private void scheduleChangelog(boolean loggedIn){
         changelog.requestCheck();
-        changelogTicks = client.getGameState() == LOGGED_IN ? CHANGELOG_LOGIN_DELAY_TICKS : 0;
+        changelogTicks = loggedIn ? CHANGELOG_LOGIN_DELAY_TICKS : 0;
     }
+
+    private String saved(String key){ return configManager.getConfiguration(CONFIG_GROUP, key); }
 
     private void migrateSettings(){
         migrateQuality();
         // Discard obsolete experimental enum names and boolean outlines once.
-        String rotation = configManager.getConfiguration(CONFIG_GROUP, "retroItemRotation");
+        String rotation = saved("retroItemRotation");
         if(rotation != null && !rotation.equals("ORIGINAL") && !rotation.equals("ADAPTIVE"))
             configManager.unsetConfiguration(CONFIG_GROUP, "retroItemRotation");
-        String outline = configManager.getConfiguration(CONFIG_GROUP, "retroItemOutline");
+        String outline = saved("retroItemOutline");
         if(outline != null && !outline.matches("-?[0-9]+"))
             configManager.unsetConfiguration(CONFIG_GROUP, "retroItemOutline");
         SpriteShadowMigration.migrate(configManager);
     }
 
     private void migrateQuality(){
-        String value = configManager.getConfiguration(CONFIG_GROUP, "billboardOcclusionQuality");
+        String value = saved("billboardOcclusionQuality");
         String replacement = OcclusionQuality.replacementForSavedValue(value);
         if(replacement != null)
             configManager.setConfiguration(CONFIG_GROUP, "billboardOcclusionQuality", replacement);
     }
 
     private void migrateOverheads(){
-        if(configManager.getConfiguration(CONFIG_GROUP, RETRO_OVERHEADS_KEY) != null) return;
+        if(saved(RETRO_OVERHEADS_KEY) != null) return;
 
         boolean found = false, enabled = true;
         for(String key : List.of("useRetroHpBar", "useRetroHitsplats", "useRetroChatEffects")){
-            String value = configManager.getConfiguration(CONFIG_GROUP, key);
+            String value = saved(key);
             found |= value != null;
             enabled &= !"false".equalsIgnoreCase(value);
         }
@@ -247,29 +249,31 @@ public class NpcSnapPlugin extends Plugin
         started = false;
         lifecycleGeneration++;
         deactivateFeatures();
-        cleanupStep("PNG exporter", exporter::shutDown);
+        cleanup("PNG exporter", exporter::shutDown);
         log.debug("2DScape stopped");
     }
 
-    private void cleanupStep(String name, Runnable cleanup){
+    private void cleanup(String name, Runnable action){
         try {
-            cleanup.run();
+            action.run();
         } catch(RuntimeException ex){
             // A broken client-side object should not prevent later hooks from being removed.
             log.debug("2DScape cleanup step failed: " + name, ex);
         }
     }
 
-    @Subscribe public void onBeforeRender(BeforeRender beforeRender){
+    @Subscribe public void onBeforeRender(BeforeRender event){
         if(client.isClientThread()) syncSafety();
         if(!active) return;
 
+        uiSprites.prepare();
+        classicInventory.prepare();
         sceneVisibility.beginFrame();
         billboards.beginFrame();
         retroItems.beginFrame(billboards.getMetrics());
         equipmentPreview.prepare(billboards);
         portraits.prepare();
-        ensureCallbacks().beginFrame();
+        callbacks.beginFrame();
 
         if(client.getGameState() != LOGGED_IN){
             screenFade.reset();
@@ -292,30 +296,30 @@ public class NpcSnapPlugin extends Plugin
         return configManager.getConfig(NpcSnapConfig.class);
     }
 
-    @Subscribe public void onItemSpawned(ItemSpawned itemSpawned){
+    @Subscribe public void onItemSpawned(ItemSpawned event){
         if(!active) return;
-        billboards.trackGroundItem(itemSpawned.getItem(), itemSpawned.getTile());
+        billboards.trackGroundItem(event.getItem(), event.getTile());
     }
 
-    @Subscribe public void onItemDespawned(ItemDespawned itemDespawned){
+    @Subscribe public void onItemDespawned(ItemDespawned event){
         if(!active) return;
-        billboards.untrackGroundItem(itemDespawned.getItem());
+        billboards.untrackGroundItem(event.getItem());
     }
 
-    @Subscribe public void onItemQuantityChanged(ItemQuantityChanged itemQuantityChanged){
+    @Subscribe public void onItemQuantityChanged(ItemQuantityChanged event){
         if(!active) return;
-        billboards.trackGroundItem(itemQuantityChanged.getItem(), itemQuantityChanged.getTile());
+        billboards.trackGroundItem(event.getItem(), event.getTile());
     }
 
-    @Subscribe public void onStatChanged(StatChanged statChanged){
+    @Subscribe public void onStatChanged(StatChanged event){
         if(!active) return;
-        if(skills.ignoreLoginDrop(statChanged, client.getGameState())){
-            skills.seedXp(statChanged.getSkill(), statChanged.getXp());
+        if(skills.ignoreLoginDrop(event, client.getGameState())){
+            skills.seedXp(event.getSkill(), event.getXp());
             return;
         }
 
-        long timeoutMillis = Math.max(1, config.skillingTimeoutSeconds()) * 1000L;
-        skills.recordXp(statChanged.getSkill(), statChanged.getXp(), System.currentTimeMillis(), timeoutMillis);
+        long timeoutMillis = Math.max(1, config.skillingTimeoutSeconds())*1000L;
+        skills.recordXp(event.getSkill(), event.getXp(), System.currentTimeMillis(), timeoutMillis);
     }
 
     @Subscribe public void onProjectileMoved(ProjectileMoved event){
@@ -327,42 +331,42 @@ public class NpcSnapPlugin extends Plugin
             billboards.retroProjectiles.onLocalAnimation();
     }
 
-    @Subscribe public void onGameTick(GameTick gameTick){
+    @Subscribe public void onGameTick(GameTick event){
         syncSafety();
         if(!active) return;
+        uiSprites.invalidate();
 
         billboards.retroProjectiles.tick();
         boolean loggedIn = client.getGameState() == LOGGED_IN;
         if(loggedIn && changelogTicks > 0) changelogTicks--;
         if(loggedIn && changelogTicks == 0){
             changelog.check(config.showChangelogs(), developerMode,
-                () -> configManager.getConfiguration(CONFIG_GROUP, NpcSnapChangelog.LAST_SEEN_VERSION_KEY),
+                () -> saved(NpcSnapChangelog.LAST_SEEN_VERSION_KEY),
                 message -> client.addChatMessage(ChatMessageType.GAMEMESSAGE,
                     ColorUtil.wrapWithColorTag("2DScape", Color.RED), ColorUtil.wrapWithColorTag(message, Color.RED), null),
                 version -> configManager.setConfiguration(CONFIG_GROUP, NpcSnapChangelog.LAST_SEEN_VERSION_KEY, version));
         }
         skills.advanceTick();
         if(warning.shouldWarn(
-            client.getGameState() == LOGGED_IN,
-            client.getDrawCallbacks() != null)){
+            client.getGameState() == LOGGED_IN, client.getDrawCallbacks() != null)){
             client.addChatMessage(ChatMessageType.GAMEMESSAGE, "2DScape",
                 "ERROR: Enable RuneLite's GPU plugin or 117 HD. 2DScape needs a GPU renderer to hide the original 3D models.", null);
         }
-        billboards.clearStaleInteraction();
+        billboards.interaction.clearOnArrival(client);
         if(!seedPending || client.getGameState() != LOGGED_IN) return;
 
         seedCurrentSkillXp();
         seedPending = false;
     }
 
-    @Subscribe public void onGameStateChanged(GameStateChanged gameStateChanged){
+    @Subscribe public void onGameStateChanged(GameStateChanged event){
+        uiSprites.invalidate();
         billboards.retroProjectiles.clear();
         screenFade.reset();
         clearGroundItems();
         skills.clear();
-        if(gameStateChanged.getGameState() == LOGGED_IN){
-            changelog.requestCheck();
-            changelogTicks = CHANGELOG_LOGIN_DELAY_TICKS;
+        if(event.getGameState() == LOGGED_IN){
+            scheduleChangelog(true);
             seedPending = true;
             skills.onLoggedIn();
             billboards.clearTextureCache();
@@ -376,17 +380,17 @@ public class NpcSnapPlugin extends Plugin
         syncSafety();
     }
 
-    @Subscribe public void onVarbitChanged(VarbitChanged varbitChanged){
-        if(varbitChanged.getVarbitId() == VarbitID.INSIDE_WILDERNESS) syncSafety();
+    @Subscribe public void onVarbitChanged(VarbitChanged event){
+        if(event.getVarbitId() == VarbitID.INSIDE_WILDERNESS) syncSafety();
         if(active) billboards.invalidateSceneryTransforms();
     }
 
-    @Subscribe public void onWorldChanged(WorldChanged worldChanged){
+    @Subscribe public void onWorldChanged(WorldChanged event){
         screenFade.reset();
         syncSafety();
     }
 
-    @Subscribe public void onProfileChanged(ProfileChanged profileChanged){
+    @Subscribe public void onProfileChanged(ProfileChanged event){
         migrateSettings();
         changelog.requestCheck();
         whenStarted(() -> {
@@ -399,7 +403,12 @@ public class NpcSnapPlugin extends Plugin
         if(event.getScriptId() == ScriptID.BANKMAIN_FINISHBUILDING) retroItems.invalidateBankRows();
     }
 
+    @Subscribe public void onWidgetLoaded(WidgetLoaded event){
+        uiSprites.invalidate();
+    }
+
     @Subscribe public void onWidgetClosed(WidgetClosed event){
+        uiSprites.invalidate();
         if(event.getGroupId() == InterfaceID.BANKMAIN || event.getGroupId() == InterfaceID.SHARED_BANK)
             retroItems.invalidateBankRows();
     }
@@ -463,24 +472,24 @@ public class NpcSnapPlugin extends Plugin
             || id == InterfaceID.ToplevelPreEoc.STONE4;
     }
 
-    @Subscribe public void onMenuOptionClicked(MenuOptionClicked menuOptionClicked){
+    @Subscribe public void onMenuOptionClicked(MenuOptionClicked event){
         if(!active) return;
-        var entry = menuOptionClicked.getMenuEntry();
-        billboards.noteInteraction(entry, menuOptionClicked.isItemOp());
+        var entry = event.getMenuEntry();
+        billboards.noteInteraction(entry, event.isItemOp());
     }
 
-    @Subscribe public void onMenuOpened(MenuOpened menuOpened){
+    @Subscribe public void onMenuOpened(MenuOpened event){
         if(!active) return;
-        client.getMenu().setMenuEntries(java.util.Arrays.stream(menuOpened.getMenuEntries())
+        client.getMenu().setMenuEntries(java.util.Arrays.stream(event.getMenuEntries())
             .filter(entry -> !"Copy to clipboard".equals(entry.getOption())
                 || !"2DScape".equals(ExportPaths.stripTags(entry.getTarget())))
             .toArray(MenuEntry[]::new));
     }
 
-    @Subscribe public void onInteractingChanged(InteractingChanged interactingChanged){
-        if(!active || interactingChanged.getSource() != client.getLocalPlayer()) return;
+    @Subscribe public void onInteractingChanged(InteractingChanged event){
+        if(!active || event.getSource() != client.getLocalPlayer()) return;
 
-        billboards.onLocalPlayerInteractionChanged(interactingChanged.getTarget(), client.getTickCount());
+        billboards.interaction.onLocalPlayerInteractionChanged(event.getTarget(), client.getTickCount());
     }
 
     @Subscribe public void onNpcSpawned(NpcSpawned event){ onActorSpawned(event.getNpc()); }
@@ -489,18 +498,18 @@ public class NpcSnapPlugin extends Plugin
 
     private void onActorSpawned(Actor actor){
         if(active && client.getLocalPlayer() != null && client.getLocalPlayer().getInteracting() == actor)
-            billboards.onLocalPlayerInteractionChanged(actor, client.getTickCount());
+            billboards.interaction.onLocalPlayerInteractionChanged(actor, client.getTickCount());
     }
 
-    @Subscribe public void onNpcDespawned(NpcDespawned npcDespawned){
-        if(!active) return;
-        billboards.clearInteractionIfMatches(npcDespawned.getNpc());
+    @Subscribe public void onNpcDespawned(NpcDespawned event){
+        if(active) billboards.clearInteractionIfMatches(event.getNpc());
     }
 
     @Subscribe public void onWorldViewUnloaded(WorldViewUnloaded event){
         if(!active) return;
-        sceneVisibility.unload(event.getWorldView().getScene());
-        billboards.unloadOcclusionWorldView(event.getWorldView());
+        var view = event.getWorldView();
+        sceneVisibility.unload(view.getScene());
+        billboards.unloadOcclusionWorldView(view);
     }
 
     @Subscribe public void onGameObjectSpawned(GameObjectSpawned event){
@@ -544,29 +553,29 @@ public class NpcSnapPlugin extends Plugin
 
     private void objectRemoved(Tile tile, TileObject object){
         if(!active) return;
-        billboards.clearObjectInteraction(object);
+        billboards.interaction.clearIfMatches(object);
         if(object instanceof GameObject || object instanceof DecorativeObject) retroModels.untrack(object);
         if(object instanceof GameObject) billboards.removeStaticScenery((GameObject) object);
         billboards.observeOcclusionTile(tile, object);
     }
 
-    @Subscribe public void onPlayerDespawned(PlayerDespawned playerDespawned){
-        if(!active) return;
-        billboards.clearInteractionIfMatches(playerDespawned.getPlayer());
+    @Subscribe public void onPlayerDespawned(PlayerDespawned event){
+        if(active) billboards.clearInteractionIfMatches(event.getPlayer());
     }
 
-    @Subscribe public void onConfigChanged(ConfigChanged configChanged){
-        if(net.runelite.client.plugins.inventorytags.InventoryTagsConfig.GROUP.equals(configChanged.getGroup())){
+    @Subscribe public void onConfigChanged(ConfigChanged event){
+        String group = event.getGroup();
+        if("interfaceStyles".equals(group)) uiSprites.invalidate();
+        if(net.runelite.client.plugins.inventorytags.InventoryTagsConfig.GROUP.equals(group)){
             if(active) clientThread.invoke(retroItems::clear);
             return;
         }
-        if(highlights.isHighlightSetting(configChanged)){
-            whenStarted(() -> handleInteractHighlightSettings(configChanged));
+        if(highlights.isHighlightSetting(event)){
+            whenStarted(() -> handleInteractHighlightSettings(event));
             return;
         }
-        String group = configChanged.getGroup();
         if(!CONFIG_GROUP.equals(group)) return;
-        String key = configChanged.getKey();
+        String key = event.getKey();
         if("showChangelogs".equals(key)){
             changelog.requestCheck();
             return;
@@ -614,12 +623,12 @@ public class NpcSnapPlugin extends Plugin
     }
 
     @Override public boolean addEntity(Renderable entity, boolean drawingUi){
-        return !active || ensureCallbacks().addEntity(entity, drawingUi);
+        return !active || callbacks.addEntity(entity, drawingUi);
     }
 
-    @Subscribe public void onHitsplatApplied(HitsplatApplied hitsplatApplied){
+    @Subscribe public void onHitsplatApplied(HitsplatApplied event){
         if(!active) return;
-        billboards.recordHitsplat(hitsplatApplied.getActor(), hitsplatApplied.getHitsplat());
+        billboards.recordHitsplat(event.getActor(), event.getHitsplat());
     }
 
     @Override public boolean drawObject(Scene scene, TileObject object){
@@ -627,14 +636,9 @@ public class NpcSnapPlugin extends Plugin
 
         Boolean staticDecision = billboards.drawStaticScenery(scene, object);
         if(staticDecision != null) return staticDecision;
-        boolean draw = ensureCallbacks().drawObject(object);
+        boolean draw = callbacks.drawObject(object);
         if(!draw) billboards.noteSuppressedTileObject(object);
         return draw;
-    }
-
-    private SceneDrawCallbacks ensureCallbacks(){
-        if(callbacks == null) callbacks = new SceneDrawCallbacks(config, billboards);
-        return callbacks;
     }
 
     private void ensureGroundItemsSeeded(WorldView view){

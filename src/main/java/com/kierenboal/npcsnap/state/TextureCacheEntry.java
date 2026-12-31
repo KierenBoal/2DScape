@@ -1,6 +1,6 @@
 package com.kierenboal.npcsnap.state;
 
-public final class TextureCacheEntry extends TimedCacheEntry.Base {
+public final class TextureCacheEntry extends TimedCacheEntry {
     public final int[] pixels;
     public final int width, height;
     private Boolean cutouts;

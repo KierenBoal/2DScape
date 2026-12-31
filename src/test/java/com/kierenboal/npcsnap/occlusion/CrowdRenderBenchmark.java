@@ -14,6 +14,7 @@ import com.kierenboal.npcsnap.rendering.RenderResult;
 import com.kierenboal.npcsnap.rendering.PreparedDraw;
 import com.kierenboal.npcsnap.rendering.SpriteShadowMask;
 import com.kierenboal.npcsnap.rendering.SpriteShadowRenderer;
+import com.kierenboal.npcsnap.rendering.ShadowFixture;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
@@ -346,7 +347,7 @@ public final class CrowdRenderBenchmark
 			for (int i = -512; i < samples.length; i++)
 			{
 				long start = System.nanoTime();
-				SpriteShadowMask mask = SpriteShadowRenderer.capture(sprites[Math.floorMod(i, sprites.length)], type, scratch);
+				SpriteShadowMask mask = ShadowFixture.capture(sprites[Math.floorMod(i, sprites.length)], type, scratch);
 				long elapsed = System.nanoTime() - start;
 				if (i >= 0)
 				{

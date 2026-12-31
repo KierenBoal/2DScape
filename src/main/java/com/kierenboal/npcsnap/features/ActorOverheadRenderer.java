@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.features;
 
+import static java.lang.Math.*;
+
 import java.awt.*;
 import java.util.List;
 import java.awt.Point;
@@ -15,15 +17,11 @@ import net.runelite.client.ui.FontManager;
 
 @RequiredArgsConstructor
 public final class ActorOverheadRenderer {
-    private static final int ELEMENT_GAP = 2;
-    private static final int HEALTH_WIDTH = 30;
-    private static final int HEALTH_HEIGHT = 5;
+    private static final int ELEMENT_GAP = 2, HEALTH_WIDTH = 30, HEALTH_HEIGHT = 5;
     private static final int[] HITSPLAT_OFFSETS_X = {0,0,-15,15,-30,30,-15,15};
     private static final int[] HITSPLAT_OFFSETS_Y = {0,-20,-10,-10,0,0,-30,-30};
-    private static final Color CHAT_SHADOW = Color.BLACK;
     private final Client client;
     private final NpcSnapConfig config;
-    private final RetroChatRenderer chatRenderer = new RetroChatRenderer();
     private final Map<Actor, HitsplatSlots> hitsplats = new IdentityHashMap<>();
     private final Map<Actor, AnchorState> anchors = new IdentityHashMap<>();
     private final Map<Long, BufferedImage> sprites = new HashMap<>();
@@ -51,7 +49,7 @@ public final class ActorOverheadRenderer {
             int[] archives = npc.getOverheadArchiveIds();
             short[] files = npc.getOverheadSpriteIds();
             if(archives != null && files != null){
-                for(int i=0; i < Math.min(archives.length, files.length); i++){
+                for(int i=0; i < min(archives.length, files.length); i++){
                     if(archives[i] < 0 || files[i] < 0) continue;
                     var image = groupedSprite(archives[i], files[i]);
                     if(image == null) return false;
@@ -142,8 +140,7 @@ public final class ActorOverheadRenderer {
 
     private void renderActor(Graphics2D graphics, Actor actor, Rectangle billboard, Point anchor,
         List<Rectangle> chatBounds){
-        int centerX = anchor.x;
-        int cursorY = anchor.y - ELEMENT_GAP;
+        int centerX = anchor.x, cursorY = anchor.y - ELEMENT_GAP;
 
         if(actor.getHealthRatio() >= 0 && actor.getHealthScale() > 0){
             cursorY -= HEALTH_HEIGHT;
@@ -153,7 +150,7 @@ public final class ActorOverheadRenderer {
 
         for(var icon : drawIcons){
             cursorY -= icon.getHeight();
-            graphics.drawImage(icon, centerX - icon.getWidth() / 2, cursorY, null);
+            graphics.drawImage(icon, centerX - icon.getWidth()/2, cursorY, null);
             cursorY -= ELEMENT_GAP;
         }
 
@@ -163,30 +160,36 @@ public final class ActorOverheadRenderer {
             Font font = FontManager.getRunescapeBoldFont();
             graphics.setFont(font);
             var metrics = graphics.getFontMetrics(font);
-            var textBounds = chatRenderer.bounds(chat, metrics, centerX, cursorY);
+            var textBounds = chat.bounds(metrics, centerX, cursorY);
             textBounds = resolveChatCollision(textBounds, chatBounds, textBounds.height + ELEMENT_GAP);
             chatBounds.add(textBounds);
-            chatRenderer.draw(graphics, chat, textBounds, actor, System.currentTimeMillis(), CHAT_SHADOW);
+            chat.draw(graphics, textBounds, actor, System.currentTimeMillis());
         }
 
         drawHitsplats(graphics, actor, billboard, anchor);
     }
 
+    static void drawText(Graphics2D g, String text, int x, int y, Color color){
+        g.setColor(Color.BLACK);
+        g.drawString(text, x+1, y+1);
+        g.setColor(color);
+        g.drawString(text, x, y);
+    }
+
     private void drawHealthBar(Graphics2D graphics, int centerX, int y, int ratio, int scale){
         int x = centerX - HEALTH_WIDTH/2;
-        int filled = Math.max(0, Math.min(HEALTH_WIDTH, (int)Math.round(HEALTH_WIDTH*(ratio/(double)scale))));
-        graphics.setColor(new Color(255,0,0));
+        int filled = max(0, min(HEALTH_WIDTH, (int)round(HEALTH_WIDTH*(ratio/(double)scale))));
+        graphics.setColor(Color.RED);
         graphics.fillRect(x, y, HEALTH_WIDTH, HEALTH_HEIGHT);
-        graphics.setColor(new Color(0,255,0));
+        graphics.setColor(Color.GREEN);
         graphics.fillRect(x, y, filled, HEALTH_HEIGHT);
     }
 
     private void drawHitsplats(Graphics2D graphics, Actor actor, Rectangle billboard, Point anchor){
         var active = hitsplats.get(actor);
         if(active == null) return;
-        Font font = FontManager.getRunescapeFont();
-        graphics.setFont(font);
-        int centerX = anchor.x, centerY = anchor.y + Math.max(12, billboard.height/2) + 8;
+        graphics.setFont(FontManager.getRunescapeFont());
+        int centerX = anchor.x, centerY = anchor.y + max(12, billboard.height/2)+8;
         for(int i=0; i<active.slots.length; i++){
             TrackedHitsplat hitsplat = active.slots[i];
             if(hitsplat == null) continue;
@@ -196,7 +199,7 @@ public final class ActorOverheadRenderer {
     }
 
     private BufferedImage groupedSprite(int archive, int spriteIndex){
-        long key = spriteKey(archive, spriteIndex);
+        long key = ((long)archive << 32) ^ (spriteIndex & 0xFFFFFFFFL);
         var cached = sprites.get(key);
         if(cached != null) return cached;
         var loaded = client.getSprites(client.getIndexSprites(), archive, 0);
@@ -204,10 +207,6 @@ public final class ActorOverheadRenderer {
             && loaded[spriteIndex] != null ? loaded[spriteIndex].toBufferedImage() : null;
         if(image != null) sprites.put(key, image);
         return image;
-    }
-
-    private static long spriteKey(int archive, int index){
-        return ((long)archive << 32) ^ (index & 0xFFFFFFFFL);
     }
 
     private boolean isHintTarget(Actor actor){
@@ -233,23 +232,13 @@ public final class ActorOverheadRenderer {
     }
 
     private Point resolveAnchor(Actor actor, Rectangle billboard, Point target){
-        var state = anchors.get(actor);
-        if(state == null){
-            anchors.put(actor, new AnchorState(billboard, target));
-            return target;
-        }
-
-        boolean sizeChanged = billboard.width != state.width || billboard.height != state.height;
-        Point resolved;
-        if(sizeChanged){
-            resolved = new Point((state.displayed.x + target.x) / 2, (state.displayed.y + target.y) / 2);
-        } else {
-            resolved = target;
-        }
+        var state = anchors.computeIfAbsent(actor, ignored -> new AnchorState());
+        if(state.displayed != null && (billboard.width != state.width || billboard.height != state.height))
+            target = new Point((state.displayed.x + target.x)/2, (state.displayed.y + target.y)/2);
         state.width = billboard.width;
         state.height = billboard.height;
-        state.displayed = resolved;
-        return resolved;
+        state.displayed = target;
+        return target;
     }
 
     private static Point awtPoint(net.runelite.api.Point point){
@@ -258,7 +247,7 @@ public final class ActorOverheadRenderer {
 
     static Rectangle resolveChatCollision(Rectangle desired, List<Rectangle> occupied, int verticalStep){
         var resolved = new Rectangle(desired);
-        while(intersectsAny(resolved, occupied)) resolved.y -= Math.max(1, verticalStep);
+        while(intersectsAny(resolved, occupied)) resolved.y -= max(1, verticalStep);
         return resolved;
     }
 
@@ -294,25 +283,19 @@ public final class ActorOverheadRenderer {
             int count = expire(cycle);
             if(count == slots.length) return;
             if(count == 0) next = 0;
-            while(slots[next] != null) next = (next+1) % slots.length;
+            while(slots[next] != null) next = (next+1)%slots.length;
             slots[next] = new TrackedHitsplat(hit.getHitsplatType(), hit.getAmount(), hit.getDisappearsOnGameCycle());
-            next = (next+1) % slots.length;
+            next = (next+1)%slots.length;
         }
     }
 
     @RequiredArgsConstructor
     private static final class TrackedHitsplat {
         private final int type, amount, expiresOnCycle;
-
     }
 
     private static final class AnchorState {
         private int width, height;
         private Point displayed;
-        private AnchorState(Rectangle bounds, Point displayed){
-            this.width = bounds.width;
-            this.height = bounds.height;
-            this.displayed = displayed;
-        }
     }
 }

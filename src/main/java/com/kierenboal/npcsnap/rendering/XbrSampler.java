@@ -39,8 +39,7 @@ final class XbrSampler {
     }
 
     private void classify(int corner){
-        int dx = RIGHT_X[corner], dy = RIGHT_Y[corner];
-        int right = at(1,0, dx, dy), below = at(0,1, dx, dy);
+        int dx = RIGHT_X[corner], dy = RIGHT_Y[corner], right = at(1,0, dx, dy), below = at(0,1, dx, dy);
         cornerFlags[corner] = 0;
         double e = luma(center), f = luma(right), h = luma(below);
         if(e == f || e == h) return;
@@ -87,9 +86,9 @@ final class XbrSampler {
     }
 
     private static double luma(int color){
-        double alpha = (color >>> 24) / 255.0;
-        double rgb = (14.352*((color >>> 16) & 255) + 28.176*((color >>> 8) & 255) + 5.472*(color & 255)) / 255;
-        return (50 + rgb) * alpha;
+        double alpha = (color >>> 24)/255.0;
+        double rgb = (14.352*((color >>> 16) & 255) + 28.176*((color >>> 8) & 255) + 5.472*(color & 255))/255;
+        return (50 + rgb)*alpha;
     }
 
     private static boolean different(double first, double second){ return abs(first - second) > 9; }
@@ -101,8 +100,7 @@ final class XbrSampler {
     }
 
     private static int difference(int first, int second){
-        int a = first >>> 24, b = second >>> 24;
-        int distance = 255*abs(a-b);
+        int a = first >>> 24, b = second >>> 24, distance = 255*abs(a-b);
         for(int shift=0; shift<24; shift+=8)
             distance += abs((first >>> shift & 255)*a - (second >>> shift & 255)*b);
         return distance;

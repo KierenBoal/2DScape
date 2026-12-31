@@ -23,19 +23,18 @@ public final class SupportingFootprint {
                 return new SupportingFootprint(object.getWorldView().getId(),object.getPlane(),min.getX(),min.getY(),max.getX(),max.getY());
         }
         int size=1;
-        if(request.renderable instanceof Actor){
-            Actor actor=(Actor)request.renderable;
+        if(request.entity instanceof Actor){
+            Actor actor=(Actor)request.entity;
             // Actor footprint size is in local units; the exclusion bounds use tiles.
             size=Math.max(1,(actor.getFootprintSize()+Perspective.LOCAL_TILE_SIZE-1)>>Perspective.LOCAL_COORD_BITS);
             if(actor.getWorldView()!=null && actor.getLocalLocation()!=null){
                 point=actor.getLocalLocation(); view=actor.getWorldView().getId(); plane=actor.getWorldView().getPlane();
             }
-        } else if(object==null && !(request.renderable instanceof TileItem)) return null;
+        } else if(object==null && !(request.entity instanceof TileItem)) return null;
         else if(object!=null && object.getLocalLocation()!=null && object.getWorldView()!=null){
             point=object.getLocalLocation(); view=object.getWorldView().getId(); plane=object.getPlane();
         }
-        int half=(size-1)*Perspective.LOCAL_TILE_SIZE/2;
-        int minX=(point.getX()-half)>>Perspective.LOCAL_COORD_BITS;
+        int half=(size-1)*Perspective.LOCAL_TILE_SIZE/2, minX=(point.getX()-half)>>Perspective.LOCAL_COORD_BITS;
         int minY=(point.getY()-half)>>Perspective.LOCAL_COORD_BITS;
         return new SupportingFootprint(view,plane,minX,minY,minX+size-1,minY+size-1);
     }

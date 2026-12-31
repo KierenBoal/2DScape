@@ -197,7 +197,7 @@ public final class ActorCrowdRenderBenchmark
 
 		void interactWith(int index)
 		{
-			overlay.onLocalPlayerInteractionChanged(actors.get(index), 1);
+			overlay.interaction.onLocalPlayerInteractionChanged(actors.get(index), 1);
 		}
 
 		void leaveCrowd()

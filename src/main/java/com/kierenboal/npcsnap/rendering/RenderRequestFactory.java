@@ -19,12 +19,12 @@ public final class RenderRequestFactory {
     public RenderRequest build(SpriteTarget target){
         switch(target.type){
             case NPC:
-            case PLAYER: return buildActor((Actor) target.renderable);
+            case PLAYER: return buildActor((Actor) target.entity);
             case ACTOR_SPOT_ANIM:
-                return buildActorSpotAnimation((ActorSpotAnim) target.renderable, target.parentActor);
-            case PROJECTILE: return buildProjectile((Projectile) target.renderable);
-            case GRAPHICS_OBJECT: return buildGraphicsObject((GraphicsObject) target.renderable);
-            case GROUND_ITEM: return buildGroundItem((TileItem) target.renderable, target.groundItem);
+                return buildActorSpotAnimation((ActorSpotAnim) target.entity, target.owner);
+            case PROJECTILE: return buildProjectile((Projectile) target.entity);
+            case GRAPHICS_OBJECT: return buildGraphicsObject((GraphicsObject) target.entity);
+            case GROUND_ITEM: return buildGroundItem((TileItem) target.entity, target.groundItem);
             default: return null;
         }
     }
@@ -36,14 +36,14 @@ public final class RenderRequestFactory {
     private RenderRequest buildSceneryPart(RenderablePart part, boolean captureFrame){
         if(part == null) return null;
 
-        Model model = safeModel(part.renderable);
+        Model model = safeModel(part.entity);
         if(model == null) return null;
-        boolean standIn = compatibility != null && compatibility.isStandIn(part.renderable);
+        boolean standIn = compatibility != null && compatibility.isStandIn(part.entity);
         int animationId = -1, frame = -1;
         if(captureFrame){
             // The model is the live frame. The scheduler holds that capture for the configured interval.
-            if(part.renderable instanceof DynamicObject){
-                var dynamic = (DynamicObject) part.renderable;
+            if(part.entity instanceof DynamicObject){
+                var dynamic = (DynamicObject) part.entity;
                 frame = dynamic.getAnimFrame();
                 animationId = dynamic.getAnimation() != null ? dynamic.getAnimation().getId() : -1;
             } else if(standIn){
@@ -54,15 +54,15 @@ public final class RenderRequestFactory {
         var point = part.localPoint;
         int world = point.getWorldView();
         if(standIn){
-            yaw = Math.floorMod(yaw + SpriteAngles.angleToBillboardUnits(part.modelOrientation,
-                SpriteAngles.ACTOR_FULL_CIRCLE), SpriteAngles.BILLBOARD_FULL_CIRCLE);
+            yaw = Math.floorMod(yaw + SpriteAngles.toBillboard(part.modelOrientation,
+                SpriteAngles.ACTOR_TURN), SpriteAngles.BILLBOARD_TURN);
             if(part.worldHeight != Integer.MIN_VALUE && world == WorldView.TOPLEVEL)
                 offset = Perspective.getTileHeight(client, point, part.plane) - part.worldHeight;
         }
         // Low-profile scenery still uses the normal camera pitch.
-        var request = new RenderRequest(part.renderable, model, point, part.plane, offset, yaw, angles.relativePitch(),
+        var request = new RenderRequest(part.entity, model, point, part.plane, offset, yaw, angles.relativePitch(),
             animationId, frame, -1,-1, captureFrame ? TextureResolver.SCENE_TEXTURES : -1,
-            BOTTOM, isLowProfile(part.renderable, model));
+            BOTTOM, isLowProfile(part.entity, model));
         if(world == WorldView.TOPLEVEL) return request;
         var view = client.getWorldView(world);
         if(view == null) return null;
@@ -70,12 +70,16 @@ public final class RenderRequestFactory {
             : request.atSceneLocation(client, WorldViewCoordinates.resolvePart(client, view, part));
     }
 
+    public Model actorModel(Actor actor){
+        return compatibility == null ? actor.getModel() : compatibility.model(actor);
+    }
+
     public RenderRequest buildActor(Actor actor){ return buildActor(actor, true); }
 
     public RenderRequest buildActorPresentation(Actor actor){ return buildActor(actor, false); }
 
     public RenderRequest bindActor(RenderRequest request, Model model){
-        if(!(request.renderable instanceof NPC) || !config.enableRotationSnapping()
+        if(!(request.entity instanceof NPC) || !config.enableRotationSnapping()
             || request.relativePitch <= -SpriteAngles.GROUND_ITEM_MIN_PITCH)
             return request.withModel(model);
         var profile = ModelBounds.measureActor(model, config.redrawOnClickboxResizePercent() > 0);
@@ -87,19 +91,27 @@ public final class RenderRequestFactory {
             ? Math.min(pitch, -SpriteAngles.GROUND_ITEM_MIN_PITCH) : pitch;
     }
 
+    private int actorYaw(Actor actor, LocalPoint origin){
+        int yaw = WorldViewCoordinates.toMainWorldOrientation(client.getTopLevelWorldView(), actor);
+        return angles.relativeActorBodyYaw(actor, yaw, origin);
+    }
+
+    private int actorPitch(Actor actor){
+        return config.enableActorWorldPlaneProjection() ? 0 : angles.relativePitch(actor);
+    }
+
     private RenderRequest buildActor(Actor actor, boolean includeModel){
         var view = actor.getWorldView();
         boolean topLevel = view.isTopLevel();
         var resolved = topLevel ? null : WorldViewCoordinates.resolve(client, actor);
         if(!topLevel && resolved == null) return null;
         var origin = topLevel ? actor.getLocalLocation() : resolved.mainPoint;
-        Model model = includeModel ? (compatibility == null ? actor.getModel() : compatibility.model(actor)) : null;
+        Model model = includeModel ? actorModel(actor) : null;
         var request = new RenderRequest(
             actor, model, origin,
             topLevel ? view.getPlane() : 0, actor.getAnimationHeightOffset(),
-            angles.relativeActorBodyYaw(actor,
-                WorldViewCoordinates.toMainWorldOrientation(client.getTopLevelWorldView(), actor), origin),
-            config.enableActorWorldPlaneProjection() ? 0 : angles.relativePitch(actor),
+            actorYaw(actor, origin),
+            actorPitch(actor),
             actor.getAnimation(), actor.getAnimationFrame(), actor.getPoseAnimation(), actor.getPoseAnimationFrame(),
             AnimatedTextures.findAnimatedTextureId(actor),
             BOTTOM, false);
@@ -127,18 +139,18 @@ public final class RenderRequestFactory {
         boolean thrown = actor instanceof Player && EffectGeometry.thrownLaunch(spot.getId());
         // Keep flat effects at the feet on the ground plane. A small raised model
         // (such as a spark or arrow) still follows the body.
-        if(!EffectGeometry.isGroundContactEffect(spot)
-            && (thrown || spot.getHeight() > 0 || !ModelProfile.lowProfile(profile, spot.getModelHeight()))){
-            int yaw = angles.relativeActorBodyYaw(actor,
-                WorldViewCoordinates.toMainWorldOrientation(client.getTopLevelWorldView(), actor), origin);
-            int pitch = config.enableActorWorldPlaneProjection() ? 0 : angles.relativePitch(actor);
+        boolean ground = EffectGeometry.isGroundContactEffect(spot);
+        if(!ground && (thrown || spot.getHeight() > 0 || !profile.lowProfile(spot.getModelHeight()))){
+            int yaw = actorYaw(actor, origin);
+            int pitch = actorPitch(actor);
             int lift = EffectGeometry.attachmentLift(model, spot.getHeight(), thrown ? actor.getModelHeight() : 0);
             request = new RenderRequest(spot, model, origin, plane,
                 actor.getAnimationHeightOffset(), yaw, pitch, spot.getId(), frame, -1,-1,-1,
                 ACTOR_ATTACHED, false).attachedTo(actor, lift, yaw, pitch, visiblePitch(pitch, profile), profile);
         } else {
-            request = buildEffect(spot, model, origin, plane, EffectGeometry.actorSpotVerticalOffset(spot),
-                angles.relativeYaw(actor), spot.getId(), frame, EffectGeometry.actorSpotVerticalAnchor(spot), profile);
+            // Binding impacts align to the feet. Other flat effects have no positive lift.
+            request = buildEffect(spot, model, origin, plane, 0,
+                angles.relativeYaw(actor), spot.getId(), frame, ground ? GROUND_CONTACT : BOTTOM, profile);
         }
         return topLevel ? request : request.atSceneLocation(client, location);
     }
@@ -151,26 +163,21 @@ public final class RenderRequestFactory {
         double z = position == null ? projectile.getZ() : position.z;
         int offset = (int)Math.round(Perspective.getTileHeight(client, point, floor) - z);
         return buildEffect(projectile, projectile.getModel(), point, floor, offset,
-            angles.relativeYaw(projectile), projectile.getId(), frame, BOTTOM);
+            angles.relativeYaw(projectile), projectile.getId(), frame, BOTTOM, null);
     }
 
     public RenderRequest buildGraphicsObject(GraphicsObject object){
         int frame = object.getAnimationFrame();
         return buildEffect(object, object.getModel(), object.getLocation(), object.getLevel(),
             EffectGeometry.graphicsVerticalOffset(client, object), angles.relativeYaw(),
-            object.getId(), frame, BOTTOM);
-    }
-
-    private RenderRequest buildEffect(Renderable effect, Model model, LocalPoint location,
-        int plane, int offset, int yaw, int id, int capturedFrame, VerticalAnchor anchor){
-        return buildEffect(effect, model, location, plane, offset, yaw, id, capturedFrame, anchor,
-            ModelBounds.measureActor(model, false));
+            object.getId(), frame, BOTTOM, null);
     }
 
     private RenderRequest buildEffect(Renderable effect, Model model, LocalPoint location,
         int plane, int offset, int yaw, int id, int capturedFrame, VerticalAnchor anchor,
         ModelBounds.ActorMeasurement profile){
-        boolean lowProfile = ModelProfile.lowProfile(profile, effect.getModelHeight());
+        if(profile == null) profile = ModelBounds.measureActor(model, false);
+        boolean lowProfile = profile.lowProfile(effect.getModelHeight());
         return new RenderRequest(effect, model, location, plane, offset, yaw,
             visiblePitch(angles.relativePitch(), profile), id, capturedFrame, -1,-1,-1, anchor, lowProfile);
     }
@@ -182,13 +189,12 @@ public final class RenderRequestFactory {
         return new RenderRequest(
             item, model, groundItem.localPoint, groundItem.plane, groundItem.verticalOffset,
             angles.relativeGroundItemYaw(), angles.relativeGroundItemPitch(),
-            item.getId(), item.getQuantity(), -1,-1, item.getId(),
-            BOTTOM, lowProfile);
+            item.getId(), item.getQuantity(), -1,-1, item.getId(), BOTTOM, lowProfile);
     }
 
     private boolean isLowProfile(Renderable entity, Model model){
         return model != null && entity != null
-            && ModelProfile.isLowProfile(model, entity.getModelHeight());
+            && ModelBounds.isLowProfile(model, entity.getModelHeight());
     }
 
     private static Model safeModel(Renderable entity){

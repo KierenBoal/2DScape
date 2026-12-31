@@ -118,12 +118,10 @@ public final class OutlineRenderer {
     }
 
     private static int shadeNeighbors(int[] pixels, int width, int height, int index, double factor){
-        int x = index%width, y = index/width;
-        int alpha = 0, red = 0, green = 0, blue = 0, count = 0;
+        int x = index%width, y = index/width, alpha = 0, red = 0, green = 0, blue = 0, count = 0;
         for(int row=max(0, y-1); row<=min(height-1, y+1); row++){
             for(int col=max(0, x-1); col<=min(width-1, x+1); col++){
-                int i = row*width+col;
-                int argb = pixels[i];
+                int i = row*width+col, argb = pixels[i];
                 if(i == index || argb >>> 24 == 0) continue;
                 alpha += argb >>> 24;
                 red += (argb >>> 16) & 255;

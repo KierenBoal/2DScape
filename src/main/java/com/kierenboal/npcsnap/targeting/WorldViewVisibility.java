@@ -7,16 +7,12 @@ import net.runelite.client.callback.RenderCallbackManager;
 
 /** Keeps sprites on a boat subject to the visibility of their parent scene. */
 @Singleton
+@lombok.RequiredArgsConstructor(onConstructor_ = @Inject)
 public class WorldViewVisibility {
     private final Client client;
     private final RenderCallbackManager renderCallbacks;
     private final Map<WorldView, WorldEntity> parents = new IdentityHashMap<>();
     private final Map<Scene, Boolean> sceneVisibility = new IdentityHashMap<>();
-
-    @Inject public WorldViewVisibility(Client client, RenderCallbackManager renderCallbacks){
-        this.client = client;
-        this.renderCallbacks = renderCallbacks;
-    }
 
     public void beginFrame(){
         clear();

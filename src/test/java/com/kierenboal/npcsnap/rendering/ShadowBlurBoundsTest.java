@@ -11,7 +11,7 @@ public class ShadowBlurBoundsTest
 {
 	private SpriteShadowMask capture(BufferedImage source,SpriteShadowType type)
 	{
-		return SpriteShadowRenderer.capture(source,type,new SpriteShadowRenderer.Scratch());
+		return ShadowFixture.capture(source,type,new SpriteShadowRenderer.Scratch());
 	}
 	private BufferedImage solid(int w,int h)
 	{

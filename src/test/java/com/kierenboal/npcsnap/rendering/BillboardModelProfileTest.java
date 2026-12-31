@@ -18,9 +18,9 @@ public class BillboardModelProfileTest
 			new float[] {0, 0, -40, -40},
 			new float[] {-20, -20, 20, 20});
 
-		assertTrue(ModelProfile.isLowProfile(model, 0));
-		assertTrue(ModelProfile.isLowProfile(model, 32));
-		assertFalse(ModelProfile.isLowProfile(model, 33));
+		assertTrue(ModelBounds.isLowProfile(model, 0));
+		assertTrue(ModelBounds.isLowProfile(model, 32));
+		assertFalse(ModelBounds.isLowProfile(model, 33));
 	}
 
 	@Test
@@ -31,7 +31,7 @@ public class BillboardModelProfileTest
 			new float[] {0, 0, -1, -1},
 			new float[] {-100, -100, 100, 100});
 
-		assertTrue(ModelProfile.isLowProfile(model, 200));
+		assertTrue(ModelBounds.isLowProfile(model, 200));
 	}
 
 	@Test
@@ -42,7 +42,7 @@ public class BillboardModelProfileTest
 			new float[] {0, 0, -100, -100},
 			new float[] {-10, -10, 10, 10});
 
-		assertFalse(ModelProfile.isLowProfile(model, 100));
+		assertFalse(ModelBounds.isLowProfile(model, 100));
 	}
 
 	@Test
@@ -54,21 +54,21 @@ public class BillboardModelProfileTest
 			method("getVerticesY", new float[] {0, 0, -100, -100, Float.NaN}),
 			method("getVerticesZ", new float[] {-20, -20, 20, 20, Float.NaN}));
 
-		assertFalse(ModelProfile.isLowProfile(model, 100));
-		assertTrue(ModelProfile.supportsVerticalPlaneOcclusion(model));
+		assertFalse(ModelBounds.isLowProfile(model, 100));
+		assertTrue(ModelBounds.measureActor(model, false).supportsVerticalPlane);
 	}
 
 	@Test
 	public void missingOrInvalidGeometryFailsClosed()
 	{
-		assertFalse(ModelProfile.isLowProfile(null, 1));
-		assertFalse(ModelProfile.isLowProfile(proxy(Model.class), 1));
-		assertFalse(ModelProfile.isLowProfile(proxy(Model.class,
+		assertFalse(ModelBounds.isLowProfile(null, 1));
+		assertFalse(ModelBounds.isLowProfile(proxy(Model.class), 1));
+		assertFalse(ModelBounds.isLowProfile(proxy(Model.class,
 			method("getVerticesCount", 2),
 			method("getVerticesX", new float[] {0, 1}),
 			method("getVerticesY", new float[] {0}),
 			method("getVerticesZ", new float[] {0, 1})), 1));
-		assertFalse(ModelProfile.isLowProfile(proxy(Model.class,
+		assertFalse(ModelBounds.isLowProfile(proxy(Model.class,
 			method("getVerticesCount", 1),
 			method("getVerticesX", new float[] {Float.NaN}),
 			method("getVerticesY", new float[] {0}),

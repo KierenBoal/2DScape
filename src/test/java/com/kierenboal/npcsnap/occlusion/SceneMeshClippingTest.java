@@ -98,10 +98,10 @@ public class SceneMeshClippingTest
 				OcclusionMask mask = new OcclusionMask();
 				mask.prepare(collector.occluders(), quality, collector.interest(), false);
 				assertEquals("A transparent texel does not block", 255, mask.transmittanceAt(174, 180, 1000, null, null));
-				assertNull(mask.debugAt(174, 180, null, null).source);
+				assertNull(MaskFixture.debugAt(mask, 174, 180, null, null).source);
 				assertEquals("Perspective interpolation places this pixel on the opaque side", 0,
 					mask.transmittanceAt(203, 180, 1000, null, null));
-				assertEquals("spray", mask.debugAt(203, 180, null, null).source);
+				assertEquals("spray", MaskFixture.debugAt(mask, 203, 180, null, null).source);
 				assertFalse(mask.transmittanceAt(174, 180, 1000, null, null) == 0);
 				assertTrue(mask.transmittanceAt(203, 180, 1000, null, null) == 0);
 			}
@@ -125,16 +125,16 @@ public class SceneMeshClippingTest
 			if (quality == OcclusionQuality.OFF) continue;
 			OcclusionMask mask = new OcclusionMask();
 			mask.prepare(List.of(spray, opaque), quality, regions, true);
-			assertEquals("stone", mask.debugAt(111, 101, null, null).source);
-			assertEquals("spray", mask.debugAt(146, 101, null, null).source);
-			assertEquals(250, mask.debugAt(111, 101, null, null).depth, 0);
-			assertEquals(200, mask.debugAt(146, 101, null, null).depth, 0);
+			assertEquals("stone", MaskFixture.debugAt(mask, 111, 101, null, null).source);
+			assertEquals("spray", MaskFixture.debugAt(mask, 146, 101, null, null).source);
+			assertEquals(250, MaskFixture.debugAt(mask, 111, 101, null, null).depth, 0);
+			assertEquals(200, MaskFixture.debugAt(mask, 146, 101, null, null).depth, 0);
 			assertEquals(0, mask.transmittanceAt(111, 101, 1000, null, null));
 			assertEquals(255, mask.transmittanceAt(111, 101, 240, null, null));
 			assertEquals(128, mask.transmittanceAt(146, 101, 240, null, null));
 			assertEquals(0xFF007F00, mask.tintPixel(146, 101, 240, 0xFF000000, null, null));
-			assertNull(mask.debugAt(130, 101, null, null).source);
-			assertTrue(Float.isNaN(mask.debugAt(130, 101, null, null).depth));
+			assertNull(MaskFixture.debugAt(mask, 130, 101, null, null).source);
+			assertTrue(Float.isNaN(MaskFixture.debugAt(mask, 130, 101, null, null).depth));
 
 			int[] row = new int[quality.sampleStep()];
 			mask.refinedSampleTransmittance(mask.sampleX(146), 101, 240, row, null, null);
@@ -153,7 +153,7 @@ public class SceneMeshClippingTest
 		OcclusionMask wide = new OcclusionMask(), cell = new OcclusionMask();
 		for (boolean textured : new boolean[] {false, true})
 		{
-			face.excludeThirdWeightZero = true;
+			face.openEdge = true;
 			if (textured) face.cutout(cutout, new double[] {.05, .2}, new double[] {.95, .2}, new double[] {.05, .2}, false);
 			for (OcclusionQuality quality : List.of(OcclusionQuality.LOW,
 				OcclusionQuality.MEDIUM, OcclusionQuality.HIGH))
@@ -194,12 +194,12 @@ public class SceneMeshClippingTest
 		mask.clearFrame();
 		collector.releaseOccluders();
 		assertEquals(0, mask.coveredCellCount());
-		assertNull(mask.debugAt(200, 180, null, null).source);
+		assertNull(MaskFixture.debugAt(mask, 200, 180, null, null).source);
 		collector.addMeshTriangle(a, b, c, "opaque", 0, 0xFFFFFF, null, 0, null, null, null);
 		assertSame(first, collector.occluders().get(0));
 		mask.prepare(collector.occluders(), OcclusionQuality.HIGH, collector.interest(), false);
 		assertEquals(0, mask.transmittanceAt(200, 180, 1000, owner, null));
-		assertEquals("opaque", mask.debugAt(200, 180, owner, null).source);
+		assertEquals("opaque", MaskFixture.debugAt(mask, 200, 180, owner, null).source);
 
 		mask.clearFrame();
 		collector.clear();
@@ -251,7 +251,7 @@ public class SceneMeshClippingTest
 		OcclusionMask.Occluder overflow = collector.occluders().get(16_384);
 		OcclusionMask mask = new OcclusionMask();
 		mask.prepare(List.of(overflow), OcclusionQuality.HIGH, collector.interest(), false);
-		assertEquals("overflow", mask.debugAt(200, 180, null, null).source);
+		assertEquals("overflow", MaskFixture.debugAt(mask, 200, 180, null, null).source);
 
 		mask.clearFrame();
 		collector.releaseOccluders();

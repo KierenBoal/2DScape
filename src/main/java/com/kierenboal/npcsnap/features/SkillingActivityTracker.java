@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.features;
 
+import static java.lang.Math.*;
+
 import java.util.*;
 import javax.inject.Singleton;
 import net.runelite.api.*;
@@ -70,7 +72,7 @@ public class SkillingActivityTracker {
         if(previousXp == null || xp <= previousXp || !SPRITES.containsKey(skill)) return false;
 
         advance(now);
-        icons.computeIfAbsent(skill, ignored -> new Icon()).expiresAt = now + Math.max(0L, timeoutMillis);
+        icons.computeIfAbsent(skill, ignored -> new Icon()).expiresAt = now + max(0L, timeoutMillis);
         return true;
     }
 
@@ -90,18 +92,18 @@ public class SkillingActivityTracker {
         if(now <= lastMillis) return;
         long activeUntil = lastMillis;
         for(Icon icon : icons.values()){
-            activeUntil = Math.max(activeUntil, icon.expiresAt);
+            activeUntil = max(activeUntil, icon.expiresAt);
             icon.progress = advanceProgress(icon.progress, lastMillis, now, icon.expiresAt);
         }
         visibility = advanceProgress(visibility, lastMillis, now, activeUntil);
-        icons.entrySet().removeIf(entry -> entry.getValue().progress == 0 && entry.getValue().expiresAt <= now);
+        icons.values().removeIf(icon -> icon.progress == 0 && icon.expiresAt <= now);
         lastMillis = now;
     }
 
     private static float advanceProgress(float progress, long from, long to, long expiresAt){
-        long risingUntil = Math.max(from, Math.min(to, expiresAt));
-        progress = clamp(progress + (risingUntil - from) / (float)FADE_IN_MILLIS);
-        return clamp(progress - (to - risingUntil) / (float)FADE_OUT_MILLIS);
+        long risingUntil = max(from, min(to, expiresAt));
+        progress = clamp(progress + (risingUntil - from)/(float)FADE_IN_MILLIS);
+        return clamp(progress - (to - risingUntil)/(float)FADE_OUT_MILLIS);
     }
 
     public List<Skill> getAnimatedSkills(long now){
@@ -122,7 +124,7 @@ public class SkillingActivityTracker {
 
     private static float ease(float value){ return value*value*(3f - 2f*value); }
 
-    private static float clamp(float value){ return Math.max(0f, Math.min(1f, value)); }
+    private static float clamp(float value){ return max(0f, min(1f, value)); }
 
     private static final class Icon {
         private float progress;

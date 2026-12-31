@@ -75,7 +75,7 @@ public class InteractHighlightCompatibility {
         Color end = index == 0 && attack ? attackInteract : colors[index+1];
         if(age < 0 || age >= 10) return end;
         return age < 5 ? ColorUtil.colorLerp(start, Color.WHITE, age/5f)
-            : ColorUtil.colorLerp(Color.WHITE, end, (age-5) / 5f);
+            : ColorUtil.colorLerp(Color.WHITE, end, (age-5)/5f);
     }
 
     public boolean isInteractHighlightPlugin(Plugin plugin){
@@ -109,42 +109,36 @@ public class InteractHighlightCompatibility {
     }
 
     public boolean isUserOverride(ConfigChanged event){
-        return !selfWrite
-            && suppressing
-            && GROUP.equals(event.getGroup())
-            && Arrays.asList(KEYS).contains(event.getKey())
-            && isStashed(event.getKey())
+        return !selfWrite && suppressing && GROUP.equals(event.getGroup())
+            && Arrays.asList(KEYS).contains(event.getKey()) && isStashed(event.getKey())
             && "true".equalsIgnoreCase(event.getNewValue())
             && "true".equalsIgnoreCase(getConfiguration(GROUP, event.getKey()));
     }
 
     /** Keep the setting the user just enabled and restore the other suppressed settings. */
     public void optOut(String changedKey){
+        onClientThread(() -> restoreExcept(changedKey));
+    }
+
+    public void restore(){
         onClientThread(() -> {
-            suppressing = false;
-            discard(changedKey);
-            for(String key : KEYS) if(!key.equals(changedKey)) unstash(key);
+            if(suppressing) restoreExcept(null);
         });
     }
 
-    public void restore(){ onClientThread(this::restoreOnClient); }
-
-    private void restoreOnClient(){
-        if(!suppressing) return;
-
+    private void restoreExcept(String changed){
         suppressing = false;
-        for(String key : KEYS) unstash(key);
+        if(changed != null) discard(changed);
+        for(String key : KEYS) if(!key.equals(changed)) unstash(key);
         log.debug("Restored Interaction Highlight outline settings");
     }
 
     private void restoreStale(){
-        boolean stale = false;
-        for(String key : KEYS) stale |= isStashed(key);
-        if(!stale) return;
-
-        log.debug("Restoring Interaction Highlight settings left by a previous session");
-        suppressing = true;
-        restoreOnClient();
+        for(String key : KEYS) if(isStashed(key)){
+            log.debug("Restoring Interaction Highlight settings left by a previous session");
+            restoreExcept(null);
+            return;
+        }
     }
 
     boolean isInteractHighlightActive(){
@@ -154,10 +148,12 @@ public class InteractHighlightCompatibility {
         return false;
     }
 
-    private boolean isStashed(String key){ return getConfiguration("npc-snap", STASH_PREFIX + key) != null; }
+    private String stashedValue(String key){ return getConfiguration("npc-snap", STASH_PREFIX + key); }
+
+    private boolean isStashed(String key){ return stashedValue(key) != null; }
 
     private boolean wanted(String key){
-        String stashed = getConfiguration("npc-snap", STASH_PREFIX + key);
+        String stashed = stashedValue(key);
         if(stashed != null) return STASH_UNSET.equals(stashed) || Boolean.parseBoolean(stashed);
 
         String live = getConfiguration(GROUP, key);
@@ -171,7 +167,7 @@ public class InteractHighlightCompatibility {
     }
 
     private void unstash(String key){
-        String stashed = getConfiguration("npc-snap", STASH_PREFIX + key);
+        String stashed = stashedValue(key);
         if(stashed == null) return;
 
         updateHighlight(key, STASH_UNSET.equals(stashed) ? null : stashed);

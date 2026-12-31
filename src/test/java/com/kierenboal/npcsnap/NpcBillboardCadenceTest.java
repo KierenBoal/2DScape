@@ -261,7 +261,7 @@ public class NpcBillboardCadenceTest
 				for (double v : new double[] {0, 1})
 				{
 					assertEquals(expected.canvasPoint(u, v), first.canvasPoint(u, v));
-					assertEquals(expected.projectedQuad.depthAt(u, v), first.projectedQuad.depthAt(u, v), 1e-8);
+					assertEquals(expected.quad.depthAt(u, v), first.quad.depthAt(u, v), 1e-8);
 				}
 			}
 			f.size.set(3);

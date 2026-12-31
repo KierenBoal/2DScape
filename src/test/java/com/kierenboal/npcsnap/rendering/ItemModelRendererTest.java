@@ -8,6 +8,10 @@ import static org.junit.Assert.*;
 import static com.kierenboal.npcsnap.rendering.ItemModelRenderer.View.*;
 
 public class ItemModelRendererTest {
+    private static ModelFaces faces(int[] a, int[] b, int[] c){
+        return new ModelFaces(a.length, a, b, c, null, null, null, null, null, null, ModelFaces.UNTINTED);
+    }
+
     @Test public void adaptiveSizesTheVisibleSilhouetteWithoutCountingInvisibleVertices(){
         int[] pixels = new int[36*32];
         pixels[0] = 0x02000000;
@@ -36,8 +40,8 @@ public class ItemModelRendererTest {
         float[] x = {-1, 0, 1}, y = {0, 2, 0}, z = new float[3];
         for(int yaw : new int[]{50, 480}){
             var camera = new ItemRotation.Camera(5, yaw, 0);
-            var best = ItemModelRenderer.localCamera(camera, 4, x, y, z,
-                new int[]{0}, new int[]{1}, new int[]{2}, 1, null, null,
+            var best = new ItemModelRenderer(x, y, z).localCamera(camera, 4,
+                faces(new int[]{0}, new int[]{1}, new int[]{2}),
                 new Rectangle(20, 20));
             assertEquals(new ItemRotation.Camera(0, yaw == 50 ? 50 : 0, 0), best);
         }
@@ -71,8 +75,8 @@ public class ItemModelRendererTest {
 
     @Test public void adaptiveChoosesTheWiderNeighbourWithoutTurningOtherAxes(){
         float[] x = {-1, 0, 1}, y = {0, 2, 0}, z = new float[3];
-        var best = ItemModelRenderer.localCamera(new ItemRotation.Camera(0, 480, 0), 4, x, y, z,
-            new int[]{0}, new int[]{1}, new int[]{2}, 1, null, null, new Rectangle(20, 20));
+        var best = new ItemModelRenderer(x, y, z).localCamera(new ItemRotation.Camera(0, 480, 0), 4,
+            faces(new int[]{0}, new int[]{1}, new int[]{2}), new Rectangle(20, 20));
         assertEquals(new ItemRotation.Camera(0, 0, 0), best);
         assertArrayEquals(new float[]{-1, 0, 1}, x, 0f);
     }
@@ -80,8 +84,8 @@ public class ItemModelRendererTest {
     @Test public void broadsidePrefersDetailedFrontOverOneLargeUndersideTriangle(){
         // Two small triangles facing away have the same combined area as the one facing us.
         float[] x = {-2, 2, 0, 0}, y = {0, 0, 2, 0}, z = new float[4];
-        var view = ItemModelRenderer.faceWidestSide(x, y, z,
-            new int[]{0, 0, 3}, new int[]{2, 3, 1}, new int[]{1, 2, 2}, 3, null, null);
+        var view = new ItemModelRenderer(x, y, z).faceWidestSide(
+            faces(new int[]{0, 0, 3}, new int[]{2, 3, 1}, new int[]{1, 2, 2}));
         assertEquals(ItemModelRenderer.View.BACK, view);
         assertTrue(SpriteGeometry.isBackFace(x, y, z, 0, 2, 1));
         assertFalse(SpriteGeometry.isBackFace(x, y, z, 0, 3, 2));
@@ -93,8 +97,8 @@ public class ItemModelRendererTest {
         float[] z = {-1, -1, -1, -1, 1, 1, 1, 1};
         // Two overlapping wall triangles project more area than the narrow front strip.
         x[4] = -4;
-        var view = ItemModelRenderer.faceWidestSide(x, y, z,
-            new int[]{0, 1, 1}, new int[]{3, 2, 6}, new int[]{4, 6, 5}, 3, null, null);
+        var view = new ItemModelRenderer(x, y, z).faceWidestSide(
+            faces(new int[]{0, 1, 1}, new int[]{3, 2, 6}, new int[]{4, 6, 5}));
         assertEquals(ItemModelRenderer.View.FRONT, view);
     }
 
@@ -152,7 +156,7 @@ public class ItemModelRendererTest {
         var bounds = new Rectangle(1, 1, 34, 30);
         ItemModelRenderer.orient(x, y, z, 0, yaw, 0);
         assertFalse(ItemModelRenderer.project(x, y, 0, 36, 32, bounds));
-        ItemModelRenderer.faceWidestSide(x, y, z, new int[]{0}, new int[]{1}, new int[]{2}, 1, null, null);
+        new ItemModelRenderer(x, y, z).faceWidestSide(faces(new int[]{0}, new int[]{1}, new int[]{2}));
         assertTrue(ItemModelRenderer.project(x, y, 0, 36, 32, bounds));
         assertFalse(SpriteGeometry.isBackFace(x, y, z, 0, 1, 2));
     }

@@ -87,13 +87,13 @@ public class RetroModelCompatibilityTest
         compat.accept(state(Map.of("sceneryStandIns", (Function<TileObject, List<RuneLiteObjectController>>) object -> List.of(first, second),
             "sceneryModel", (Function<RuneLiteObjectController, Model>) controller -> carrier)));
         var observed = compat.observed(original);
-        assertSame(original, observed.tileObject); assertEquals(2, observed.parts.size());
+        assertSame(original, observed.object); assertEquals(2, observed.parts.size());
         assertEquals(128, observed.parts.get(0).localPoint.getX());
         assertEquals(33, observed.parts.get(0).worldHeight);
         assertEquals(256, observed.parts.get(0).modelOrientation);
         assertEquals(1, observed.parts.get(0).plane);
-        assertSame(observed.parts.get(0).renderable, compat.observed(original).parts.get(0).renderable);
-        assertTrue(observed.parts.get(0).renderable.getModel() instanceof OwnedModel);
+        assertSame(observed.parts.get(0).entity, compat.observed(original).parts.get(0).entity);
+        assertTrue(observed.parts.get(0).entity.getModel() instanceof OwnedModel);
         compat.accept(state(Map.of())); assertNull(compat.observed(original));
     }
     @Test public void standInSuppressionRequiresCarrierPlacementAndReadySprite()
@@ -159,7 +159,7 @@ public class RetroModelCompatibilityTest
             "sceneryModel", (Function<RuneLiteObjectController, Model>) standIn ->
             { calls.incrementAndGet(); return replacement; })));
         compat.observed(owner);
-        compat.observed(owner).parts.get(0).renderable.getModel();
+        compat.observed(owner).parts.get(0).entity.getModel();
         compat.publishSuppression(Set.of(owner), part -> true);
         assertEquals(2, calls.get());
 
@@ -197,7 +197,7 @@ public class RetroModelCompatibilityTest
 
         Scene scene = proxy(Scene.class);
         compat.beginFrame(scene);
-        Renderable firstPart = compat.observed(owner).parts.get(0).renderable;
+        Renderable firstPart = compat.observed(owner).parts.get(0).entity;
         compat.publishSuppression(Set.of(owner), part -> part == firstPart);
         assertFalse(compat.hidden(scene, placement(128), carrier));
         compat.publishSuppression(Set.of(owner), part -> true);

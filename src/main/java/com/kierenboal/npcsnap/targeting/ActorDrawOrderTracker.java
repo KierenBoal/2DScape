@@ -22,8 +22,7 @@ public final class ActorDrawOrderTracker {
     }
 
     public synchronized boolean drawnAfter(Actor candidate, Actor selected){
-        Long candidateOrder = previous.get(candidate);
-        Long selectedOrder = previous.get(selected);
+        Long candidateOrder = previous.get(candidate), selectedOrder = previous.get(selected);
         return candidateOrder != null && (selectedOrder == null || candidateOrder > selectedOrder);
     }
 

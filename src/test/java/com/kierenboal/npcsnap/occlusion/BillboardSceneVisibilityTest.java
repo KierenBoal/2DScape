@@ -177,13 +177,13 @@ public class BillboardSceneVisibilityTest
 		WorldOcclusionCollector.TileCandidate candidate = WorldOcclusionCollector.TileCandidate.direct(upper, 1, true);
 		visibility.beginFrame();
 		client.callbacks.preSceneDraw(scene, (Projection) null, 0, 0, 0, 0, 0, 0, 0, 0, Set.of());
-		assertFalse(collector.upperPlaneVisibility(scene, candidate, 0, false).accepted);
+		assertFalse(collector.upperPlaneVisibility(scene, candidate, 0, false));
 		flags[1][2][9] = Constants.TILE_FLAG_VIS_BELOW;
-		assertTrue(collector.upperPlaneVisibility(scene, candidate, 0, false).accepted);
+		assertTrue(collector.upperPlaneVisibility(scene, candidate, 0, false));
 		flags[1][2][9] = 0;
 		roofs[0][2][9] = 42;
 		client.callbacks.preSceneDraw(scene, (Projection) null, 0, 0, 0, 0, 0, 0, 0, 3, Set.of(42));
-		assertFalse(collector.upperPlaneVisibility(scene, candidate, 0, false).accepted);
+		assertFalse(collector.upperPlaneVisibility(scene, candidate, 0, false));
 		visibility.stop();
 	}
 
@@ -207,17 +207,17 @@ public class BillboardSceneVisibilityTest
 		WorldOcclusionCollector.TileCandidate bridge = WorldOcclusionCollector.TileCandidate.bridge(linked, 0);
 		visibility.beginFrame();
 		client.callbacks.preSceneDraw(scene, (Projection) null, 0, 0, 0, 0, 0, 0, 0, 3, Set.of(42));
-		assertFalse(collector.upperPlaneVisibility(scene, direct, 0, false).accepted);
-		assertTrue(collector.upperPlaneVisibility(scene, bridge, 0, false).accepted);
+		assertFalse(collector.upperPlaneVisibility(scene, direct, 0, false));
+		assertTrue(collector.upperPlaneVisibility(scene, bridge, 0, false));
 		roofs[0][2][2] = 17;
-		assertTrue(collector.upperPlaneVisibility(scene, direct, 0, false).accepted);
+		assertTrue(collector.upperPlaneVisibility(scene, direct, 0, false));
 		roofs[0][2][2] = 0;
-		assertTrue(collector.upperPlaneVisibility(scene, direct, 0, false).accepted);
+		assertTrue(collector.upperPlaneVisibility(scene, direct, 0, false));
 		client.callbacks.preSceneDraw(scene, (Projection) null, 0, 0, 0, 0, 0, 0, 0, 0, Set.of());
-		assertFalse(collector.upperPlaneVisibility(scene, direct, 0, false).accepted);
-		assertTrue(collector.upperPlaneVisibility(scene, bridge, 0, false).accepted);
+		assertFalse(collector.upperPlaneVisibility(scene, direct, 0, false));
+		assertTrue(collector.upperPlaneVisibility(scene, bridge, 0, false));
 		flags[1][2][2] = Constants.TILE_FLAG_VIS_BELOW;
-		assertTrue(collector.upperPlaneVisibility(scene, direct, 0, false).accepted);
+		assertTrue(collector.upperPlaneVisibility(scene, direct, 0, false));
 	}
 
 	@Test
@@ -254,10 +254,10 @@ public class BillboardSceneVisibilityTest
 		assertNull(visibility.snapshot(scene));
 		client.callbacks.preSceneDraw(scene, (Projection) null, 0, 0, 0, 0, 0, 0, 1, 1, Set.of());
 		// ABOVE_SCENE: collect occluders now, after the renderer's decision.
-		assertFalse(collector.upperPlaneVisibility(scene, candidate, 1, false).accepted);
+		assertFalse(collector.upperPlaneVisibility(scene, candidate, 1, false));
 		visibility.beginFrame();
 		client.callbacks.preSceneDraw(scene, (Projection) null, 0, 0, 0, 0, 0, 0, 1, 3, Set.of());
-		assertTrue(collector.upperPlaneVisibility(scene, candidate, 1, false).accepted);
+		assertTrue(collector.upperPlaneVisibility(scene, candidate, 1, false));
 	}
 
 	@Test

@@ -29,7 +29,7 @@ public class NpcBillboardWorldPlaneTest
 	{
 		Fixture f = new Fixture();
 		DrawGeometry initial = f.draw(f.actor, 0);
-		assertNotNull(initial.projectedQuad);
+		assertNotNull(initial.quad);
 		f.halfWidth.set(100);
 		f.halfHeight.set(200);
 		assertEquals(initial.bounds, f.draw(f.actor, 0).bounds);
@@ -47,12 +47,12 @@ public class NpcBillboardWorldPlaneTest
 		{
 			DrawGeometry changed = f.draw(f.actor, spriteYaw);
 			assertEquals(initial.polygon().getBounds(), changed.polygon().getBounds());
-			assertEquals(initial.projectedQuad.depthAt(0, 0), changed.projectedQuad.depthAt(0, 0), 1e-8);
+			assertEquals(initial.quad.depthAt(0, 0), changed.quad.depthAt(0, 0), 1e-8);
 		}
 		f.orientation.set(512);
 		DrawGeometry turned = f.draw(f.actor, 4096);
 		assertEquals(initial.bounds, turned.bounds);
-		assertEquals(initial.projectedQuad.depthAt(0, 0), turned.projectedQuad.depthAt(0, 0), 1e-8);
+		assertEquals(initial.quad.depthAt(0, 0), turned.quad.depthAt(0, 0), 1e-8);
 		assertEquals(initial.contentTopCenter(), turned.contentTopCenter());
 	}
 
@@ -68,21 +68,21 @@ public class NpcBillboardWorldPlaneTest
 			method("getLocalLocation", new LocalPoint(128, 128, nested)), method("getCurrentOrientation", 0));
 		f.orientation.set(256);
 		DrawGeometry a = f.draw(actor, 2048), b = f.draw(f.actor, 2048);
-		assertNotNull(a.projectedQuad);
+		assertNotNull(a.quad);
 		assertEquals(b.bounds, a.bounds);
-		assertEquals(b.projectedQuad.depthAt(0, 0), a.projectedQuad.depthAt(0, 0), 1e-8);
+		assertEquals(b.quad.depthAt(0, 0), a.quad.depthAt(0, 0), 1e-8);
 	}
 
 	@Test
 	public void toggleOffRestoresTheOriginalGeometryAndReenablingNeedsNoMeasurement()
 	{
 		Fixture f = new Fixture();
-		assertNotNull(f.draw(f.actor, 2048).projectedQuad);
+		assertNotNull(f.draw(f.actor, 2048).quad);
 		f.enabled.set(false);
-		assertNull(f.draw(f.actor, 2048).projectedQuad);
+		assertNull(f.draw(f.actor, 2048).quad);
 		f.overlay.clearBillboardCache();
 		f.enabled.set(true);
-		assertNotNull(f.draw(f.actor, 2048).projectedQuad);
+		assertNotNull(f.draw(f.actor, 2048).quad);
 	}
 
 	private static final class Fixture

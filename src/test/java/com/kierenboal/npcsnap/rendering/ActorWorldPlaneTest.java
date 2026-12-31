@@ -47,18 +47,18 @@ public class ActorWorldPlaneTest
 			for (double v : new double[] {0.1, 0.5, 0.9})
 			{
 				Point point = geometry.canvasPoint(u, v);
-				assertTrue(geometry.projectedQuad.sample(point.getX(), point.getY(), sample));
+				assertTrue(geometry.quad.sample(point.getX(), point.getY(), sample));
 				assertEquals(u, sample.u, 0.015);
 				assertEquals(v, sample.v, 0.015);
-				assertEquals(geometry.projectedQuad.depthAt(sample.u, sample.v), sample.depth, 1e-7);
+				assertEquals(geometry.quad.depthAt(sample.u, sample.v), sample.depth, 1e-7);
 			}
 		}
 		Point left = geometry.canvasPoint(0.2, 0.5), right = geometry.canvasPoint(0.8, 0.5);
-		assertTrue(geometry.projectedQuad.sample(left.getX(), 240, sample));
+		assertTrue(geometry.quad.sample(left.getX(), 240, sample));
 		double leftDepth = sample.depth;
-		assertTrue(geometry.projectedQuad.sample(right.getX(), 240, sample));
+		assertTrue(geometry.quad.sample(right.getX(), 240, sample));
 		assertTrue(sample.depth > leftDepth);
-		assertFalse(geometry.projectedQuad.sample(-1000, 0, sample));
+		assertFalse(geometry.quad.sample(-1000, 0, sample));
 	}
 
 	@Test
@@ -105,8 +105,8 @@ public class ActorWorldPlaneTest
 				// Raster bounds round outward; measure the projected corners instead.
 				assertEquals(50, geometry.canvasPoint(1, 0).getX() - geometry.canvasPoint(0, 0).getX(), 1);
 				assertEquals(50, geometry.canvasPoint(0, 1).getY() - geometry.canvasPoint(0, 0).getY(), 1);
-				assertEquals(geometry.projectedQuad.depthAt(0, 0), geometry.projectedQuad.depthAt(1, 0), 0.1);
-				assertEquals(geometry.projectedQuad.depthAt(0.5, 0), geometry.projectedQuad.depthAt(0.5, 1), 1e-8);
+				assertEquals(geometry.quad.depthAt(0, 0), geometry.quad.depthAt(1, 0), 0.1);
+				assertEquals(geometry.quad.depthAt(0.5, 0), geometry.quad.depthAt(0.5, 1), 1e-8);
 			}
 		}
 	}
@@ -184,10 +184,10 @@ public class ActorWorldPlaneTest
 				CanvasPoint top = camera.projectCanvasPoint(0, 1000, -160);
 				double height = foot.getY() - geometry.contentTopCenter().getY();
 				assertTrue(height >= 0.25 * 160 * 500 / base.depth - 1.0);
-				assertEquals(top.depth, geometry.projectedQuad.depthAt(0.5, 0), 1e-8);
-				assertEquals(base.depth, geometry.projectedQuad.depthAt(0.5, 1), 1e-8);
+				assertEquals(top.depth, geometry.quad.depthAt(0.5, 0), 1e-8);
+				assertEquals(base.depth, geometry.quad.depthAt(0.5, 1), 1e-8);
 				Point midpoint = geometry.canvasPoint(0.5, 0.5);
-				assertTrue(geometry.projectedQuad.sample(midpoint.getX(), midpoint.getY(), new ProjectedQuad.Sample()));
+				assertTrue(geometry.quad.sample(midpoint.getX(), midpoint.getY(), new ProjectedQuad.Sample()));
 				if (Double.isFinite(previousHeight)) assertTrue(Math.abs(height - previousHeight) <= 2);
 				previousHeight = height;
 			}
@@ -243,15 +243,17 @@ public class ActorWorldPlaneTest
 						{
 							CanvasPoint raw = camera.projectCanvasPoint(offsetX + Math.cos(bearing) * horizontal,
 								700 + Math.sin(bearing) * horizontal, image.y + image.height * v);
-							assertEquals(context, raw.depth, geometry.projectedQuad.depthAt(u, v), 1e-8);
+							assertEquals(context, raw.depth, geometry.quad.depthAt(u, v), 1e-8);
 						}
 					}
 					Point middle = geometry.canvasPoint(0.5, 0.5);
 					ProjectedQuad.Sample sample = new ProjectedQuad.Sample();
-					assertTrue(context, geometry.projectedQuad.sample(middle.getX(), middle.getY(), sample));
+					assertTrue(context, geometry.quad.sample(middle.getX(), middle.getY(), sample));
 					assertEquals(context, 0.5, sample.u, 0.035);
 					assertEquals(context, 0.5, sample.v, 0.035);
-					double ratio = ActorWorldPlane.heightRatio(camera, location, 0, bearing);
+					var basis = ActorWorldPlane.projectionBasis(camera, location, 0, bearing);
+					double ratio = basis.ratio;
+					assertEquals(context, ratio, Math.min(1, basis.corner(0, 0).verticalUp), 1e-12);
 					assertTrue(context, ratio >= 0.25 && ratio <= 1.0);
 				}
 			}

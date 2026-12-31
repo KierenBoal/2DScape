@@ -14,10 +14,8 @@ public class BillboardUpdateScoreTest
 		state.observe(initial);
 		state.advance(1, 1d, initial, 1);
 		UpdateSnapshot changed = new UpdateSnapshot(100d, 2, 2, 99, 2, 2, true);
-		double ordinary = UpdateScore.compute(false, false, true, true, true,
-			state, changed, 100, 0);
-		double resize = UpdateScore.compute(true, true, false, false, false,
-			state, initial, 2, 100);
+		double ordinary = state.score(false, false, true, true, true, changed, 100, 0);
+		double resize = state.score(true, true, false, false, false, initial, 2, 100);
 		assertTrue(resize > ordinary);
 	}
 	@Test
@@ -43,12 +41,9 @@ public class BillboardUpdateScoreTest
 	public void nearerAndEarlierQueueEntriesWinOtherwiseEqualTies()
 	{
 		UpdateState state = new UpdateState(1d);
-		double near = UpdateScore.compute(true, false, false, false, false,
-			state, snapshot(100d), 10, 0);
-		double far = UpdateScore.compute(true, false, false, false, false,
-			state, snapshot(10_000d), 10, 0);
-		double later = UpdateScore.compute(true, false, false, false, false,
-			state, snapshot(100d), 10, 10);
+		double near = state.score(true, false, false, false, false, snapshot(100d), 10, 0);
+		double far = state.score(true, false, false, false, false, snapshot(10_000d), 10, 0);
+		double later = state.score(true, false, false, false, false, snapshot(100d), 10, 10);
 
 		assertTrue(near > far);
 		assertTrue(near > later);
@@ -61,9 +56,8 @@ public class BillboardUpdateScoreTest
 		boolean spotAnimation,
 		int queueIndex)
 	{
-		return UpdateScore.compute(
-			cached, false, ownerLocal, ownerPriority, spotAnimation,
-			new UpdateState(1d), snapshot(100d), 10, queueIndex);
+		return new UpdateState(1d).score(
+			cached, false, ownerLocal, ownerPriority, spotAnimation, snapshot(100d), 10, queueIndex);
 	}
 
 	private static UpdateSnapshot snapshot(double depth)

@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap.rendering;
 
+import static java.lang.Math.*;
+
 import static com.kierenboal.npcsnap.BillboardConstants.*;
 import java.awt.Rectangle;
 import java.util.*;
@@ -66,14 +68,13 @@ public class PaintOrder {
         Map<Long, TileLayers> byTile = new HashMap<>();
         for(int i=0; i < entries.size(); i++){
             var entry = entries.get(i);
-            if(entry.priorityGroup == NO_PRIORITY_GROUP || entry.renderPriority == RENDER_PRIORITY_GROUND_ITEM)
-                continue;
+            if(entry.priorityGroup == NO_PRIORITY_GROUP || entry.renderPriority == RENDER_PRIORITY_GROUND_ITEM) continue;
             var layers = byTile.computeIfAbsent(entry.priorityGroup, tile -> new TileLayers());
             if(entry.renderPriority == RENDER_PRIORITY_ACTOR){
-                layers.firstActor = Math.min(layers.firstActor, i);
+                layers.firstActor = min(layers.firstActor, i);
                 layers.lastActor = i;
             } else if(entry.renderPriority == RENDER_PRIORITY_EFFECT){
-                layers.firstEffect = Math.min(layers.firstEffect, i);
+                layers.firstEffect = min(layers.firstEffect, i);
             }
         }
 
@@ -98,9 +99,7 @@ public class PaintOrder {
     }
 
     private static final class TileLayers {
-        private int firstActor = Integer.MAX_VALUE;
-        private int firstEffect = Integer.MAX_VALUE;
-        private int lastActor = -1;
+        private int firstActor = Integer.MAX_VALUE, firstEffect = Integer.MAX_VALUE, lastActor = -1;
     }
 
     private <T> List<Entry<T>> insertProjectilesByDepth(List<Entry<T>> entries, List<Entry<T>> projectiles){
@@ -110,8 +109,7 @@ public class PaintOrder {
         for(var projectile : projectiles){
             // Keep the established sprite order. Choose the slot with the fewest depth conflicts,
             // preferring the foreground when two slots fit equally well.
-            int slot = next;
-            int change = 0, best = 0;
+            int slot = next, change = 0, best = 0;
             for(int i=next; i < entries.size(); i++){
                 change += compareByDepth(entries.get(i), projectile) <= 0 ? -1 : 1;
                 if(change <= best){
@@ -170,9 +168,9 @@ public class PaintOrder {
 
         void add(Entry<T> entry){
             entries.add(entry);
-            depth = Math.max(depth, entry.depth);
-            top = Math.min(top, entry.bounds == null ? entry.screenBottomY : entry.bounds.y);
-            order = Math.min(order, entry.stableOrder);
+            depth = max(depth, entry.depth);
+            top = min(top, entry.bounds == null ? entry.screenBottomY : entry.bounds.y);
+            order = min(order, entry.stableOrder);
         }
     }
 }

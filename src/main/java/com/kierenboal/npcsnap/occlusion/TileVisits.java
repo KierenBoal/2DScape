@@ -5,8 +5,7 @@ import net.runelite.api.Tile;
 
 /** Reusable bounded coordinate sets for one collection, including off-scene corridor centers. */
 final class TileVisits {
-    private final BitSet centers = new BitSet();
-    private final BitSet coordinates = new BitSet();
+    private final BitSet centers = new BitSet(), coordinates = new BitSet();
     private int width, height, radius, centerWidth;
 
     void reset(Tile[][][] tiles, int radius){
@@ -27,7 +26,7 @@ final class TileVisits {
     boolean addCenter(int x, int y){
         // Centers outside the scene still matter when their square overlaps its edge.
         if(x < -radius || y < -radius || x >= width + radius || y >= height + radius) return false;
-        return add(centers, (y + radius) * centerWidth + x + radius);
+        return add(centers, (y + radius)*centerWidth + x + radius);
     }
 
     boolean addCoordinate(int x, int y){

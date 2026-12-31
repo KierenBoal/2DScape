@@ -15,7 +15,7 @@ public final class ShadowExportImage {
     public static ShadowExportImage render(SpriteCapture capture, ShadowLighting lighting, Color color,
         ShadowLightVector light, double pitch, CanvasPoint groundOrigin){
         var sprite = capture.image;
-        var bounds = new Rectangle(0,0, sprite.getWidth(), sprite.getHeight());
+        var bounds = new Rectangle(sprite.getWidth(), sprite.getHeight());
         var mask = capture.shadow;
         DrawGeometry geometry = null;
         if(mask != null && color.getAlpha() != 0){
@@ -23,9 +23,7 @@ public final class ShadowExportImage {
                 mask = mask.directionalCaster();
                 geometry = obliqueGeometry(mask, light, pitch, groundOrigin);
             } else {
-                var spriteGeometry = DrawGeometry.rectangular(bounds);
-                geometry = groundOrigin == null ? ShadowProjection.downward(mask, spriteGeometry, lighting)
-                    : ShadowProjection.downward(mask, spriteGeometry, lighting, groundOrigin);
+                geometry = ShadowProjection.downward(mask, DrawGeometry.rectangular(bounds), lighting, groundOrigin);
             }
             if(geometry != null) bounds = bounds.union(geometry.bounds);
         }
@@ -39,7 +37,7 @@ public final class ShadowExportImage {
             for(int y=area.y; y<area.getMaxY(); y++){
                 int row = (y-bounds.y)*bounds.width;
                 for(int x=area.x; x<area.getMaxX(); x++){
-                    if(!geometry.projectedQuad.sample(x+0.5, y+0.5, sample)) continue;
+                    if(!geometry.quad.sample(x+0.5, y+0.5, sample)) continue;
                     // Each destination starts clear and receives at most one shadow sample.
                     int pixel = sample.pixel(input, width, height);
                     if(pixel >>> 24 != 0) output[row+x-bounds.x] = pixel;

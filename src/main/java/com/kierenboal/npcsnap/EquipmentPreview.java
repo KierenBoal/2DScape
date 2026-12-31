@@ -1,5 +1,7 @@
 package com.kierenboal.npcsnap;
 
+import static java.lang.Math.*;
+
 import com.kierenboal.npcsnap.rendering.ShadowExportImage;
 import java.awt.*;
 import java.util.Arrays;
@@ -16,7 +18,7 @@ import static com.kierenboal.npcsnap.rendering.SpriteAngles.*;
 
 @Slf4j
 final class EquipmentPreview extends Overlay {
-    private static final int MAX_TURN = BILLBOARD_FULL_CIRCLE / 8;
+    private static final int MAX_TURN = BILLBOARD_TURN/8;
     private static final long QUARTER_CYCLE = 2_000_000_000L;
     private final Client client;
     private final NpcSnapConfig config;
@@ -46,7 +48,7 @@ final class EquipmentPreview extends Overlay {
         if(player == null || player.getPlayerComposition() == null) return;
         var panel = client.getWidget(InterfaceID.Equipment.FRAME);
         if(panel == null || panel.getWidth() <= 0 || panel.getHeight() <= 0) return;
-        int tilt = angleToBillboardUnits(-widget.getRotationX(), LEGACY_FULL_CIRCLE);
+        int tilt = toBillboard(-widget.getRotationX(), LEGACY_TURN);
         int gear = Arrays.hashCode(player.getPlayerComposition().getEquipmentIds());
         long now = System.nanoTime();
         if(sprite == null) sweepStart = now;
@@ -63,7 +65,7 @@ final class EquipmentPreview extends Overlay {
             pitch = tilt;
             equipment = gear;
             int fps = config.enableAnimationFrameSnapping() ? config.animationFrameCount() : 50;
-            nextCapture = now + 1_000_000_000L / Math.max(1, fps);
+            nextCapture = now + 1_000_000_000L/max(1, fps);
         }
         // The client can refresh the player model type during drawing. Hide only
         // this visible model widget until the equipment interface finishes drawing.
@@ -85,21 +87,20 @@ final class EquipmentPreview extends Overlay {
     // Four directions give one step to each side. Zero means continuous rotation.
     static int previewYaw(long elapsed, int directions){
         if(directions == 1) return 0;
-        double phase = (elapsed % (4*QUARTER_CYCLE))/(double)QUARTER_CYCLE;
-        double turn = 1 - Math.abs(phase-2);
+        double phase = (elapsed%(4*QUARTER_CYCLE))/(double)QUARTER_CYCLE, turn = 1 - abs(phase-2);
         if(directions == 2) turn = phase < 1 || phase >= 3 ? -1 : 1;
         else if(directions > 2){
-            int steps = Math.round(directions/4f);
-            turn = Math.round(turn*steps)/(double)steps;
+            int steps = round(directions/4f);
+            turn = round(turn*steps)/(double)steps;
         }
-        return Math.floorMod((int)Math.round(turn*MAX_TURN), BILLBOARD_FULL_CIRCLE);
+        return floorMod((int)round(turn*MAX_TURN), BILLBOARD_TURN);
     }
 
     // Enlarge the original 30% by 68% preview around its existing centre.
     static Rectangle fit(Rectangle panel, int imageWidth, int imageHeight){
-        int boxWidth = (int)Math.round(panel.width*.36), boxHeight = (int)Math.round(panel.height*.816);
-        double scale = Math.min((double)boxWidth/imageWidth, (double)boxHeight/imageHeight);
-        int width = (int)Math.round(imageWidth*scale), height = (int)Math.round(imageHeight*scale);
+        int boxWidth = (int)round(panel.width*.36), boxHeight = (int)round(panel.height*.816);
+        double scale = min((double)boxWidth/imageWidth, (double)boxHeight/imageHeight);
+        int width = (int)round(imageWidth*scale), height = (int)round(imageHeight*scale);
         return new Rectangle(panel.x+(panel.width-width)/2,
             panel.y+(int)(panel.height*.51-height*.5), width, height);
     }

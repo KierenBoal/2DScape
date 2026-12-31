@@ -34,10 +34,10 @@ public class BillboardTargetModelsTest
 	@Test
 	public void occupiedTileKeyUsesTileCoordinatesRatherThanFineCoordinates()
 	{
-		assertNull(OccupiedTileKey.of(null, null, 0));
-		OccupiedTileKey first = OccupiedTileKey.of(null, point(128, 128), 1);
-		OccupiedTileKey sameTile = OccupiedTileKey.of(null, point(255, 255), 1);
-		OccupiedTileKey nextTile = OccupiedTileKey.of(null, point(256, 128), 1);
+		assertNull(TileKey.of(null, null, 0));
+		TileKey first = TileKey.of(null, point(128, 128), 1);
+		TileKey sameTile = TileKey.of(null, point(255, 255), 1);
+		TileKey nextTile = TileKey.of(null, point(256, 128), 1);
 
 		assertEquals(first, sameTile);
 		assertEquals(first.hashCode(), sameTile.hashCode());
@@ -56,9 +56,9 @@ public class BillboardTargetModelsTest
 			TestProxies.method("getLocalLocation", point), TestProxies.method("getWorldView", worldView));
 		ActorSpotAnim spotAnim = TestProxies.proxy(ActorSpotAnim.class, TestProxies.method("getId", 77));
 
-		assertEquals(EffectDedupKey.of(graphics), EffectDedupKey.of(spotAnim, actor));
-		assertEquals(EffectDedupKey.of(graphics).hashCode(), EffectDedupKey.of(spotAnim, actor).hashCode());
-		assertNull(EffectDedupKey.of(TestProxies.proxy(GraphicsObject.class)));
+		assertEquals(EffectKey.of(graphics), EffectKey.of(spotAnim, actor));
+		assertEquals(EffectKey.of(graphics).hashCode(), EffectKey.of(spotAnim, actor).hashCode());
+		assertNull(EffectKey.of(TestProxies.proxy(GraphicsObject.class)));
 	}
 
 	@Test
@@ -72,7 +72,7 @@ public class BillboardTargetModelsTest
 		SpriteTarget target = SpriteTarget.forTileObject(observed, 5d);
 
 		assertNotEquals(PaintOrder.NO_PRIORITY_GROUP, target.priorityGroup);
-		assertEquals(SpriteTarget.priorityGroup(point, 2, target.getRenderPriority()), target.priorityGroup);
+		assertEquals(SpriteTarget.priorityGroup(point, 2, target.renderPriority), target.priorityGroup);
 	}
 
 	private static LocalPoint point(int x, int y)

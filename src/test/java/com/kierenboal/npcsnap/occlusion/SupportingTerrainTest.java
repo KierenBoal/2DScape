@@ -42,7 +42,7 @@ public class SupportingTerrainTest
 			int[] row=new int[mask.sampleStep()];
 			mask.refinedSampleTransmittance(mask.sampleX(8),8,1102.99,row,null,SUPPORT);
 			for(int value:row) assertEquals(255,value);
-			OcclusionMask.SampleDebug sample = mask.debugAt(8, 8, null, SUPPORT);
+			MaskFixture.SampleDebug sample = MaskFixture.debugAt(mask, 8, 8, null, SUPPORT);
 			assertEquals(Float.POSITIVE_INFINITY, sample.depth, 0);
 			assertNull(sample.source);
 			assertTrue(sample.supportingGroundExcluded);
@@ -61,13 +61,13 @@ public class SupportingTerrainTest
 		last.terrain = new TerrainSurface(0, 0, 54, 51, false);
 		OcclusionMask mask = prepared(OcclusionQuality.MEDIUM, first, last);
 
-		OcclusionMask.SampleDebug tied = mask.debugAt(8, 8, null, null);
+		MaskFixture.SampleDebug tied = MaskFixture.debugAt(mask, 8, 8, null, null);
 		assertEquals(200f, tied.depth, 0f);
 		assertEquals("first", tied.source);
 		assertSame(last.terrain, tied.terrain);
 		assertFalse(tied.supportingGroundExcluded);
 
-		OcclusionMask.SampleDebug excluded = mask.debugAt(8, 8, null, SUPPORT);
+		MaskFixture.SampleDebug excluded = MaskFixture.debugAt(mask, 8, 8, null, SUPPORT);
 		assertEquals("first", excluded.source);
 		assertSame(first.terrain, excluded.terrain);
 		assertTrue(excluded.supportingGroundExcluded);
@@ -81,7 +81,7 @@ public class SupportingTerrainTest
 		{
 			OcclusionMask mask=prepared(OcclusionQuality.HIGH,surface(terrain,0));
 			assertEquals(0,mask.transmittanceAt(8,8,1102.99,null,SUPPORT));
-			assertNotNull(mask.debugAt(8,8,null,SUPPORT).source);
+			assertNotNull(MaskFixture.debugAt(mask, 8,8,null,SUPPORT).source);
 		}
 	}
 	@Test public void supportingTerrainDoesNotHideSceneryInTheSameCell()

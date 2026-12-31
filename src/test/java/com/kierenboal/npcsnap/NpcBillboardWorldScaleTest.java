@@ -64,7 +64,7 @@ public class NpcBillboardWorldScaleTest
 		Fixture fixture = new Fixture(true);
 		AtomicInteger height = new AtomicInteger(100);
 		Renderable renderable = proxy(DynamicObject.class, methodSupplier("getModelHeight", height::get));
-		ObjectObservation observed = worldTarget(fixture.location, renderable).observedTileObject;
+		ObjectObservation observed = worldTarget(fixture.location, renderable).observation;
 		SceneProjection calculator = new SceneProjection(fixture.client);
 		double original = calculator.depth(observed);
 		assertTrue(Double.isFinite(original));

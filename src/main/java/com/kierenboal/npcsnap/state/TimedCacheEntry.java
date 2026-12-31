@@ -2,20 +2,16 @@ package com.kierenboal.npcsnap.state;
 
 import com.kierenboal.npcsnap.BillboardConstants;
 
-public interface TimedCacheEntry {
-    long lastUsedMillis();
+public abstract class TimedCacheEntry {
+    private long lastUsed;
 
-    abstract class Base implements TimedCacheEntry {
-        private long lastUsed;
+    TimedCacheEntry(long now){ lastUsed = now; }
 
-        Base(long now){ lastUsed = now; }
+    public final void touch(long now){ lastUsed = now; }
 
-        public final void touch(long now){ lastUsed = now; }
+    public final long lastUsedMillis(){ return lastUsed; }
 
-        @Override public final long lastUsedMillis(){ return lastUsed; }
-
-        public final boolean expired(long now){
-            return now - lastUsed > BillboardConstants.CACHE_TTL_MILLIS;
-        }
+    public final boolean expired(long now){
+        return now - lastUsed > BillboardConstants.CACHE_TTL_MILLIS;
     }
 }

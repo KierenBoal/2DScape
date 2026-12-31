@@ -5,15 +5,14 @@ import net.runelite.api.*;
 
 @lombok.experimental.UtilityClass
 public class SpriteBrightness {
-    private final double DARKEST = 0.9;
-    private final double BRIGHTEST = 0.6;
+    private final double DARKEST = 0.9, BRIGHTEST = 0.6;
 
     public int effectiveLightBoostPercent(Client client, int configuredPercent){
         var provider = client == null ? null : client.getTextureProvider();
         if(provider == null) return configuredPercent;
         double brightness = provider.getBrightness();
         if(!Double.isFinite(brightness)) return configuredPercent;
-        double position = Math.max(0d, Math.min(1d, (DARKEST - brightness) / (DARKEST - BRIGHTEST)));
+        double position = Math.max(0d, Math.min(1d, (DARKEST - brightness)/(DARKEST - BRIGHTEST)));
         return (int)Math.round(configuredPercent*(1d + position));
     }
 

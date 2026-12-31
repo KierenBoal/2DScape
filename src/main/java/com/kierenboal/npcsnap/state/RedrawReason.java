@@ -29,11 +29,8 @@ public enum RedrawReason {
 
     public static EnumSet<RedrawReason> cacheChanges(CachedBillboard displayed, SpriteCacheKey current,
         Rectangle bounds, long now){
-        EnumSet<RedrawReason> reasons = EnumSet.noneOf(RedrawReason.class);
-        if(displayed == null){
-            reasons.add(INITIAL_DRAW);
-            return reasons;
-        }
+        if(displayed == null) return EnumSet.of(INITIAL_DRAW);
+        var reasons = EnumSet.noneOf(RedrawReason.class);
         var previous = displayed.key;
         if(previous.animationFrame != current.animationFrame || previous.poseAnimationFrame != current.poseAnimationFrame)
             reasons.add(FRAME_COUNT);
@@ -43,7 +40,7 @@ public enum RedrawReason {
             reasons.add(VIEW_CHANGE);
         if(previous.modelStateHash != current.modelStateHash) reasons.add(MODEL_CHANGE);
         if(previous.textureStateHash != current.textureStateHash
-            || previous.animatedTextureOffsetStateHash != current.animatedTextureOffsetStateHash)
+            || previous.textureOffsetHash != current.textureOffsetHash)
             reasons.add(TEXTURE_CHANGE);
         if(previous.renderQuality != current.renderQuality) reasons.add(QUALITY_CHANGE);
         if(!previous.sameAppearance(current)) reasons.add(APPEARANCE_CHANGE);

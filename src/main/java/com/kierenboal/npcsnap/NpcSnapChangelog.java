@@ -39,9 +39,9 @@ final class NpcSnapChangelog {
         new Release("1.5.1", "Support for inventory tags for retro inventory icons;Improved shadow stability"),
         new Release("1.5.2", "Retro clue rewards"),
         new Release("1.5.3", "Config section cleanup"),
-        new Release("1.6.0", "2D chat heads"));
+        new Release("1.6.0", "2D chat heads;Leaner render queue;Classic grid;UI quality;Quiver slot fix"));
 
-    static final String CURRENT_VERSION = RELEASES.get(RELEASES.size() - 1).version;
+    static final String CURRENT_VERSION = RELEASES.get(RELEASES.size()-1).version;
 
     private final List<Release> releases;
     private final String currentVersion;
@@ -70,7 +70,7 @@ final class NpcSnapChangelog {
         if(developerMode){
             if(!releases.isEmpty()){
                 announce(previousReleaseVersion(),
-                    Collections.singletonList(releases.get(releases.size() - 1)), sendMessage);
+                    Collections.singletonList(releases.get(releases.size()-1)), sendMessage);
             }
             pending = false;
             return;
@@ -84,7 +84,7 @@ final class NpcSnapChangelog {
         // Never move the cache backwards when an older development build is run.
         if(compareVersions(seenVersion, currentVersion) < 0){
             if(!releases.isEmpty()){
-                int firstMissed = releases.size() - 1;
+                int firstMissed = releases.size()-1;
                 while(firstMissed > 0 && compareVersions(releases.get(firstMissed-1).version, seenVersion) > 0)
                     firstMissed--;
                 announce(seenVersion, releases.subList(firstMissed, releases.size()), sendMessage);
@@ -96,7 +96,7 @@ final class NpcSnapChangelog {
     }
 
     private String previousReleaseVersion(){
-        return releases.size() < 2 ? BASELINE_VERSION : releases.get(releases.size() - 2).version;
+        return releases.size() < 2 ? BASELINE_VERSION : releases.get(releases.size()-2).version;
     }
 
     private static void announce(String fromVersion, List<Release> releases, Consumer<String> sendMessage){
@@ -108,7 +108,7 @@ final class NpcSnapChangelog {
         }
         int firstChange = Math.max(0, changes.size() - (MAX_ANNOUNCEMENT_LINES-1));
         sendMessage.accept("2DScape has updated from v" + fromVersion + " to v"
-            + releases.get(releases.size() - 1).version);
+            + releases.get(releases.size()-1).version);
         for(int i=firstChange; i < changes.size(); i++) sendMessage.accept(changes.get(i));
     }
 

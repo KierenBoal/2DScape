@@ -11,9 +11,10 @@ import static com.kierenboal.npcsnap.SpriteShadowType.*;
 /** Native pixel alpha projections, matching the supplied Python experiment. */
 @lombok.experimental.UtilityClass
 public class SpriteShadowRenderer {
-    private final int SHADOW_RGB = 0x1a181b;
-    private final int BLUR_REACH = 6;
+    private final int SHADOW_RGB = 0x1a181b, BLUR_REACH = 6;
     private final int[][] SHADOW_PIXELS = shadowPixels();
+
+    int rows(SpriteShadowType type){ return type == FLAT ? 5 : 7; }
 
     BufferedImage render(SourceAlpha source, SpriteShadowType type, Scratch scratch){
         int w = source.width, h = source.height, pad = horizontalPadding(w,type);
@@ -25,34 +26,30 @@ public class SpriteShadowRenderer {
         int[] output = SpriteColors.pixels(out);
         Arrays.fill(output, SHADOW_RGB);
         if(type == BLOB){
-            double halfWidth = bounds.width*1.2/2, halfHeight = max(3, bounds.width*0.9*0.25) / 2;
-            double cx = bounds.x + (bounds.width-1) / 2.0 + pad, cy = feet+1;
-            int left = max(0, (int)floor(cx - halfWidth));
-            int right = min(ow-1, (int)ceil(cx + halfWidth));
-            int blobTop = max(0, (int)floor(cy - halfHeight));
-            int blobBottom = min(oh-1, (int)ceil(cy + halfHeight));
+            double halfWidth = bounds.width*1.2/2, halfHeight = max(3, bounds.width*0.9*0.25)/2;
+            double cx = bounds.x + (bounds.width-1)/2.0 + pad, cy = feet+1;
+            int left = max(0, (int)floor(cx - halfWidth)), right = min(ow-1, (int)ceil(cx + halfWidth));
+            int blobTop = max(0, (int)floor(cy - halfHeight)), blobBottom = min(oh-1, (int)ceil(cy + halfHeight));
             for(int y=blobTop; y<=blobBottom; y++){
-                double dy = (y - cy) / halfHeight;
+                double dy = (y - cy)/halfHeight;
                 for(int x=left; x<=right; x++){
-                    double dx = (x - cx) / halfWidth;
-                    double radius = dx*dx + dy*dy;
-                    if(radius < 1) output[y*ow + x] = shadowArgb((float)(0.45*(1 - radius) * (1 - radius)));
+                    double dx = (x - cx)/halfWidth, radius = dx*dx + dy*dy;
+                    if(radius < 1) output[y*ow + x] = shadowArgb((float)(0.45*(1 - radius)*(1 - radius)));
                 }
             }
             return out;
         }
         boolean soft = type != FLAT;
-        int rows = soft ? 7 : 5, below = soft ? 3 : 2;
+        int rows = rows(type), below = soft ? 3 : 2;
         // Only these rows can receive a footprint sample or any of its three radius-two blur passes.
         int firstRow = max(0, feet + below - rows+1 - (soft ? BLUR_REACH : 0));
-        int endRow = min(oh, feet + below+1 + (soft ? BLUR_REACH : 0));
-        int size = (endRow - firstRow) * ow;
+        int endRow = min(oh, feet + below+1 + (soft ? BLUR_REACH : 0)), size = (endRow - firstRow)*ow;
         if(scratch.mask.length < size) scratch.mask = new float[size];
         float[] mask = scratch.mask;
         Arrays.fill(mask, 0, size, 0f);
         for(int i=0; i<rows; i++){
-            int start = top + (int)rint(i*(feet+1 - top) / (double)rows);
-            int stop = min(h, max(start+1, top + (int)rint((i+1) * (feet+1-top) / (double)rows)));
+            int start = top + (int)rint(i*bounds.height/(double)rows);
+            int stop = min(h, max(start+1, top + (int)rint((i+1)*bounds.height/(double)rows)));
             int dy = feet + below - rows+1 + i;
             if(dy < 0 || start >= h) continue;
             for(int x=bounds.x; x < bounds.x + bounds.width; x++){
@@ -61,8 +58,7 @@ public class SpriteShadowRenderer {
                     if(source.opaque(y*w+x)) solid++;
                 if(solid == 0) continue;
                 float strength = 0.30f + 0.70f*((float)solid/(stop-start));
-                int dx = soft ? x : (int)rint((w-1)/2.0 + (x-(w-1)/2.0)*0.94);
-                int index = (dy-firstRow)*ow+dx+3;
+                int dx = soft ? x : (int)rint((w-1)/2.0 + (x-(w-1)/2.0)*0.94), index = (dy-firstRow)*ow+dx+3;
                 mask[index] = max(mask[index], strength);
             }
         }
@@ -99,26 +95,22 @@ public class SpriteShadowRenderer {
     private float shadowOpacity(SpriteShadowType type, float density){
         return type == FLAT ? density*0.49f
             : type == HARD ? 0.80f*(float)pow(density, 0.70)
-            : (float)floor(density*7f + 0.75f) / 7f*0.56f;
+            : (float)floor(density*7f + 0.75f)/7f*0.56f;
     }
 
     // Pillow radius-two weights in 24-bit fixed point, with clamped edges.
     // Full casts use two passes of the smaller [1, 2, 1] kernel per axis.
     private int[] blur(int width, int height, Scratch scratch, boolean cast){
         int[] src = scratch.bytes, dst = scratch.temp;
-        float sigma2 = 4f/3f;
-        float radius = 1 + 3*(2-3*sigma2)/(6*(sigma2-4));
+        float sigma2 = 4f/3f, radius = 1 + 3*(2-3*sigma2)/(6*(sigma2-4));
         long inner = (long)((1 << 24)/(radius*2+1)), outer = ((1 << 24)-3*inner)/2;
         for(int axis=0; axis<2; axis++){
-            int stride = axis == 0 ? 1 : width;
-            int length = axis == 0 ? width : height;
+            int stride = axis == 0 ? 1 : width, length = axis == 0 ? width : height;
             for(int pass=0; pass<(cast ? 2 : 3); pass++){
                 for(int y=0; y<height; y++) for(int x=0; x<width; x++){
-                    int i = y*width+x, pos = axis == 0 ? x : y;
-                    int left = pos == 0 ? i : i-stride;
-                    int right = pos == length-1 ? i : i+stride;
-                    int pair = src[left] + src[right];
-                    if(cast) dst[i] = (pair + 2*src[i] + 2)/4;
+                    int i = y*width+x, pos = axis == 0 ? x : y, left = pos == 0 ? i : i-stride;
+                    int right = pos == length-1 ? i : i+stride, pair = src[left] + src[right];
+                    if(cast) dst[i] = (pair + 2*src[i]+2)/4;
                     else {
                         int ends = src[pos < 2 ? left : left-stride] + src[pos+2 >= length ? right : right+stride];
                         dst[i] = (int)(((pair + src[i])*inner + ends*outer + (1<<23)) >> 24);
@@ -137,30 +129,23 @@ public class SpriteShadowRenderer {
         // Blur the padded image, including below the feet, before cropping its alpha.
         int pad=BLUR_REACH, w=source.width, h=source.height, width=w+2*pad, height=h+2*pad;
         BufferedImage out=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB);
-        int[] output = SpriteColors.pixels(out);
-        int[] colors = SHADOW_PIXELS[type.ordinal()];
-        if(type == FLAT){
-            Arrays.fill(output, SHADOW_RGB);
-            for(int y=0; y<h; y++) for(int x=0; x<w; x++)
-                if(source.opaque(y*w + x)) output[(y + pad) * width + x + pad] = colors[255];
-        } else {
-            scratch.ensureBlur(width*height);
-            Arrays.fill(scratch.bytes, 0, width*height, 0);
-            for(int y=0; y<h; y++) for(int x=0; x<w; x++)
-                if(source.opaque(y*w + x)) scratch.bytes[(y + pad) * width + x + pad] = 255;
+        int[] output = SpriteColors.pixels(out), colors = SHADOW_PIXELS[type.ordinal()];
+        boolean flat = type == FLAT;
+        if(!flat) scratch.ensureBlur(output.length);
+        int[] mask = flat ? output : scratch.bytes;
+        Arrays.fill(mask, 0, output.length, flat ? SHADOW_RGB : 0);
+        int solid = flat ? colors[255] : 255;
+        for(int y=0; y<h; y++) for(int x=0; x<w; x++)
+            if(source.opaque(y*w + x)) mask[(y + pad)*width + x + pad] = solid;
+        if(!flat){
             int[] blurred = blur(width, height, scratch, true);
             for(int i=0; i<output.length; i++) output[i] = colors[blurred[i]];
         }
-        return new SpriteShadowMask(source,out,type,true,-pad,-pad);
+        return new SpriteShadowMask(source, out, type, true, pad);
     }
 
     public int horizontalPadding(int width, SpriteShadowType type){
         return type==BLOB ? max(3,(int)ceil(width*0.1)+1) : 3;
-    }
-
-    public SpriteShadowMask capture(BufferedImage sprite, SpriteShadowType type, Scratch scratch){
-        if(type == OFF) return null;
-        return capture(new SourceAlpha(sprite), type, scratch);
     }
 
     /** Reads a tightly packed capture synchronously before the caller adds outlines. */
@@ -169,34 +154,14 @@ public class SpriteShadowRenderer {
         return capture(new SourceAlpha(pixels, width, height), type, scratch);
     }
 
-    private SpriteShadowMask capture(SourceAlpha source, SpriteShadowType type, Scratch scratch){
+    SpriteShadowMask capture(SourceAlpha source, SpriteShadowType type, Scratch scratch){
         if(source.bounds.isEmpty()) return null;
         int pad = horizontalPadding(source.width, type);
         var mask = render(source, type, scratch);
-        SpriteShadowMask result=new SpriteShadowMask(source,mask,type,false,-pad,0);
+        var result = new SpriteShadowMask(source, mask, type, false, pad);
         if(type==FLAT || type==HARD || type==RADIAL)
             result.setDirectionalCaster(fullSilhouette(source,type,scratch));
         return result;
-    }
-
-    Rectangle alphaBounds(int[] pixels, int width, int height){
-        return alphaBounds(pixels, width, height, 1);
-    }
-
-    private Rectangle alphaBounds(int[] pixels, int width, int height, int minimumAlpha){
-        int left = width, top = height, right = -1, bottom = -1;
-        for(int y=0; y<height; y++){
-            int row = y*width;
-            int first = 0, last = width-1;
-            while(first <= last && (pixels[row + first] >>> 24) < minimumAlpha) first++;
-            if(first > last) continue;
-            while(last > first && (pixels[row + last] >>> 24) < minimumAlpha) last--;
-            left = min(left, first);
-            right = max(right, last);
-            top = min(top, y);
-            bottom = y;
-        }
-        return right < left ? new Rectangle() : SpriteGeometry.inclusivePixelBounds(left, top, right, bottom);
     }
 
     static final class SourceAlpha {
@@ -204,18 +169,11 @@ public class SpriteShadowRenderer {
         final int[] pixels;
         final Rectangle bounds;
 
-        SourceAlpha(BufferedImage sprite){
-            this(sprite.getType() == BufferedImage.TYPE_INT_ARGB
-                    ? (int[]) sprite.getRaster().getDataElements(0,0, sprite.getWidth(), sprite.getHeight(), null)
-                    : sprite.getRGB(0,0, sprite.getWidth(), sprite.getHeight(), null, 0, sprite.getWidth()),
-                sprite.getWidth(), sprite.getHeight());
-        }
-
         SourceAlpha(int[] pixels, int width, int height){
             this.width = width;
             this.height = height;
             this.pixels = pixels;
-            bounds = alphaBounds(pixels, width, height, 255);
+            bounds = SpriteGeometry.pixelBounds(pixels, width, width*height, pixel -> pixel >>> 24 == 255);
         }
 
         // TriangleRasterizer rounds alpha down, so translucent layers alone

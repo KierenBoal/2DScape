@@ -33,7 +33,7 @@ public class BillboardCacheModelsTest
    SpriteCacheKey key = createKey(request(),config,1,config.billboardColorBands(),50,7,9);
    assertTrue(keys.add(key));
    CachedBillboard cached = new CachedBillboard(key,new Rectangle(0,0,1,1),new Rectangle(0,0,1,1), new SpriteCapture(new BufferedImage(1,1,BufferedImage.TYPE_INT_ARGB), null),0, null, Float.NaN);
-   assertTrue(cached.matchesPreviewKey(previewKey(request(),config,1,50,9)));
+   assertTrue(cached.key.matchesPreview(previewKey(request(),config,1,50,9)));
   }
  }
 
@@ -45,9 +45,9 @@ public class BillboardCacheModelsTest
 		CachedBillboard cached = new CachedBillboard(
 			key, new Rectangle(1, 2, 3, 4), new Rectangle(1, 2, 3, 4), new SpriteCapture(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), null), 10L, null, Float.NaN);
 
-		assertFalse(cached.matchesPreviewKey(null));
-		assertTrue(cached.matchesPreviewKey(previewKey(request(), config, 2, 75, 101)));
-		assertFalse(cached.matchesPreviewKey(previewKey(request(), config, 2, 75, 102)));
+		assertFalse(cached.key.matchesPreview(null));
+		assertTrue(cached.key.matchesPreview(previewKey(request(), config, 2, 75, 101)));
+		assertFalse(cached.key.matchesPreview(previewKey(request(), config, 2, 75, 102)));
 	}
 
 	@Test
@@ -99,13 +99,13 @@ public class BillboardCacheModelsTest
 		assertEquals(ordinaryBase, key(ordinary, retroChanged));
 		assertEquals(retroBase, key(retro, generalChanged));
 		assertNotEquals(retroBase, key(retro, retroChanged));
-		assertFalse(ordinaryCached.matchesPreviewKey(previewKey(
+		assertFalse(ordinaryCached.key.matchesPreview(previewKey(
 			ordinary, generalChanged, 1, 50, 0)));
-		assertTrue(ordinaryCached.matchesPreviewKey(previewKey(
+		assertTrue(ordinaryCached.key.matchesPreview(previewKey(
 			ordinary, retroChanged, 1, 50, 0)));
-		assertTrue(retroCached.matchesPreviewKey(previewKey(
+		assertTrue(retroCached.key.matchesPreview(previewKey(
 			retro, generalChanged, 1, 50, 0)));
-		assertFalse(retroCached.matchesPreviewKey(previewKey(
+		assertFalse(retroCached.key.matchesPreview(previewKey(
 			retro, retroChanged, 1, 50, 0)));
 
 		assertEquals(180, ordinaryBase.lightBoost);

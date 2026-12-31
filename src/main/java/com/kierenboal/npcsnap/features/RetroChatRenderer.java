@@ -9,6 +9,7 @@ import static com.kierenboal.npcsnap.features.RetroChatRenderer.Motion.*;
 import static com.kierenboal.npcsnap.features.RetroChatRenderer.ColorMode.*;
 import static java.awt.Color.*;
 
+@RequiredArgsConstructor(access=AccessLevel.PRIVATE)
 final class RetroChatRenderer {
     private static final long RANDOM_BUCKET_MILLIS = 200L;
     private static final int EFFECT_MARGIN = 8;
@@ -28,11 +29,19 @@ final class RetroChatRenderer {
     private static final Color[] GLOW_LIGHT = {WHITE, GREEN, WHITE, CYAN};
     private static final Color[] RANDOM_COLORS = RETRO_COLORS.values().toArray(new Color[0]);
 
-    static ParsedChat plain(String text){
-        return new ParsedChat(text, YELLOW, SOLID, NONE, null, text.length());
+    final String text;
+    final Color color;
+    final ColorMode colorMode;
+    final Motion motion;
+    // Inline tags override the leading style. A null entry selects the random palette.
+    final Color[] inlineColors;
+    final int inlineStart;
+
+    static RetroChatRenderer plain(String text){
+        return new RetroChatRenderer(text, YELLOW, SOLID, NONE, null, text.length());
     }
 
-    static ParsedChat parse(String source){
+    static RetroChatRenderer parse(String source){
         String text = source == null ? "" : source.replace("<at>", "@");
         Color color = YELLOW;
         ColorMode colorMode = SOLID;
@@ -44,7 +53,7 @@ final class RetroChatRenderer {
             int end = retro ? 4 : text.indexOf(':');
             if(end <= 0 || end > 7) break;
             String code = text.substring(retro ? 1 : 0, end).toLowerCase(Locale.ROOT);
-            Color namedColor = retro ? RETRO_COLORS.get(code) : SOLID_COLORS.get(code);
+            Color namedColor = (retro ? RETRO_COLORS : SOLID_COLORS).get(code);
             var mode = retro ? ("ran".equals(code) ? RANDOM : null) : COLOR_MODES.get(code);
             var animation = retro ? null : MOTIONS.get(code);
             if(!colorFound && (namedColor != null || mode != null)){
@@ -82,61 +91,57 @@ final class RetroChatRenderer {
             }
             index++;
         }
-        return new ParsedChat(visible == null ? text : visible.toString(), color, colorMode, motion, inlineColors, inlineStart);
+        return new RetroChatRenderer(visible == null ? text : visible.toString(), color, colorMode, motion, inlineColors, inlineStart);
     }
 
     private static boolean isRetroTag(String text, int index){
         return index+4 < text.length() && text.charAt(index) == '@' && text.charAt(index+4) == '@';
     }
 
-    Rectangle bounds(ParsedChat chat, FontMetrics metrics, int centerX, int cursorY){
-        int width = metrics.stringWidth(chat.text);
-        int margin = chat.motion == NONE ? 0 : EFFECT_MARGIN;
+    private int margin(){ return motion == NONE ? 0 : EFFECT_MARGIN; }
+
+    Rectangle bounds(FontMetrics metrics, int centerX, int cursorY){
+        int width = metrics.stringWidth(text), margin = margin();
         return new Rectangle(centerX - width/2 - margin, cursorY - metrics.getHeight() - margin,
             max(1, width + margin*2), metrics.getHeight() + margin*2);
     }
 
-    void draw(Graphics2D graphics, ParsedChat chat, Rectangle bounds, Object actor, long now, Color shadow){
+    void draw(Graphics2D graphics, Rectangle bounds, Object actor, long now){
         var metrics = graphics.getFontMetrics();
-        int textWidth = metrics.stringWidth(chat.text);
-        int margin = chat.motion == NONE ? 0 : EFFECT_MARGIN;
-        int startX = bounds.x + margin + max(0, (bounds.width - margin*2 - textWidth) / 2);
+        int textWidth = metrics.stringWidth(text), margin = margin();
+        int startX = bounds.x + margin + max(0, (bounds.width - margin*2 - textWidth)/2);
         int baseline = bounds.y + margin + metrics.getAscent();
         Shape oldClip = graphics.getClip();
         graphics.clip(bounds);
         long phase = floorMod(now, 4000L);
-        int x = startX + wholeTextX(chat.motion, phase, bounds.width, textWidth);
-        for(int i=0; i < chat.text.length(); i++){
-            String character = chat.text.substring(i, i+1);
-            int y = baseline + characterY(chat.motion, phase, i);
-            int charX = x + characterX(chat.motion, phase, i);
-            Color color = color(chat, actor, now, i);
-            graphics.setColor(shadow);
-            graphics.drawString(character, charX+1, y+1);
-            graphics.setColor(color);
-            graphics.drawString(character, charX, y);
+        int x = startX + wholeTextX(motion, phase, bounds.width, textWidth);
+        for(int i=0; i < text.length(); i++){
+            String character = text.substring(i, i+1);
+            int y = baseline + characterY(motion, phase, i), charX = x + characterX(motion, phase, i);
+            ActorOverheadRenderer.drawText(graphics, character, charX, y, color(actor, now, i));
             x += metrics.stringWidth(character);
         }
         graphics.setClip(oldClip);
     }
 
-    static Color color(ParsedChat chat, Object actor, long now, int characterIndex){
+    Color color(Object actor, long now, int characterIndex){
         long phase = floorMod(now, 4000L);
-        boolean inline = characterIndex >= chat.inlineStart && characterIndex < chat.text.length();
-        Color override = inline ? chat.inlineColors[characterIndex - chat.inlineStart] : null;
+        int flash = (int)(phase/250%2);
+        boolean inline = characterIndex >= inlineStart && characterIndex < text.length();
+        Color override = inline ? inlineColors[characterIndex - inlineStart] : null;
         if(override != null) return override;
-        switch(inline ? RANDOM : chat.colorMode){
+        switch(inline ? RANDOM : colorMode){
             case RANDOM:
                 long bucket = floorDiv(now, RANDOM_BUCKET_MILLIS);
-                int seed = System.identityHashCode(actor) * 31 + chat.text.hashCode() + characterIndex*131;
+                int seed = System.identityHashCode(actor)*31 + text.hashCode() + characterIndex*131;
                 return RANDOM_COLORS[floorMod(mix(seed, bucket), RANDOM_COLORS.length)];
-            case FLASH1: return phase/250L % 2 == 0 ? RED : YELLOW;
-            case FLASH2: return phase/250L % 2 == 0 ? CYAN : BLUE;
-            case FLASH3: return FLASH_GREEN[(int)(phase/250L % 2)];
+            case FLASH1: return flash == 0 ? RED : YELLOW;
+            case FLASH2: return flash == 0 ? CYAN : BLUE;
+            case FLASH3: return FLASH_GREEN[flash];
             case GLOW1: return cycle(phase, characterIndex, GLOW_WARM);
             case GLOW2: return cycle(phase, characterIndex, GLOW_DARK);
             case GLOW3: return cycle(phase, characterIndex, GLOW_LIGHT);
-            default: return chat.color;
+            default: return color;
         }
     }
 
@@ -154,15 +159,15 @@ final class RetroChatRenderer {
 
     private static int characterY(Motion motion, long phase, int index){
         if(motion == WAVE || motion == WAVE2)
-            return (int)round(sin(phase/180.0 + index*(motion == WAVE ? 0.7 : 0.45)) * 5.0);
-        if(motion == SHAKE) return floorMod(mix(index, phase/80L), 7) - 3;
+            return (int)round(sin(phase/180.0 + index*(motion == WAVE ? 0.7 : 0.45))*5.0);
+        if(motion == SHAKE) return floorMod(mix(index, phase/80L), 7)-3;
         if(motion == SLIDE) return (int)round(-7.0*cos(phase*PI/2000.0));
         return 0;
     }
 
     private static int characterX(Motion motion, long phase, int index){
-        if(motion == WAVE2) return (int)round(sin(phase/210.0 + index*0.55) * 3.0);
-        if(motion == SHAKE) return floorMod(mix(index+17, phase/80L), 5) - 2;
+        if(motion == WAVE2) return (int)round(sin(phase/210.0 + index*0.55)*3.0);
+        if(motion == SHAKE) return floorMod(mix(index+17, phase/80L), 5)-2;
         return 0;
     }
 
@@ -174,24 +179,12 @@ final class RetroChatRenderer {
 
     private static Map<String, Color> retroColors(){
         // Insertion order also defines the random palette.
-        String[] codes = {"red", "dre", "lre", "ora", "or1", "or2", "or3", "yel", "gr1",
-            "gre", "gr2", "gr3", "blu", "cya", "mag", "bla", "whi"};
+        String[] codes = "red dre lre ora or1 or2 or3 yel gr1 gre gr2 gr3 blu cya mag bla whi".split(" ");
         int[] rgb = {0xFF0000, 0x800000, 0xFF6060, 0xFF9040, 0xFF7F00, 0xC06000, 0xFF4000,
             0xFFFF00, 0xC0FF00, 0x00C000, 0x40FF40, 0x80FF00, 0x0000FF, 0x00FFFF, 0xFF00FF, 0, 0xFFFFFF};
         Map<String, Color> colors = new LinkedHashMap<>();
         for(int i=0; i<codes.length; i++) colors.put(codes[i], new Color(rgb[i]));
         return Collections.unmodifiableMap(colors);
-    }
-
-    @RequiredArgsConstructor(access=AccessLevel.PRIVATE)
-    static final class ParsedChat {
-        final String text;
-        final Color color;
-        final ColorMode colorMode;
-        final Motion motion;
-        // Inline tags override the leading style. A null entry selects the random palette.
-        final Color[] inlineColors;
-        final int inlineStart;
     }
 
     enum ColorMode { SOLID, RANDOM, FLASH1, FLASH2, FLASH3, GLOW1, GLOW2, GLOW3 }

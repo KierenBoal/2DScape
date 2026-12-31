@@ -17,7 +17,7 @@ import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
 
-import static com.kierenboal.npcsnap.rendering.SpriteAngles.LEGACY_FULL_CIRCLE;
+import static com.kierenboal.npcsnap.rendering.SpriteAngles.*;
 import static java.lang.Math.*;
 
 /** Sample native animated dialogue models without replacing the dialogue widgets. */
@@ -62,9 +62,9 @@ final class DialoguePortraits extends Overlay {
     // Widget angles are in legacy units. Keep the speaker's authored facing
     // and quantize only turns relative to the initial pose.
     static int snap(int angle, int origin, int directions){
-        double step = (double)LEGACY_FULL_CIRCLE / max(1, directions);
-        int delta = floorMod(angle - origin + LEGACY_FULL_CIRCLE/2, LEGACY_FULL_CIRCLE) - LEGACY_FULL_CIRCLE/2;
-        return floorMod(origin + (int)round(round(delta / step) * step), LEGACY_FULL_CIRCLE);
+        double step = (double)LEGACY_TURN/max(1, directions);
+        int delta = floorMod(angle - origin + LEGACY_TURN/2, LEGACY_TURN) - LEGACY_TURN/2;
+        return floorMod(origin + (int)round(round(delta/step)*step), LEGACY_TURN);
     }
 
     // The model widget supplies a pivot, not a clip. Search the space left
@@ -76,8 +76,7 @@ final class DialoguePortraits extends Overlay {
         } else {
             // If the container has not laid out yet, use the text column's
             // height rather than scanning the entire client.
-            int radius = max(pivot.height, content == null ? 0 : content.height/2);
-            int cy = pivot.y + pivot.height/2;
+            int radius = max(pivot.height, content == null ? 0 : content.height/2), cy = pivot.y + pivot.height/2;
             area = canvas.intersection(new Rectangle(canvas.x, cy-radius, canvas.width, 2*radius));
         }
         if(content != null && !content.isEmpty()){
@@ -94,8 +93,7 @@ final class DialoguePortraits extends Overlay {
         }
         // During layout the content container can be missing or full width.
         // Mirror the nearest outer margin around the model centre.
-        int cx = pivot.x + pivot.width/2;
-        int radius = min(cx-area.x, area.x+area.width-cx);
+        int cx = pivot.x + pivot.width/2, radius = min(cx-area.x, area.x+area.width-cx);
         return area.intersection(new Rectangle(cx-radius, area.y, 2*radius, area.height));
     }
 
@@ -130,8 +128,7 @@ final class DialoguePortraits extends Overlay {
                 clear();
                 return;
             }
-            Widget parent = next.getParent();
-            Widget content = client.getWidget(contentId);
+            Widget parent = next.getParent(), content = client.getWidget(contentId);
             Rectangle area = portraitBounds(pivot, parent == null ? null : parent.getBounds(),
                 content == null ? null : content.getBounds(), new Rectangle(buffer.getWidth(), buffer.getHeight()));
             if(area.isEmpty() || (long)area.width*area.height > 512*512){
@@ -240,8 +237,7 @@ final class DialoguePortraits extends Overlay {
                 held = null;
                 return null;
             }
-            int[] source = new int[crop.width*crop.height];
-            int[] backdrop = new int[source.length];
+            int[] source = new int[crop.width*crop.height], backdrop = new int[source.length];
             for(int row=0; row<crop.height; row++){
                 int offset = (crop.y+row)*width + crop.x;
                 System.arraycopy(head, offset, source, row*crop.width, crop.width);
@@ -249,14 +245,14 @@ final class DialoguePortraits extends Overlay {
             }
             // The native widget pixels already include the client's brightness.
             int[] reduced = RetroItemSprite.reducePortrait(source, crop.width, crop.height,
-                100 * RenderQuality.fromPercent(config.renderBillboardQuality()), config.billboardColorBands(),
+                100*RenderQuality.fromPercent(config.renderBillboardQuality()), config.billboardColorBands(),
                 config.billboardLightBoostPercent(), config.renderUpscale(), backdrop);
             held = sample.clone();
             for(int i=0; i<reduced.length; i++){
                 int dest = (crop.y+i/crop.width)*width + crop.x+i%crop.width;
                 held[dest] = reduced[i] == 0 ? backdrop[i] : (sample[dest] & 0xff000000) | (reduced[i] & 0xffffff);
             }
-            nextCapture = now + 1_000_000_000L / max(1, config.animationFrameCount());
+            nextCapture = now + 1_000_000_000L/max(1, config.animationFrameCount());
             return held;
         }
 
@@ -265,8 +261,7 @@ final class DialoguePortraits extends Overlay {
         private int isolate(){
             crop.setBounds(0,0,0,0);
             // Sample inside the decorative frame, even when the panel includes its border.
-            int dx = width/10, dy = height/10;
-            int left = dy*width + dx, right = dy*width + width-1-dx;
+            int dx = width/10, dy = height/10, left = dy*width + dx, right = dy*width + width-1-dx;
             int bottom = (height-1-2*dy)*width;
             int[] corners = {sample[left], sample[right], sample[left+bottom], sample[right+bottom]};
             int paper = 0, votes = 0;
@@ -283,28 +278,15 @@ final class DialoguePortraits extends Overlay {
             for(int i=0; i<sample.length; i++){
                 head[i] = sample[i] | 0xff000000;
                 if(i/width == dy || i/width == height-1-dy || i%width == dx || i%width == width-1-dx)
-                    tail = visit(i, paper, paper, tail);
+                    tail = visit(i, paper, paper, tail, true);
             }
-            for(int cursor=0; cursor<tail; cursor++){
-                int i = queue[cursor];
-                // Follow the gradual shading into the darker edges of the panel.
-                int local = sample[i];
-                if(i >= width) tail = visit(i-width, local, paper, tail);
-                if(i < sample.length-width) tail = visit(i+width, local, paper, tail);
-                if(i%width != 0) tail = visit(i-1, local, paper, tail);
-                if(i%width != width-1) tail = visit(i+1, local, paper, tail);
-            }
-            return measurePortrait();
-        }
+            flood(tail, paper, true);
 
-        // Discard disconnected ornaments and overlays. Start at the visible
-        // foreground closest to the pivot and reuse the background flood queue.
-        private int measurePortrait(){
+            // Discard disconnected ornaments. Keep the component nearest the pivot.
             int seed = -1, distance = Integer.MAX_VALUE;
             for(int i=0; i<head.length; i++){
                 if(head[i] == 0) continue;
-                int x = i%width-pivotX, y = i/width-pivotY;
-                int d = x*x + y*y;
+                int x = i%width-pivotX, y = i/width-pivotY, d = x*x + y*y;
                 if(d < distance){
                     distance = d;
                     seed = i;
@@ -312,48 +294,47 @@ final class DialoguePortraits extends Overlay {
                 }
             }
             if(seed < 0 || distance > min(width,height)*min(width,height)/16) return 0;
-            int tail = mark(seed,0);
-            int x0 = width, y0 = height, x1 = 0, y1 = 0;
+            queue[0] = seed;
+            head[seed] = 0;
+            tail = flood(1, paper, false);
+            Arrays.fill(head, 0);
+            crop.setBounds(seed%width, seed/width, 0, 0);
             for(int cursor=0; cursor<tail; cursor++){
-                int i = queue[cursor], x = i%width, y = i/width;
-                x0 = min(x0,x);
-                x1 = max(x1,x);
-                y0 = min(y0,y);
-                y1 = max(y1,y);
-                if(x > 0) tail = mark(i-1,tail);
-                if(x+1 < width) tail = mark(i+1,tail);
-                if(y > 0) tail = mark(i-width,tail);
-                if(y+1 < height) tail = mark(i+width,tail);
+                int i = queue[cursor];
+                crop.add(i%width, i/width);
+                head[i] = sample[i] | 0xff000000;
             }
-            crop.setBounds(x0,y0,x1-x0+1,y1-y0+1);
-            Arrays.fill(head,0);
-            for(int i=0; i<tail; i++) head[queue[i]] = sample[queue[i]] | 0xff000000;
+            // Rectangle.add includes the pixel origin. Include its far edge too.
+            crop.width++;
+            crop.height++;
             return tail;
         }
 
-        private int mark(int i, int tail){
-            if(head[i] != 0){
-                head[i] = 0;
-                queue[tail++] = i;
+        private int flood(int tail, int paper, boolean background){
+            for(int cursor=0; cursor<tail; cursor++){
+                int i = queue[cursor], local = sample[i];
+                if(i >= width) tail = visit(i-width, local, paper, tail, background);
+                if(i < sample.length-width) tail = visit(i+width, local, paper, tail, background);
+                if(i%width != 0) tail = visit(i-1, local, paper, tail, background);
+                if(i%width != width-1) tail = visit(i+1, local, paper, tail, background);
             }
             return tail;
         }
 
-        private int visit(int i, int local, int paper, int tail){
-            if(head[i] != 0 && similar(head[i], local, 24, 14) && similar(head[i], paper, 96, 24)){
-                head[i] = 0;
-                queue[tail++] = i;
-            }
+        private int visit(int i, int local, int paper, int tail, boolean background){
+            if(head[i] == 0) return tail;
+            // Follow gradual shading only when removing the panel background.
+            if(background && (!similar(head[i], local, 24, 14) || !similar(head[i], paper, 96, 24))) return tail;
+            head[i] = 0;
+            queue[tail++] = i;
             return tail;
         }
 
         private static boolean similar(int a, int b, int brightness, int tint){
             // Parchment shading mostly changes brightness. Bound the colour
             // shift separately so equally bright skin and hair stay visible.
-            int r = (a >> 16 & 255) - (b >> 16 & 255);
-            int g = (a >> 8 & 255) - (b >> 8 & 255);
-            int blue = (a & 255) - (b & 255);
-            int low = min(r, min(g, blue)), high = max(r, max(g, blue));
+            int r = (a >> 16 & 255) - (b >> 16 & 255), g = (a >> 8 & 255) - (b >> 8 & 255);
+            int blue = (a & 255) - (b & 255), low = min(r, min(g, blue)), high = max(r, max(g, blue));
             return low >= -brightness && high <= brightness && high-low <= tint;
         }
     }

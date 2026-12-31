@@ -34,7 +34,7 @@ public class BillboardFrameBufferTest
 				frame.begin(8, 8, mode);
 				frame.blit(layer, 0, 0, 8, 8, false, true);
 				int[] actual = framePixels(frame.image());
-				if (geometry.projectedQuad == null || mode == RenderUpscale.NEAREST_NEIGHBOR)
+				if (geometry.quad == null || mode == RenderUpscale.NEAREST_NEIGHBOR)
 				{
 					assertArrayEquals(mode.toString(), expected, actual);
 				}
@@ -210,12 +210,12 @@ public class BillboardFrameBufferTest
 		for (int cutoff : new int[] {0, 2})
 		{
 			PreparedDraw draw = new PreparedDraw(null, result, 7, null, cutoff, null, 0);
-			assertEquals(cutoff, draw.surfaceOcclusionRow);
+			assertEquals(cutoff, draw.surfaceRow);
 			for (PreparedDraw shadow = draw.shadowDraw(); shadow != null; shadow = shadow.shadowDraw())
 			{
-				assertEquals(Integer.MAX_VALUE, shadow.surfaceOcclusionRow);
+				assertEquals(Integer.MAX_VALUE, shadow.surfaceRow);
 				assertEquals(0, shadow.paintOrder);
-				assertEquals(draw.occlusionIgnoredTileObject, shadow.occlusionIgnoredTileObject);
+				assertEquals(draw.ignoredObject, shadow.ignoredObject);
 			}
 			for (boolean debug : new boolean[] {false, true})
 			{

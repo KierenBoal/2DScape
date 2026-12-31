@@ -1,12 +1,13 @@
 package com.kierenboal.npcsnap.features;
 
-import com.kierenboal.npcsnap.NpcSnapConfig;
+import com.kierenboal.npcsnap.*;
 import com.kierenboal.npcsnap.rendering.ProjectilePosition;
 import java.util.*;
 import net.runelite.api.*;
 import net.runelite.api.coords.WorldPoint;
-import net.runelite.api.gameval.*;
-
+import static com.kierenboal.npcsnap.features.RetroProjectile.*;
+import static net.runelite.api.gameval.SpotanimID.*;
+import static net.runelite.api.gameval.SpotanimID.TELEGRAB_TRAVEL;
 import static net.runelite.api.gameval.AnimationID.*;
 
 @lombok.RequiredArgsConstructor
@@ -16,15 +17,24 @@ public final class RetroProjectileTracker {
     private final Client client;
     private final NpcSnapConfig config;
     // Cache the launch decision, including null, independently of the display toggles.
-    private final Map<Projectile, RetroProjectile> flights = new IdentityHashMap<>();
-    private final Map<Projectile, Shot> launches = new IdentityHashMap<>();
-    private final Map<Projectile, ProjectilePosition> starts = new IdentityHashMap<>();
-    private final Map<Projectile, ProjectilePosition> endpoints = new IdentityHashMap<>();
-    private final Map<Projectile, ProjectilePosition> positions = new IdentityHashMap<>();
-    private final Set<Projectile> extensions = Collections.newSetFromMap(new IdentityHashMap<>());
-    private Shot attack;
-    private Shot lastCast;
-    private Shot previous;
+    private final Map<Projectile, Flight> flights = new IdentityHashMap<>();
+    private final Set<Projectile> extensions = IdentitySets.create();
+    private Shot attack, lastCast, previous;
+
+    private static final class Flight {
+        RetroProjectile style;
+        boolean resolved;
+        Shot launch;
+        ProjectilePosition start, end, position;
+        boolean started; // A missing launch point is also a final decision.
+
+        void startAt(ProjectilePosition point){
+            start = point;
+            started = true;
+        }
+    }
+
+    private Flight flight(Projectile p){ return flights.computeIfAbsent(p, ignored -> new Flight()); }
 
     private static final class Shot {
         final WorldPoint origin;
@@ -55,7 +65,7 @@ public final class RetroProjectileTracker {
         if(!enabled()) return;
         var local = client.getLocalPlayer();
         attack = local == null ? null : new Shot(local, client.getGameCycle());
-        if(attack != null && attackStyle(attack.animation) == RetroProjectile.MAGE) lastCast = attack;
+        if(attack != null && attackStyle(attack.animation) == MAGE) lastCast = attack;
     }
 
     private boolean enabled(){
@@ -63,22 +73,24 @@ public final class RetroProjectileTracker {
     }
 
     public void moved(Projectile p){
-        if(p == null || flights.containsKey(p) || launches.containsKey(p) || !enabled()) return;
+        var prior = flights.get(p);
+        if(p == null || (prior != null && (prior.resolved || prior.launch != null)) || !enabled()) return;
         var local = client.getLocalPlayer();
         Actor source = p.getSourceActor();
         Player player = source instanceof Player ? (Player) source : source == null ? local : null;
         if(player == null) return;
         var shot = new Shot(player, client.getGameCycle());
-        launches.put(p, shot);
+        var flight = flight(p);
+        flight.launch = shot;
         if(source != null || shot.atOrigin(p))
-            starts.put(p, ProjectilePosition.midpoint(client, player));
+            flight.startAt(ProjectilePosition.midpoint(client, player));
     }
 
     /** Called once per candidate collection. Never change the client's projectile. */
     public ProjectilePosition updatePosition(Projectile p, RetroProjectile style){
         if(style == null){
-            positions.remove(p);
-            endpoints.remove(p);
+            var flight = flights.get(p);
+            if(flight != null) flight.position = flight.end = null;
             extensions.remove(p);
             return null;
         }
@@ -88,19 +100,18 @@ public final class RetroProjectileTracker {
         if(target == null && source != null && source.getInteracting() != null
             && p.getTargetPoint() != null && p.getTargetPoint().equals(source.getInteracting().getWorldLocation()))
             target = source.getInteracting();
-        if(!starts.containsKey(p)){
+        var flight = flight(p);
+        if(!flight.started){
             boolean aligned = source != null && (p.getSourcePoint() == null || p.getSourcePoint().equals(source.getWorldLocation()));
-            starts.put(p, aligned ? ProjectilePosition.midpoint(client, source) : null);
+            flight.startAt(aligned ? ProjectilePosition.midpoint(client, source) : null);
         }
-        var start = starts.get(p);
         var endpoint = ProjectilePosition.midpoint(client, target);
-        if(endpoint == null) endpoint = endpoints.get(p);
-        else endpoints.put(p, endpoint);
-        if(start == null || endpoint == null) return positions.get(p);
+        if(endpoint != null) flight.end = endpoint;
+        if(flight.start == null || flight.end == null) return flight.position;
         extensions.add(p);
-        var position = start.towards(endpoint, p.getStartCycle(), extendedEndCycle(p.getEndCycle()),
+        var position = flight.start.towards(flight.end, p.getStartCycle(), extendedEndCycle(p.getEndCycle()),
             client.getGameCycle());
-        if(position != null) positions.put(p, position);
+        if(position != null) flight.position = position;
         return position;
     }
 
@@ -109,76 +120,68 @@ public final class RetroProjectileTracker {
         if(!enabled()) return;
         int cycle = client.getGameCycle();
         for(var p : extensions){
-            if(cycle <= p.getEndCycle() || cycle > extendedEndCycle(p.getEndCycle())
-                || !positions.containsKey(p)
-                || RetroProjectile.enabled(flights.get(p), config) == null)
-                continue;
+            int end = p.getEndCycle();
+            if(cycle <= end || cycle > extendedEndCycle(end)) continue;
+            var flight = flights.get(p);
+            if(flight.position == null || RetroProjectile.enabled(flight.style, config) == null) continue;
             if(included.add(p)) destination.add(p);
         }
     }
 
     public int displayEndCycle(Projectile p, RetroProjectile style){
-        return style != null && extensions.contains(p) && positions.containsKey(p)
+        return style != null && position(p) != null
             ? extendedEndCycle(p.getEndCycle()) : p.getEndCycle();
     }
 
     static int extendedEndCycle(int endCycle){ return endCycle + TICK; }
 
-    private int trackedEnd(Projectile p){
-        return extensions.contains(p) ? extendedEndCycle(p.getEndCycle()) : p.getEndCycle();
+    public ProjectilePosition position(Projectile p){
+        var flight = flights.get(p);
+        return flight == null ? null : flight.position;
     }
 
-    public ProjectilePosition position(Projectile p){ return positions.get(p); }
+    private static final GameIds CASTS = new GameIds(
+        HUMAN_CASTSTRIKE, HUMAN_CASTSTRIKE_STAFF, HUMAN_CASTWAVE, HUMAN_CASTWAVE_STAFF, HUMAN_CAST_SURGE,
+        HUMAN_CAST_SURGE_FAST, HUMAN_CAST_SURGE_WALKMERGE, HUMAN_SPELLCAST_GRASP, HUMAN_SPELLCAST_DEMONBANE,
+        HUMAN_CASTCONFUSE, HUMAN_CASTCONFUSE_STAFF, HUMAN_CASTCURSE, HUMAN_CASTCURSE_STAFF, HUMAN_CASTWEAKEN,
+        HUMAN_CASTWEAKEN_STAFF, HUMAN_CASTENFEEBLE, HUMAN_CASTENFEEBLE_STAFF, HUMAN_CASTSTUN,
+        HUMAN_CASTSTUN_STAFF, HUMAN_CASTCRUMBLEUNDEAD, HUMAN_CASTCRUMBLEUNDEAD_STAFF, HUMAN_CASTING_TELE_BLOCK,
+        HUMAN_CASTING_TELE_BLOCK_STAFF, HUMAN_CASTIBANBLAST, HUMAN_CASTENTANGLE, HUMAN_CASTENTANGLE_STAFF,
+        TFA_HUMAN_ZORYA_TOME_ATTACK, TFA_HUMAN_ZORYA_TOME_ATTACK_FEMALE, TFA_HUMAN_ZORYA_TOME_SPECIAL_ATTACK,
+        TFA_HUMAN_ZORYA_TOME_SPECIAL_ATTACK_FEMALE);
+    private static final GameIds SHOTS = new GameIds(
+        HUMAN_BOW, HUMAN_CROSSBOW, HUMAN_THROW, XBOWS_HUMAN_FIRE_AND_RELOAD, XBOWS_HUMAN_FIRE_AND_RELOAD_PVN,
+        BARROWS_REPEATING_CROSSBOW_FIRE, TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT,
+        TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT_PVN, TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_RIGHT,
+        TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_RIGHT_PVN, HUMAN_WEAPON_BOW_VENATOR01_SHOOT,
+        HUMAN_WEAPON_BOW_SCORCHED_01_SPEC, HUMAN_ATLATL_ATTACK_RANGED_01, HUMAN_THROW_DART1, HUMAN_THROW_DART2,
+        II_HUMAN_DART_THROW, HUMAN_DRAGON_KNIFE, HUMAN_DRAGON_KNIFE_P, HUMAN_SPECIAL01_WEBWEAVER,
+        HUMAN_GLAIVE_RALOS01_CHARGED_THROW, HUMAN_GLAIVE_RALOS01_UNCHARGED_THROW,
+        HUMAN_GLAIVE_RALOS01_CHARGED_SPECIAL, HUMAN_GLAIVE_RALOS01_UNCHARGED_SPECIAL, SNAKEBOSS_BLOWPIPE_ATTACK,
+        SNAKEBOSS_BLOWPIPE_ATTACK_ORNAMENT, DRYGORE_BLOWPIPE_ATTACK, CAMPHOR_BLOWPIPE_ATTACK,
+        IRONWOOD_BLOWPIPE_ATTACK, ROSEWOOD_BLOWPIPE_ATTACK, ROSEWOOD_BLOWPIPE_SPECIAL_ATTACK);
 
     private static RetroProjectile attackStyle(int animation){
-        switch(animation){
-            case HUMAN_CASTSTRIKE: case HUMAN_CASTSTRIKE_STAFF:
-            case HUMAN_CASTWAVE: case HUMAN_CASTWAVE_STAFF:
-            case HUMAN_CAST_SURGE: case HUMAN_CAST_SURGE_FAST: case HUMAN_CAST_SURGE_WALKMERGE:
-            case HUMAN_SPELLCAST_GRASP: case HUMAN_SPELLCAST_DEMONBANE:
-            case HUMAN_CASTCONFUSE: case HUMAN_CASTCONFUSE_STAFF: case HUMAN_CASTCURSE: case HUMAN_CASTCURSE_STAFF:
-            case HUMAN_CASTWEAKEN: case HUMAN_CASTWEAKEN_STAFF: case HUMAN_CASTENFEEBLE: case HUMAN_CASTENFEEBLE_STAFF:
-            case HUMAN_CASTSTUN: case HUMAN_CASTSTUN_STAFF: case HUMAN_CASTCRUMBLEUNDEAD: case HUMAN_CASTCRUMBLEUNDEAD_STAFF:
-            case HUMAN_CASTING_TELE_BLOCK: case HUMAN_CASTING_TELE_BLOCK_STAFF:
-            case HUMAN_CASTIBANBLAST: case HUMAN_CASTENTANGLE: case HUMAN_CASTENTANGLE_STAFF:
-            case TFA_HUMAN_ZORYA_TOME_ATTACK: case TFA_HUMAN_ZORYA_TOME_ATTACK_FEMALE:
-            case TFA_HUMAN_ZORYA_TOME_SPECIAL_ATTACK: case TFA_HUMAN_ZORYA_TOME_SPECIAL_ATTACK_FEMALE:
-                return RetroProjectile.MAGE;
-            case HUMAN_BOW: case HUMAN_CROSSBOW: case HUMAN_THROW:
-            case XBOWS_HUMAN_FIRE_AND_RELOAD: case XBOWS_HUMAN_FIRE_AND_RELOAD_PVN:
-            case BARROWS_REPEATING_CROSSBOW_FIRE:
-            case TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT: case TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT_PVN:
-            case TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_RIGHT: case TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_RIGHT_PVN:
-            case HUMAN_WEAPON_BOW_VENATOR01_SHOOT: case HUMAN_WEAPON_BOW_SCORCHED_01_SPEC:
-            case HUMAN_ATLATL_ATTACK_RANGED_01:
-            case HUMAN_THROW_DART1: case HUMAN_THROW_DART2: case II_HUMAN_DART_THROW:
-            case HUMAN_DRAGON_KNIFE: case HUMAN_DRAGON_KNIFE_P:
-            case HUMAN_SPECIAL01_WEBWEAVER:
-            case HUMAN_GLAIVE_RALOS01_CHARGED_THROW: case HUMAN_GLAIVE_RALOS01_UNCHARGED_THROW:
-            case HUMAN_GLAIVE_RALOS01_CHARGED_SPECIAL: case HUMAN_GLAIVE_RALOS01_UNCHARGED_SPECIAL:
-            case SNAKEBOSS_BLOWPIPE_ATTACK:
-            case SNAKEBOSS_BLOWPIPE_ATTACK_ORNAMENT:
-            case DRYGORE_BLOWPIPE_ATTACK:
-            case CAMPHOR_BLOWPIPE_ATTACK:
-            case IRONWOOD_BLOWPIPE_ATTACK:
-            case ROSEWOOD_BLOWPIPE_ATTACK:
-            case ROSEWOOD_BLOWPIPE_SPECIAL_ATTACK: return RetroProjectile.RANGE;
-            default: return null;
-        }
+        if(CASTS.contains(animation)) return MAGE;
+        return SHOTS.contains(animation) ? RANGE : null;
     }
 
     public void tick(){
         int cycle = client.getGameCycle();
         if(!flights.isEmpty()) flights.entrySet().removeIf(entry -> {
             var p = entry.getKey();
-            // Keep the previous hit available when the bounce arrives after the native flight expires.
-            return trackedEnd(p) < cycle && (entry.getValue() != RetroProjectile.RANGE
-                || venatorRicochetId(p.getId()) == -1 || p.getEndCycle() + TICK < cycle);
+            int end = p.getEndCycle();
+            if(cycle <= end) return false;
+            var flight = entry.getValue();
+            flight.launch = null;
+            if(cycle > extendedEndCycle(end)) return true;
+            if(extensions.contains(p)) return false;
+            // A Venator bounce can still match the old style, but not its expired position.
+            if(flight.style != RANGE || venatorRicochetId(p.getId()) == -1) return true;
+            flight.start = flight.end = flight.position = null;
+            flight.started = false;
+            return false;
         });
-        if(!starts.isEmpty()) starts.keySet().removeIf(p -> trackedEnd(p) < cycle);
-        if(!endpoints.isEmpty()) endpoints.keySet().removeIf(p -> trackedEnd(p) < cycle);
-        if(!positions.isEmpty()) positions.keySet().removeIf(p -> trackedEnd(p) < cycle);
-        if(!launches.isEmpty()) launches.keySet().removeIf(p -> p.getEndCycle() < cycle);
         if(!extensions.isEmpty()) extensions.removeIf(p -> extendedEndCycle(p.getEndCycle()) < cycle);
         if(attack != null && cycle - attack.cycle > TICK) attack = null;
         if(lastCast != null && cycle - lastCast.cycle > TICK) lastCast = null;
@@ -188,42 +191,44 @@ public final class RetroProjectileTracker {
 
     public void clear(){
         flights.clear();
-        starts.clear();
-        endpoints.clear();
-        positions.clear();
-        launches.clear();
         extensions.clear();
         attack = lastCast = previous = null;
     }
 
-    public void observe(Projectile p, boolean ambiguous){
-        if(flights.containsKey(p)) return;
+    public RetroProjectile resolve(Projectile p){ return enabled() ? observe(p, false) : null; }
+
+    public RetroProjectile observe(Projectile p, boolean ambiguous){
+        var flight = flight(p);
+        if(!flight.resolved) classify(p, ambiguous, flight);
+        return RetroProjectile.enabled(flight.style, config);
+    }
+
+    private void classify(Projectile p, boolean ambiguous, Flight flight){
         Actor source = p.getSourceActor();
         int id = p.getId();
         var known = RetroProjectile.travel(id);
         RetroProjectile result = source instanceof Player ? known : null;
         if(isVenatorRicochet(p, id)){
-            result = RetroProjectile.RANGE;
+            result = RANGE;
             // The native hop starts at the previous target, so it needs no player launch offset.
-            starts.put(p, null);
+            flight.startAt(null);
         } else if(result == null && ((source == null && !ambiguous) || source instanceof Player)
-            && id != SpotanimID.CANNONBALL_TRAVEL && id != SpotanimID.TELEGRAB_TRAVEL
-            && id != SpotanimID.NEX_FINALE_ATTACK_PROJ){
-            Shot shot = match(p, (Player) source);
+            && id != CANNONBALL_TRAVEL && id != TELEGRAB_TRAVEL
+            && id != NEX_FINALE_ATTACK_PROJ){
+            Shot shot = match(p, (Player) source, flight.launch);
             // A manual spell can leave the previous weapon target selected.
-            if(shot == null && source == null && known == RetroProjectile.MAGE) shot = castAtOrigin(p);
-            if(shot != null){
-                result = known != null ? known : attackStyle(shot.animation);
-            }
+            if(shot == null && source == null && known == MAGE) shot = castAtOrigin(p, flight.launch);
+            if(shot != null) result = known != null ? known : attackStyle(shot.animation);
         }
         // Wait for launch before finalizing an unresolved queued shot.
         if(!ambiguous && result == null && p.getStartCycle() > client.getGameCycle()) return;
-        flights.put(p, result);
-        launches.remove(p);
+        flight.style = result;
+        flight.resolved = true;
+        flight.launch = null;
     }
 
     private boolean isVenatorRicochet(Projectile p, int id){
-        if((id != SpotanimID.LEAGUE_5_VENTATOR_PROJ && id != SpotanimID.NEX_FINALE_ATTACK_PROJ)
+        if((id != LEAGUE_5_VENTATOR_PROJ && id != NEX_FINALE_ATTACK_PROJ)
             || !(p.getTargetActor() instanceof NPC)
             || p.getEndCycle() - p.getStartCycle() != VENATOR_RICOCHET_CYCLES)
             return false;
@@ -233,7 +238,7 @@ public final class RetroProjectileTracker {
         // Captured hops start on the previous target's tile in the cycle that shot lands.
         for(var entry : flights.entrySet()){
             var previous = entry.getKey();
-            if(entry.getValue() == RetroProjectile.RANGE && previous.getEndCycle() == p.getStartCycle()
+            if(entry.getValue().style == RANGE && previous.getEndCycle() == p.getStartCycle()
                 && venatorRicochetId(previous.getId()) == id && origin.equals(previous.getTargetPoint()))
                 return true;
         }
@@ -242,29 +247,27 @@ public final class RetroProjectileTracker {
 
     private static int venatorRicochetId(int previousId){
         switch(previousId){
-            case SpotanimID.LEAGUE_5_VENTATOR_PROJ: return SpotanimID.LEAGUE_5_VENTATOR_PROJ;
-            case SpotanimID.ARROW_VENATOR01_TRAVEL01:
-            case SpotanimID.ARROW_VENATOR01_TRAVEL01_NOGLOW:
-            case SpotanimID.NEX_FINALE_ATTACK_PROJ: return SpotanimID.NEX_FINALE_ATTACK_PROJ;
+            case LEAGUE_5_VENTATOR_PROJ: return previousId;
+            case ARROW_VENATOR01_TRAVEL01:
+            case ARROW_VENATOR01_TRAVEL01_NOGLOW:
+            case NEX_FINALE_ATTACK_PROJ: return NEX_FINALE_ATTACK_PROJ;
             default: return -1;
         }
     }
 
-    private Shot castAtOrigin(Projectile p){
+    private Shot castAtOrigin(Projectile p, Shot launch){
         if(lastCast != null && lastCast.atOrigin(p)) return lastCast;
-        Shot launch = launches.get(p);
-        if(launch != null && launch.atOrigin(p) && attackStyle(launch.animation) == RetroProjectile.MAGE) return launch;
+        if(launch != null && launch.atOrigin(p) && attackStyle(launch.animation) == MAGE) return launch;
         var local = client.getLocalPlayer();
-        if(local == null || attackStyle(local.getAnimation()) != RetroProjectile.MAGE) return null;
+        if(local == null || attackStyle(local.getAnimation()) != MAGE) return null;
         var now = new Shot(local, client.getGameCycle());
         return now.atOrigin(p) ? now : null;
     }
 
-    private Shot match(Projectile p, Player source){
+    private Shot match(Projectile p, Player source, Shot launch){
         var local = client.getLocalPlayer();
         Player shooter = source == null ? local : source;
         if(shooter == null) return null;
-        Shot launch = launches.get(p);
         if(shooter == local && launch != null && launch.matches(p) && attackStyle(launch.animation) != null)
             return launch;
         var now = new Shot(shooter, client.getGameCycle());
@@ -273,11 +276,5 @@ public final class RetroProjectileTracker {
         if(launch != null && launch.matches(p)) return launch;
         if(attack != null && attack.matches(p)) return attack;
         return previous != null && previous.matches(p) ? previous : null;
-    }
-
-    public RetroProjectile resolve(Projectile p){
-        if(!enabled()) return null;
-        observe(p, false);
-        return RetroProjectile.enabled(flights.get(p), config);
     }
 }

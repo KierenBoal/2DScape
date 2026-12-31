@@ -2,7 +2,6 @@ package com.kierenboal.npcsnap.export;
 
 import com.kierenboal.npcsnap.targeting.HoverTargets;
 import com.kierenboal.npcsnap.targeting.ObjectObservation;
-import com.kierenboal.npcsnap.targeting.ObjectObservationBuilder;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.runelite.api.Client;
 import net.runelite.api.Constants;
@@ -46,13 +45,13 @@ public class BillboardObjectExportResolverTest
 			for (int y = 3; y <= 6; y++)
 			{
 				tiles[0][x][y] = tile;
-				assertSame(object, ObjectExportResolver.resolve(client, target(x, y)));
+				assertSame(object, target(x, y).resolve(client));
 			}
 		}
-		ObjectObservation observed = ObjectObservationBuilder.build(object);
+		ObjectObservation observed = ObjectObservation.build(object);
 		assertNotNull(observed);
 		assertEquals(1, observed.parts.size());
-		assertNull(ObjectExportResolver.resolve(client, target(1, 3)));
+		assertNull(target(1, 3).resolve(client));
 	}
 
 	@Test
@@ -64,8 +63,8 @@ public class BillboardObjectExportResolverTest
 			method("getRenderable", proxy(Renderable.class)), method("getRenderable2", proxy(Renderable.class)),
 			method("getXOffset", 256), method("getYOffset2", -256));
 		tiles[0][2][3] = proxy(Tile.class, method("getDecorativeObject", object));
-		assertSame(object, ObjectExportResolver.resolve(client, target(2, 3)));
-		ObjectObservation observed = ObjectObservationBuilder.build(object);
+		assertSame(object, target(2, 3).resolve(client));
+		ObjectObservation observed = ObjectObservation.build(object);
 		assertEquals(2, observed.parts.size());
 		assertEquals(4, observed.parts.get(0).localPoint.getSceneX());
 		assertEquals(1, observed.parts.get(1).localPoint.getSceneY());
@@ -78,12 +77,12 @@ public class BillboardObjectExportResolverTest
 			method("getLocalLocation", LocalPoint.fromScene(2, 3, view)),
 			method("getRenderable1", proxy(Renderable.class)), method("getRenderable2", proxy(Renderable.class)));
 		tiles[0][2][3] = proxy(Tile.class, method("getWallObject", wall));
-		assertSame(wall, ObjectExportResolver.resolve(client, target(2, 3)));
-		assertEquals(2, ObjectObservationBuilder.build(wall).parts.size());
+		assertSame(wall, target(2, 3).resolve(client));
+		assertEquals(2, ObjectObservation.build(wall).parts.size());
 		GroundObject ground = proxy(GroundObject.class, method("getId", OBJECT_ID), method("getWorldView", view),
 			method("getLocalLocation", LocalPoint.fromScene(2, 3, view)));
 		tiles[0][2][3] = proxy(Tile.class, method("getGroundObject", ground));
-		assertSame(ground, ObjectExportResolver.resolve(client, target(2, 3)));
+		assertSame(ground, target(2, 3).resolve(client));
 	}
 
 	@Test
@@ -98,11 +97,9 @@ public class BillboardObjectExportResolverTest
 			method("getSceneMaxLocation", new Point(5, 6)));
 		tiles[0][2][3] = proxy(Tile.class,
 			method("getGameObjects", new GameObject[] { elsewhere, otherWorld, otherPlane, correct }));
-		assertSame(correct, ObjectExportResolver.resolve(client, target(2, 3)));
-		assertNull(ObjectExportResolver.resolve(client,
-			new ObjectExportTarget(OBJECT_ID, 2, 3, 1, 0)));
-		assertNull(ObjectExportResolver.resolve(client,
-			new ObjectExportTarget(OBJECT_ID, 2, 3, WorldView.TOPLEVEL, 1)));
+		assertSame(correct, target(2, 3).resolve(client));
+		assertNull(new ObjectExportTarget(OBJECT_ID, 2, 3, 1, 0).resolve(client));
+		assertNull(new ObjectExportTarget(OBJECT_ID, 2, 3, WorldView.TOPLEVEL, 1).resolve(client));
 	}
 
 	@Test
@@ -117,9 +114,9 @@ public class BillboardObjectExportResolverTest
 		tiles[0][2][3] = proxy(Tile.class, method("getGameObjects", new GameObject[] { object }));
 		id.set(99);
 		x.set(8);
-		assertSame(object, ObjectExportResolver.resolve(client, snapshot));
+		assertSame(object, snapshot.resolve(client));
 		tiles[0][2][3] = null;
-		assertNull(ObjectExportResolver.resolve(client, snapshot));
+		assertNull(snapshot.resolve(client));
 	}
 
 	@Test
@@ -130,29 +127,28 @@ public class BillboardObjectExportResolverTest
 		ObjectComposition definition = proxy(ObjectComposition.class, method("getImpostorIds", new int[] { 4321 }),
 			method("getImpostor", proxy(ObjectComposition.class, method("getId", 4321))));
 		Client transformedClient = proxy(Client.class, method("getWorldView", view), method("getObjectDefinition", definition));
-		assertSame(object, ObjectExportResolver.resolve(transformedClient,
-			new ObjectExportTarget(4321, 2, 3, WorldView.TOPLEVEL, 0)));
+		assertSame(object, new ObjectExportTarget(4321, 2, 3, WorldView.TOPLEVEL, 0).resolve(transformedClient));
 	}
 
 	@Test
 	public void invalidCoordinatesAndMissingSceneReturnUnavailable()
 	{
-		assertNull(ObjectExportResolver.resolve(client, target(-1, 3)));
-		assertNull(ObjectExportResolver.resolve(client, target(2, 10)));
-		assertNull(ObjectExportResolver.resolve(proxy(Client.class), target(2, 3)));
-		assertNull(ObjectExportResolver.resolve(proxy(Client.class,
-			method("getWorldView", proxy(WorldView.class, method("getId", WorldView.TOPLEVEL)))), target(2, 3)));
+		assertNull(target(-1, 3).resolve(client));
+		assertNull(target(2, 10).resolve(client));
+		assertNull(target(2, 3).resolve(proxy(Client.class)));
+		assertNull(target(2, 3).resolve(proxy(Client.class,
+			method("getWorldView", proxy(WorldView.class, method("getId", WorldView.TOPLEVEL))))));
 	}
 
 	@Test
 	public void raggedSceneTilesReturnUnavailable()
 	{
 		tiles[0][2] = new Tile[1];
-		assertNull(ObjectExportResolver.resolve(client, target(2, 3)));
+		assertNull(target(2, 3).resolve(client));
 		tiles[0][2] = null;
-		assertNull(ObjectExportResolver.resolve(client, target(2, 3)));
+		assertNull(target(2, 3).resolve(client));
 		tiles[0] = null;
-		assertNull(ObjectExportResolver.resolve(client, target(2, 3)));
+		assertNull(target(2, 3).resolve(client));
 	}
 
 	@Test
@@ -182,7 +178,7 @@ public class BillboardObjectExportResolverTest
 			method("getIdentifier", transformedId), method("getWorldViewId", WorldView.TOPLEVEL),
 			method("getParam0", 2), method("getParam1", 3));
 		assertSame(elsewhere, HoverTargets.tileObject(game, entry));
-		assertSame(wall, ObjectExportResolver.resolve(game, ObjectExportTarget.snapshot(game, entry)));
+		assertSame(wall, ObjectExportTarget.snapshot(game, entry).resolve(game));
 	}
 
 	private static GameObject gameObject(WorldView view, int minX, int minY, int maxX, int maxY)

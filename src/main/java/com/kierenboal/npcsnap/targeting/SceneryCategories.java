@@ -131,8 +131,7 @@ public final class SceneryCategories {
         if(!disjoint(words, FARMING_WORDS)
             || words.contains("patch") && !disjoint(words, FARMING_PATCH_WORDS))
             return FARMING;
-        if(!disjoint(options, CHOP_OPTIONS) || !disjoint(words, TREE_WORDS))
-            return TREE;
+        if(!disjoint(options, CHOP_OPTIONS) || !disjoint(words, TREE_WORDS)) return TREE;
         if(options.contains("mine") || !disjoint(words, ROCK_WORDS)) return ROCK;
         if(!disjoint(words, PLANT_WORDS)) return PLANT;
         if(!disjoint(words, FIRE_WORDS)) return FIRE;

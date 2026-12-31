@@ -9,13 +9,13 @@ public class UpdateScheduler {
     public boolean usesTileObjectAnimationCadence(Iterable<RenderablePart> parts, boolean limited){
         if(!limited || parts == null) return false;
         for(var part : parts){
-            if(part != null && part.renderable instanceof DynamicObject
-                && ((DynamicObject) part.renderable).getAnimation() != null)
+            if(part != null && part.entity instanceof DynamicObject
+                && ((DynamicObject) part.entity).getAnimation() != null)
                 return true;
         }
         // Avoid fetching mutable models at all if an animation already sets the cadence.
         for(var part : parts){
-            var model = part == null ? null : RenderablePart.model(part.renderable);
+            var model = part == null ? null : RenderablePart.model(part.entity);
             if(model != null && model.getFaceTextures() != null) return true;
         }
         return false;
@@ -32,10 +32,10 @@ public class UpdateScheduler {
 
         boolean found = false;
         for(var part : parts){
-            if(part == null || part.renderable == null) continue;
+            if(part == null || part.entity == null) continue;
 
             found = true;
-            if(!hasCache.test(part.renderable)) return false;
+            if(!hasCache.test(part.entity)) return false;
         }
 
         return found;

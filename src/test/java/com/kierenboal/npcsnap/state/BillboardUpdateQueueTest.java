@@ -17,6 +17,27 @@ public class BillboardUpdateQueueTest
 	private final TargetKey second = key();
 
 	@Test
+	public void rescoringDiscardsPreviousFrameWorkButKeepsCadence()
+	{
+		queue.addFirst(first, 1);
+		UpdateState state = queue.get(first).state;
+		queue.prioritize((entry, index) ->
+		{
+			entry.snapshot = UpdateSnapshot.forDepth(20);
+			entry.plan = new FrameUpdatePlan(1, state, entry.snapshot, 10, 1, 1, false);
+		}, false);
+
+		queue.prioritize((entry, index) ->
+		{
+			assertSame(state, entry.state);
+			assertNull(entry.plan);
+			assertNull(entry.snapshot);
+			entry.snapshot = UpdateSnapshot.forDepth(30);
+		}, false);
+		assertEquals(30, queue.get(first).snapshot.depth, 0);
+	}
+
+	@Test
 	public void duplicateCandidatesKeepFirstPositionAndLastQuality()
 	{
 		queue.addFirst(first, 1);

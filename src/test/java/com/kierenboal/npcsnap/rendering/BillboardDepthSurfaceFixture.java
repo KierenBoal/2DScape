@@ -11,8 +11,10 @@ public final class BillboardDepthSurfaceFixture
 	public static DepthSurface verticalPlane(SceneProjection calculator, int localX, int localY,
 		double baseHeight, int modelHeight, Rectangle sourceBounds, Rectangle drawBounds)
 	{
+		java.util.Objects.requireNonNull(drawBounds);
+		java.util.Objects.requireNonNull(sourceBounds);
 		return new DepthSurface(calculator, localX, localY, baseHeight, Math.max(0, modelHeight),
-			modelHeight > 0, new Rectangle(sourceBounds), new Rectangle(drawBounds), null);
+			modelHeight > 0, null);
 	}
 
 	public static DepthSurface fromRequest(SceneProjection calculator, RenderRequest request,

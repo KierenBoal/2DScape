@@ -1,8 +1,8 @@
 package com.kierenboal.npcsnap.occlusion;
 
-import com.kierenboal.npcsnap.rendering.SpriteColors;
+import com.kierenboal.npcsnap.rendering.*;
 import java.util.Arrays;
-import com.kierenboal.npcsnap.rendering.ModelFaces;
+import static java.lang.Integer.MAX_VALUE;
 import net.runelite.api.Model;
 
 /** Owns one animated object's data before RuneLite reuses its shared model buffers. */
@@ -34,12 +34,12 @@ final class SceneryModelSnapshot {
         int[] colors3 = copy(model.getFaceColors3(), count, prior.colors3);
         short[] unlit = needsTint ? copy(model.getUnlitFaceColors(), count, prior.unlit) : null;
         short[] textures = copy(model.getFaceTextures(), count, prior.textures);
-        faces = new ModelFaces(count, geometry.faceIndices1, geometry.faceIndices2, geometry.faceIndices3,
+        faces = new ModelFaces(count, geometry.a, geometry.b, geometry.c,
             colors1, colors2, colors3, unlit, textures, transparencies, ModelFaces.captureTint(model));
         textureFaces = textures == null ? null : copy(model.getTextureFaces(), count, previous.textureFaces);
-        texIndices1 = textureFaces == null ? null : copy(model.getTexIndices1(), Integer.MAX_VALUE, previous.texIndices1);
-        texIndices2 = textureFaces == null ? null : copy(model.getTexIndices2(), Integer.MAX_VALUE, previous.texIndices2);
-        texIndices3 = textureFaces == null ? null : copy(model.getTexIndices3(), Integer.MAX_VALUE, previous.texIndices3);
+        texIndices1 = textureFaces == null ? null : copy(model.getTexIndices1(), MAX_VALUE, previous.texIndices1);
+        texIndices2 = textureFaces == null ? null : copy(model.getTexIndices2(), MAX_VALUE, previous.texIndices2);
+        texIndices3 = textureFaces == null ? null : copy(model.getTexIndices3(), MAX_VALUE, previous.texIndices3);
     }
 
     static SceneryModelSnapshot capture(Model model){ return capture(model, null); }
@@ -55,11 +55,16 @@ final class SceneryModelSnapshot {
             int transmittance = SpriteColors.faceTransmittance(face, transparencies, transparency);
             if(transmittance > 0 && transmittance < 255) return true;
         }
-        return alphaFaces < faces
-            && SpriteColors.faceTransmittance(alphaFaces, null, transparency) > 0;
+        return alphaFaces < faces && SpriteColors.faceTransmittance(alphaFaces, null, transparency) > 0;
     }
 
     // Copy only the active range. The previous array already belongs to the plugin.
+    static float[] copy(float[] vertices, int count, float[] previous){
+        if(vertices == null) return null;
+        return previous != null && Arrays.equals(vertices, 0, count, previous, 0, previous.length)
+            ? previous : Arrays.copyOf(vertices, count);
+    }
+
     static int[] copy(int[] values, int count, int[] previous){
         if(values == null) return null;
         int length = Math.min(values.length, count);

@@ -84,10 +84,10 @@ public class WorldViewLocationResolverTest
 	{
 		WorldView first = TestProxies.proxy(WorldView.class, method("getId", 7));
 		WorldView second = TestProxies.proxy(WorldView.class, method("getId", 7));
-		OccupiedTileKey key = OccupiedTileKey.of(first, new LocalPoint(128, 128), 0);
-		assertEquals(key, OccupiedTileKey.of(first, new LocalPoint(160, 160), 0));
-		org.junit.Assert.assertNotEquals(key, OccupiedTileKey.of(second, new LocalPoint(128, 128), 0));
-		org.junit.Assert.assertNotEquals(key, OccupiedTileKey.of(first, new LocalPoint(128, 128), 1));
+		TileKey key = TileKey.of(first, new LocalPoint(128, 128), 0);
+		assertEquals(key, TileKey.of(first, new LocalPoint(160, 160), 0));
+		org.junit.Assert.assertNotEquals(key, TileKey.of(second, new LocalPoint(128, 128), 0));
+		org.junit.Assert.assertNotEquals(key, TileKey.of(first, new LocalPoint(128, 128), 1));
 	}
 
 	@SuppressWarnings("unchecked")

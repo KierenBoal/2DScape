@@ -41,7 +41,7 @@ public class GroundItemOcclusionTest
 			{
 				double expected = calculator.cameraForwardDepthOnVerticalPlane(0, 0, row);
 				assertEquals(expected, surface.depthAtRow(4, row), 0.001d);
-				assertEquals(expected, surface.debugPointAt(0, row, 4, 4, row).depth, 0.001d);
+				assertEquals(expected, surface.depthAt(0, row, 4, 4, row), 0.001d);
 			}
 		}
 	}
