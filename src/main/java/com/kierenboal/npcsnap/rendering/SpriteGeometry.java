@@ -107,37 +107,30 @@ public class SpriteGeometry {
     }
 
     /**
-     * Returns the body bottom when a flying NPC has a separate shadow near model zero.
-     * Model Y increases downward.
+     * Model Y increases downward. Ignore unused vertices and hidden faces. A
+     * detached, flat footprint can be opaque, textured or translucent.
      */
-    public float airborneBodyBottom(Model model){
-        byte[] transparency = model.getFaceTransparencies();
-        if(transparency == null) return Float.NaN;
-        int[] a = model.getFaceIndices1(), b = model.getFaceIndices2(), c = model.getFaceIndices3();
-        int[] colors = model.getFaceColors3();
-        short[] textures = model.getFaceTextures();
-        float[] y = model.getVerticesY();
+    public float airborneBodyBottom(ModelFaces mesh, float[] y){
         float bodyBottom = Float.NEGATIVE_INFINITY;
-        float shadowTop = Float.POSITIVE_INFINITY;
-        int faces = model.getFaceCount();
-        for(int face=0; face<faces; face++){
-            if(SpriteColors.isInvisibleFace(face, colors, transparency)) continue;
-            float bottom = max(y[a[face]], max(y[b[face]], y[c[face]]));
-            if(bottom < -32){
+        float layerTop = Float.POSITIVE_INFINITY, layerBottom = Float.NEGATIVE_INFINITY;
+        for(int face=0; face<mesh.count; face++){
+            if(mesh.invisible(face)) continue;
+            float a = y[mesh.a[face]], b = y[mesh.b[face]], c = y[mesh.c[face]];
+            float bottom = max(a, max(b, c)), top = min(a, min(b, c));
+            if(top >= -32 && bottom <= 32 && bottom - top <= 8){
+                layerTop = min(layerTop, top);
+                layerBottom = max(layerBottom, bottom);
+            } else {
                 bodyBottom = max(bodyBottom, bottom);
-                continue;
+                if(bodyBottom >= 0) return Float.NaN;
             }
-            float top = min(y[a[face]], min(y[b[face]], y[c[face]]));
-            // Require a thin, translucent, untextured layer close to the ground.
-            // Feet or other solid geometry reaching the ground rule out a separate shadow.
-            if(top < -32 || bottom > 32 || bottom - top > 8
-                || face >= transparency.length || Byte.toUnsignedInt(transparency[face]) < 128
-                || (textures != null && face < textures.length && textures[face] != -1))
-                return Float.NaN;
-            shadowTop = min(shadowTop, top);
         }
-        return Float.isFinite(bodyBottom) && Float.isFinite(shadowTop) && shadowTop - bodyBottom >= 64
-            ? bodyBottom : Float.NaN;
+        // Connected feet close the gap. Require the entire layer to be thin
+        // and the empty space above it to exceed its thickness.
+        float thickness = layerBottom - layerTop;
+        if(!Float.isFinite(bodyBottom) || thickness > 8 || layerTop - bodyBottom <= max(8, 2 * thickness))
+            bodyBottom = max(bodyBottom, layerBottom);
+        return Float.isFinite(bodyBottom) && bodyBottom < 0 ? bodyBottom : Float.NaN;
     }
 
     /**

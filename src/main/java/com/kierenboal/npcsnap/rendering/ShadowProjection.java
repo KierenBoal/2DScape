@@ -8,6 +8,17 @@ import static java.lang.Math.*;
 
 @lombok.experimental.UtilityClass
 public class ShadowProjection {
+    /** Track the silhouette horizontally. Actor height comes from the floor
+     * so animated feet cannot move the shadow up and down. */
+    public CanvasPoint liveReceiver(SpriteShadowMask mask, DrawGeometry sprite,
+        CanvasPoint ground, Point flightPivot, boolean actor){
+        Point feet = sprite.canvasPoint(mask.centerU(), mask.feetV());
+        int x = feet.getX();
+        if(flightPivot != null) x += (int)round(ground.x) - flightPivot.getX();
+        int y = actor ? (int)round(ground.y) : feet.getY();
+        return new CanvasPoint(x, y + 1, ground.depth, 0, 0);
+    }
+
     /** Source mapping preserves the sprite projection, including its snapped view. */
     public DrawGeometry downward(SpriteShadowMask mask, DrawGeometry sprite,
         ShadowLighting lighting){

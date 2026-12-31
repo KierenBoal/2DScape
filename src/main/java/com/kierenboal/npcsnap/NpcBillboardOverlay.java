@@ -624,7 +624,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         int offsetX = origin != null && point != null ? point.getX() - origin.getX() : 0;
         int offsetZ = origin != null && point != null ? point.getY() - origin.getY() : 0;
         vertices.transform(model, vertexCount, yaw, pitch, offsetX, offsetZ);
-        var faces = buildFaces(request, vertices, -1L, Float.NaN);
+        var faces = buildFaces(request, vertices, -1L, Float.NaN, new ModelFaces(request.model));
         if(faces == null) return null;
 
         double quality = renderQualityScale();
@@ -1195,10 +1195,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         if(!isUsableSourceBounds(sourceBounds)) return null;
 
         var bounds = expandedBounds(sourceBounds, style().padding());
-        if(request.renderable instanceof NPC){
-            float bodyBottom = airborneBodyBottom(model);
-            if(Float.isFinite(bodyBottom)) lowestY = bodyBottom;
-        }
+        // Queued actors only need a sort estimate. Inspect faces once the
+        // capture budget admits this model, then reuse its cached pivot.
         return buildDrawGeometry(request, request.renderable, bounds, bounds, lowestY, request.relativePitch);
     }
 
@@ -1936,20 +1934,19 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
 
     // Exports resolve the current texture time at each attempt. Live captures
     // reuse the time supplied by the frame for both attempts and the cache key.
-    private BuiltFaces buildFaces(RenderRequest request, SpriteVertices vertices, long now, float bodyBottom){
-        var built = buildFaces(request, vertices, now, true, bodyBottom);
-        if(built == null) built = buildFaces(request, vertices, now, false, bodyBottom);
+    private BuiltFaces buildFaces(RenderRequest request, SpriteVertices vertices, long now, float bodyBottom, ModelFaces mesh){
+        var built = buildFaces(request, vertices, now, true, bodyBottom, mesh);
+        if(built == null) built = buildFaces(request, vertices, now, false, bodyBottom, mesh);
         return built != null && isUsableSourceBounds(built.bounds) ? built : null;
     }
 
     private BuiltFaces buildFaces(RenderRequest request, SpriteVertices vertices, long now,
-        boolean cullBackFaces, float bodyBottom){
+        boolean cullBackFaces, float bodyBottom, ModelFaces mesh){
         now = now < 0L ? System.currentTimeMillis() : now;
         var model = request.model;
         byte modelTransparency = model.getTransparency();
         if(modelTransparency == (byte)255) return null;
         float[] spriteX = vertices.x, spriteY = vertices.y, spriteDepth = vertices.depth;
-        var mesh = new ModelFaces(model);
         List<FaceDraw> faces = new ArrayList<>(mesh.count);
         float[] modelY = Float.isFinite(bodyBottom) ? model.getVerticesY() : null;
         int textureStateHash = 1;
@@ -2027,11 +2024,12 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         if(vertices <= 0 || plan == null || plan.isCompleted()) return drawCachedBillboard(request, cached, now, null);
 
         float lowestY = spriteVertices.transform(model, vertices, request.relativeYaw, request.relativePitch, 0,0);
-        float bodyBottom = entity instanceof NPC ? airborneBodyBottom(model) : Float.NaN;
+        var mesh = new ModelFaces(model);
+        float bodyBottom = entity instanceof NPC ? airborneBodyBottom(mesh, model.getVerticesY()) : Float.NaN;
         // Let the ground shadow renderer handle the shadow independently of the sprite.
         if(Float.isFinite(bodyBottom)) lowestY = bodyBottom;
 
-        var built = buildFaces(request, spriteVertices, now, bodyBottom);
+        var built = buildFaces(request, spriteVertices, now, bodyBottom, mesh);
         if(built == null) return drawCachedBillboard(request, cached, now, null);
         var sourceBounds = built.bounds;
 
@@ -2129,14 +2127,23 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         var request = draw.request;
         var actorGround = request.renderable instanceof Actor ? groundAnchor((Actor) request.renderable) : null;
         var mask = cached.shadow;
+        CanvasPoint ground = actorGround != null ? actorGround.canvas
+            : camera.projectCanvasPoint(request.localPoint, request.plane, request.verticalOffset);
+        if(ground == null) return null;
+        Point flightPivot = null;
+        if(actorGround != null && request.renderable instanceof NPC
+            && actorGround.localPoint.equals(request.localPoint)
+            && actorWorldHeight((NPC) request.renderable, request) + cached.lowestY < actorGround.height){
+            // Match the pivot used to place this held frame in either projection.
+            double pivotY = draw.geometry.projectedQuad == null
+                ? capturedFlightY(cached.lowestY, cached.key.relativePitch) : cached.lowestY;
+            flightPivot = draw.geometry.canvasPoint(-cached.bounds.x/(double)cached.bounds.width,
+                (pivotY - cached.bounds.y)/cached.bounds.height);
+        }
+        var receiver = ShadowProjection.liveReceiver(mask, draw.geometry, ground, flightPivot, actorGround != null);
         DrawGeometry geometry;
         if(lighting == ShadowLighting.DIRECTIONAL_DOWN){
-            CanvasPoint ground = actorGround != null ? actorGround.canvas
-                : camera.projectCanvasPoint(request.localPoint, request.plane, request.verticalOffset);
-            if(ground == null) return null;
-            geometry = actorGround != null
-                ? ShadowProjection.downward(mask, draw.geometry, lighting, ground)
-                : ShadowProjection.downward(mask, draw.geometry, lighting, ground.depth);
+            geometry = ShadowProjection.downward(mask, draw.geometry, lighting, receiver);
         } else {
             mask = mask.directionalCaster();
             if(mask == null) return null;
@@ -2148,7 +2155,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             double unit = cached.bounds.width/(double)cached.image.getWidth();
             geometry = ShadowProjection.ground(mask, draw.geometry, camera,
                 location.getX(), location.getY(), groundZ, unit, ActorWorldPlane.viewingBearing(client, location),
-                light, actorGround != null ? actorGround.canvas : null);
+                light, receiver);
         }
         return geometry != null && viewport.intersects(geometry.bounds)
             ? new RenderResult(geometry, mask.tinted(color), cached.bounds) : null;
@@ -2165,6 +2172,11 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         if(position == null) return ProjectileGeometry.drawBounds(camera, projectile, bounds, client.getScale());
         return projectedDrawBounds(bounds,
             camera.projectCanvasPoint(position.x, position.y, position.z), client.getScale());
+    }
+
+    private static double capturedFlightY(float lowestY, int capturedPitch){
+        int pitch = floorMod(capturedPitch, BILLBOARD_FULL_CIRCLE);
+        return lowestY * (Perspective.COSINE14[pitch] / 65536d);
     }
 
     DrawGeometry buildDrawGeometry(RenderRequest request, Renderable entity,
@@ -2227,8 +2239,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             if(flightGround != null){
                 // Locate the flight pivot in the held image, then translate the
                 // sprite without changing its scale or shear.
-                int pitch = floorMod(capturedPitch, BILLBOARD_FULL_CIRCLE);
-                double pivotY = lowestY*(Perspective.COSINE14[pitch] / 65536d);
+                double pivotY = capturedFlightY(lowestY, capturedPitch);
                 double scaleY = drawRect.height/(double)spriteBounds.height;
                 double scaleX = drawRect.width/(double)spriteBounds.width;
                 double flightX = drawRect.x - spriteBounds.x*scaleX - pivotY*scaleY*slope;

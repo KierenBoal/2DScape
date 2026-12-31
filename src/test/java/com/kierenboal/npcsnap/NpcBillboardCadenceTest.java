@@ -274,16 +274,22 @@ public class NpcBillboardCadenceTest
 	@Test
 	public void aCapturedFlyingNpcReachesItsGroundAnchorOverheadWithoutRecapturing()
 	{
-		assertFlyingNpcReachesGroundAnchor(false);
+		assertFlyingNpcReachesGroundAnchor(false, false, 160);
 	}
 
 	@Test
 	public void anEmbeddedGroundShadowDoesNotAnchorTheFlyingNpcSprite()
 	{
-		assertFlyingNpcReachesGroundAnchor(true);
+		assertFlyingNpcReachesGroundAnchor(true, false, 160);
 	}
 
-	private void assertFlyingNpcReachesGroundAnchor(boolean embeddedShadow)
+	@Test
+	public void opaqueFootprintWithSmallFlightGapReachesGroundOverhead()
+	{
+		assertFlyingNpcReachesGroundAnchor(true, true, 48);
+	}
+
+	private void assertFlyingNpcReachesGroundAnchor(boolean embeddedShadow, boolean opaqueShadow, int lift)
 	{
 		for (boolean worldPlane : new boolean[] {false, true})
 		{
@@ -291,8 +297,9 @@ public class NpcBillboardCadenceTest
 			f.improved = worldPlane;
 			f.snapRotation = true;
 			f.cameraZ = -1024;
-			f.modelLift = 160;
+			f.modelLift = lift;
 			f.embeddedShadow = embeddedShadow;
+			f.opaqueShadow = opaqueShadow;
 			f.pitch.set(2048);
 			int captures = f.frame(0);
 			assertTrue(captures > 0);
@@ -663,6 +670,7 @@ public class NpcBillboardCadenceTest
 		Integer cameraZ;
 		int modelLift;
 		boolean embeddedShadow;
+		boolean opaqueShadow;
 		boolean snapRotation;
 		boolean improved;
 		boolean actorModelAvailable = true;
@@ -713,7 +721,7 @@ public class NpcBillboardCadenceTest
 				methodSupplier("getFaceColors1", () -> embeddedShadow ? new int[] {color.get(), 0} : new int[] {color.get()}),
 				methodSupplier("getFaceColors2", () -> embeddedShadow ? new int[] {color.get(), 0} : new int[] {color.get()}),
 				methodSupplier("getFaceColors3", () -> embeddedShadow ? new int[] {color.get(), -1} : new int[] {color.get()}),
-				methodSupplier("getFaceTransparencies", () -> embeddedShadow ? new byte[] {0, (byte) 208} : null));
+				methodSupplier("getFaceTransparencies", () -> embeddedShadow && !opaqueShadow ? new byte[] {0, (byte) 208} : null));
 			Animation animation = proxy(Animation.class, methodSupplier("getId", identity::get), method("getNumFrames", 100));
 			// Suppliers defer references until the fixture's renderable has been assigned.
 			view = proxy(WorldView.class, method("getId", WorldView.TOPLEVEL), method("isTopLevel", true),

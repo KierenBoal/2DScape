@@ -13,6 +13,47 @@ import static org.junit.Assert.*;
 
 public class AirborneShadowTest
 {
+	@Test public void onlyDetachedFootprintsAreRemoved()
+	{
+		int[] colors = {1, 1, 1};
+		ModelFaces mesh = new ModelFaces(3, new int[]{0,3,6}, new int[]{1,4,7}, new int[]{2,5,8},
+			null, null, colors, null, new short[]{-1, 3, -1}, null, ModelFaces.UNTINTED);
+		float[] y = {-80,-40,-40, -6,-5,-6, -40,-40,0, 12};
+		// A solid leg reaching the floor rules out flight.
+		assertTrue(Float.isNaN(SpriteGeometry.airborneBodyBottom(mesh,y)));
+		colors[2] = -2;
+		// Hidden faces and unused vertices do not pin the body to the floor.
+		assertEquals(-40, SpriteGeometry.airborneBodyBottom(mesh,y), 0);
+		colors[1] = -2;
+		assertEquals(-40, SpriteGeometry.airborneBodyBottom(mesh,y), 0);
+	}
+
+	@Test public void actorShadowsFollowHorizontalAnimationAndGroundHeightWithOnePixelDrop()
+	{
+		CanvasPoint floor = new CanvasPoint(100.4,200.3,700,0,0);
+		for (int scale : new int[]{1,2,4})
+		{
+			for (int step = 0; step <= 1; step++)
+			{
+				BufferedImage frame = new BufferedImage(32,40,BufferedImage.TYPE_INT_ARGB);
+				for(int y=5;y<30+step;y++) for(int x=10+step;x<20+step;x++) frame.setRGB(x,y,0xffffffff);
+				SpriteShadowMask mask = mask(frame,SpriteShadowType.HARD);
+				DrawGeometry body = DrawGeometry.rectangular(new Rectangle(50+step,60+step,32*scale,40*scale));
+				CanvasPoint receiver = ShadowProjection.liveReceiver(mask,body,floor,null,true);
+				assertEquals(50+step+(15+step)*scale,receiver.x,0);
+				assertEquals(201,receiver.y,0);
+				assertEquals(floor.depth,receiver.depth,0);
+				Point pivot = body.canvasPoint(15d/32,30d/40);
+				CanvasPoint flying = ShadowProjection.liveReceiver(mask,body,floor,pivot,true);
+				assertEquals(100+step*scale,flying.x,0);
+				assertEquals(201,flying.y,0);
+				CanvasPoint moved = new CanvasPoint(100.4,201.3,700,0,0);
+				assertEquals(202,ShadowProjection.liveReceiver(mask,body,moved,null,true).y,0);
+				assertEquals(60+step+(30+step)*scale+1,ShadowProjection.liveReceiver(mask,body,floor,null,false).y,0);
+			}
+		}
+	}
+
 	private BufferedImage flyingSprite()
 	{
 		BufferedImage image=new BufferedImage(32,40,BufferedImage.TYPE_INT_ARGB);

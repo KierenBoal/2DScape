@@ -94,6 +94,7 @@ public class NpcSnapPlugin extends Plugin
     @Inject private OverlayManager overlayManager;
     @Inject private RetroItemOverlay retroItems;
     @Inject private EquipmentPreview equipmentPreview;
+    @Inject private DialoguePortraits portraits;
 
     @Inject private ScreenFade screenFade;
 
@@ -168,7 +169,7 @@ public class NpcSnapPlugin extends Plugin
 
     private List<Overlay> itemOverlays(){
         return List.of(retroItems.beforeTags, retroItems, retroItems.dragOverlay, retroItems.grid.before, retroItems.grid.after,
-            retroItems.bankTabOverlay, equipmentPreview);
+            retroItems.bankTabOverlay, equipmentPreview, portraits);
     }
 
     private void deactivateFeatures(){
@@ -185,6 +186,7 @@ public class NpcSnapPlugin extends Plugin
         cleanupStep("retro item icons", () -> {
             itemOverlays().forEach(overlayManager::remove);
             clientThread.invoke(equipmentPreview::clear);
+            clientThread.invoke(portraits::clear);
             clientThread.invoke(retroItems::clear);
         });
         cleanupStep("screen fade", () -> {
@@ -266,6 +268,7 @@ public class NpcSnapPlugin extends Plugin
         billboards.beginFrame();
         retroItems.beginFrame(billboards.getMetrics());
         equipmentPreview.prepare(billboards);
+        portraits.prepare();
         ensureCallbacks().beginFrame();
 
         if(client.getGameState() != LOGGED_IN){

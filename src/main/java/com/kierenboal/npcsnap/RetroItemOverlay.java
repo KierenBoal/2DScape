@@ -82,7 +82,7 @@ class RetroItemOverlay extends WidgetItemOverlay {
         showOnInventory();
         showOnInterfaces(InterfaceID.EQUIPMENT, InterfaceID.DEATHKEEP, InterfaceID.GE_PRICECHECKER,
             InterfaceID.SHOPMAIN, InterfaceID.SEED_VAULT, InterfaceID.WILDERNESS_LOOTINGBAG,
-            InterfaceID.HOSIDIUS_SEEDBOX);
+            InterfaceID.HOSIDIUS_SEEDBOX, InterfaceID.TRAIL_REWARDSCREEN);
         showOnBank();
         showOnEquipment();
     }

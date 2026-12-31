@@ -74,6 +74,9 @@ public interface NpcSnapConfig extends Config {
     @ConfigItem(keyName="applyToProjectiles", name="Apply to projectiles", description="Use sprites for arrows, spells, and other things flying through the air.", section=targetsSection, position=4)
     default boolean applyToProjectiles(){ return true; }
 
+    @ConfigItem(keyName="applyToChatheads", name="Apply to chatheads", description="Use 2D portraits for NPC and player dialogue.", section=targetsSection, position=5)
+    default boolean applyToChatheads(){ return true; }
+
     @ConfigItem(keyName="applyToTrees", name="Trees", description="Trees and their stumps. Needs Apply to world objects.", section=worldObjectsSection, position=0)
     default boolean applyToTrees(){ return true; }
 
