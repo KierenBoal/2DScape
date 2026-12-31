@@ -17,6 +17,8 @@ final class RetroItemSprite {
     private final boolean[] label;
     private final BitSet reducedRim, displayRim, reducedTag, displayTag;
     private final int[] probes, edges;
+    private BitSet stationeryMask;
+    long redrawFrame = -10;
     RetroItemSprite selected;
     private RetroItemSprite scaled;
     private int[] tagOutline;
@@ -26,8 +28,6 @@ final class RetroItemSprite {
     private int[] fillMask;
     private boolean selectedShape;
     private BufferedImage preview;
-    String paintResult;
-    int matched, visiblePixels;
 
     void setTagOutline(int[] pixels, int color){
         tagOutline = pixels;
@@ -147,11 +147,13 @@ final class RetroItemSprite {
         this.height = height;
         this.original = original;
         label = new boolean[original.length];
+        if(paper != null) stationeryMask = new BitSet(original.length);
         int[] artwork = original.clone();
         boolean hasBorder = false;
         for(int i=0; i<original.length; i++){
             if((original[i] & RGB) == 1) hasBorder = true;
             boolean stationery = paper != null && paper[i] != 0 && original[i] == paper[i];
+            if(stationery) stationeryMask.set(i);
             label[i] = stationery || (labelled != null && labelled[i] != original[i]);
             if(decoration(original[i]) || stationery) artwork[i] = 0;
         }
@@ -263,30 +265,53 @@ final class RetroItemSprite {
         return result;
     }
 
-    private RetroItemSprite(RetroItemSprite base, int[] selectedPixels){
+    boolean matchesArtwork(int[] pixels){ return Arrays.equals(original, pixels); }
+
+    // Counts belong to the client. Only the protected pixels and sampling locations change.
+    RetroItemSprite withQuantity(int[] labelled){
+        boolean[] mask = new boolean[original.length];
+        for(int i=0; i<mask.length; i++)
+            mask[i] = (stationeryMask != null && stationeryMask.get(i)) || (labelled != null && labelled[i] != original[i]);
+        return Arrays.equals(label, mask) ? this : new RetroItemSprite(this, mask, null);
+    }
+
+    private RetroItemSprite(RetroItemSprite base, boolean[] mask, int[] selectedPixels){
         width = base.width;
         height = base.height;
-        selectedShape = true;
-        original = selectedPixels.clone();
-        label = base.label;
+        selectedShape = selectedPixels != null;
+        original = selectedShape ? selectedPixels.clone() : base.original;
+        label = mask;
+        stationeryMask = base.stationeryMask;
+        redrawFrame = base.redrawFrame;
         reducedRim = base.reducedRim;
         displayRim = base.displayRim;
         reducedTag = base.reducedTag;
         displayTag = base.displayTag;
-        reduced = selectedRim(base.reduced, reducedTag);
-        display = base.display == base.reduced ? reduced : selectedRim(base.display, displayTag);
+        if(selectedShape){
+            reduced = selectedRim(base.reduced, reducedTag);
+            display = base.display == base.reduced ? reduced : selectedRim(base.display, displayTag);
+        } else {
+            reduced = base.reduced;
+            display = base.display;
+            nativeShape = base.nativeShape;
+            tagOutline = base.tagOutline;
+            tagColor = base.tagColor;
+            tagFill = base.tagFill;
+            fillMask = base.fillMask;
+        }
         probes = samples();
         background = backgroundSamples();
         edges = dragEdges();
     }
 
     RetroItemSprite selected(int[] pixels){
-        return new RetroItemSprite(this, pixels);
+        return new RetroItemSprite(this, label, pixels);
     }
 
     private RetroItemSprite(RetroItemSprite base, int width, int height){
         this.width = width;
         this.height = height;
+        redrawFrame = base.redrawFrame;
         selectedShape = base.selectedShape;
         original = new int[width*height];
         reduced = new int[original.length];
@@ -334,6 +359,16 @@ final class RetroItemSprite {
     // space is geometry, not black paint. Keep sparse cells from swelling thin shafts.
     static int[] reduce(int[] source, int width, int height, double quality, int bands, int lightBoost,
         boolean keepMask, RenderUpscale filter){
+        return reduce(source, width, height, quality, bands, lightBoost, keepMask, filter, null);
+    }
+
+    static int[] reducePortrait(int[] source, int width, int height, double quality, int bands, int lightBoost,
+        RenderUpscale filter, int[] backdrop){
+        return reduce(source, width, height, quality, bands, lightBoost, false, filter, backdrop);
+    }
+
+    private static int[] reduce(int[] source, int width, int height, double quality, int bands, int lightBoost,
+        boolean keepMask, RenderUpscale filter, int[] backdrop){
         int w = max(1, (int)round(width*quality/100));
         int h = max(1, (int)round(height*quality/100));
         int[] output = new int[source.length];
@@ -348,11 +383,14 @@ final class RetroItemSprite {
             // Match the sampler's pixel centres at non-integer scales.
             int left = (col*width+(w-1)/2)/w, right = ((col+1)*width+(w-1)/2)/w;
             int top = (row*height+(h-1)/2)/h, bottom = ((row+1)*height+(h-1)/2)/h;
-            int count = 0, weight = 0, color = 0;
+            int count = 0, weight = 0, color = 0, paper = 0;
             long red = 0, green = 0, blue = 0;
             for(int y=top; y<bottom; y++) for(int x=left; x<right; x++){
                 int pixel = source[y*width+x];
-                if(pixel == 0) continue;
+                if(pixel == 0){
+                    paper = y*width+x;
+                    continue;
+                }
                 // Native sprites store RGB, whereas the model rasterizer supplies straight ARGB.
                 color = (pixel >>> 24) == 0 ? pixel | 0xff000000 : pixel;
                 int alpha = color >>> 24;
@@ -364,6 +402,15 @@ final class RetroItemSprite {
                 count++;
             }
             if(count == 0) continue;
+            // Chat heads use whole cells for both colour and coverage. Paint
+            // away rejected native edge fragments with local parchment.
+            if(backdrop != null && count*2 < (right-left)*(bottom-top)){
+                for(int y=top; y<bottom; y++) for(int x=left; x<right; x++){
+                    int i = y*width+x;
+                    if(source[i] != 0) backdrop[i] = backdrop[paper];
+                }
+                continue;
+            }
             if(count > 1){
                 color = ((weight+count/2)/count) << 24 | channel(red, weight) << 16 |
                     channel(green, weight) << 8 | channel(blue, weight);
@@ -371,7 +418,7 @@ final class RetroItemSprite {
             if(lightBoost != 100) color = SpriteColors.applyLightBoost(color, lightBoost);
             color = NpcSnapColorBanding.snapTexturePixel(color, bands);
             if(grid != null) grid[row*w+col] = color;
-            boolean fill = !keepMask && count*3 >= (right-left)*(bottom-top)*2;
+            boolean fill = backdrop != null || (!keepMask && count*3 >= (right-left)*(bottom-top)*2);
             for(int y=top; y<bottom; y++) for(int x=left; x<right; x++){
                 int i = y*width+x;
                 if(fill || source[i] != 0) output[i] = color;
@@ -383,7 +430,7 @@ final class RetroItemSprite {
             for(int i=0; i<output.length; i++){
                 if(output[i] == 0) continue;
                 int sample = sampler.sample((i%width+.5)/scaleX, (i/width+.5)/scaleY);
-                if(sample != 0 || source[i] == 0) output[i] = sample;
+                if(sample != 0 || (backdrop == null && source[i] == 0)) output[i] = sample;
             }
         }
         return output;
@@ -517,8 +564,6 @@ final class RetroItemSprite {
             }
         }
         if(best <= 0 && !placeholder && !bankDrag) return false;
-        paintResult = placeholder ? "stationary placeholder" : "blended";
-        if(placeholder) matched = visiblePixels = 0;
         transparency = matchedTransparency;
         // Sample outside the source silhouette before replacing it. Reversing a
         // guessed blend leaves the old silhouette visible on zero-count slots.
@@ -538,9 +583,7 @@ final class RetroItemSprite {
             if(!bankDrag && needsSample(i, uncertainBlend, placeholder) && scratch[i] != Integer.MIN_VALUE){
                 pixel = scratch[i];
                 old = 0;
-                if(placeholder) matched++;
             }
-            if(placeholder && original[i] != 0) visiblePixels++;
             // Remove the old contribution and composite the replacement at the same opacity.
             int opacity = 256-transparency;
             int alpha = pixel >>> 24;
@@ -605,8 +648,6 @@ final class RetroItemSprite {
 
     void paint(int[] frame, int stride, Rectangle bounds, Rectangle clip, Paint mode, int[] scratch, TagSnapshot tag){
         if(probes.length == 0 || stride <= 0) return;
-        paintResult = "no match";
-        matched = visiblePixels = 0;
         int x = bounds.x, y = bounds.y;
         // The bank supplies a fixed origin. Searching nearby rows can shift a thin
         // slice, and the last visible row may contain only the replacement artwork.
@@ -640,10 +681,7 @@ final class RetroItemSprite {
                 if(((scratch[i]^original[i]) & RGB) != 0) changed++;
             }
             replace = (fixed || visible > 0) && changed*4 <= visible;
-            matched = visible-changed;
-            visiblePixels = visible;
         }
-        paintResult = replace ? (display == reduced ? "native pose" : "model") : "partial match";
         for(int row=0; row<height; row++){
             int py = y+row;
             if(py<0 || py>=frame.length/stride) continue;

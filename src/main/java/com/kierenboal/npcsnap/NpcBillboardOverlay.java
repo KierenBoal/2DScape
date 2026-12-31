@@ -69,7 +69,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
     final SceneryCategories filters;
     volatile boolean gpuScenery;
     final UpdateQueue updateQueue = new UpdateQueue();
-    final ClassificationDebug classification;
     @lombok.experimental.PackagePrivate final RetroProjectileTracker retroProjectiles;
     final Map<TargetKey, FrameUpdatePlan> plans = new HashMap<>();
     final Map<TargetKey, UpdateSnapshot> snapshots = new HashMap<>();
@@ -82,7 +81,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
     final OcclusionMask mask = new OcclusionMask();
     final SpriteVertices spriteVertices = new SpriteVertices();
     final SpriteFrameBuffer frameBuffer = new SpriteFrameBuffer(mask, this::depthSurface);
-    final OcclusionDebugSampler occlusionDebug = new OcclusionDebugSampler(mask, this::depthSurface);
     final Set<Renderable> casters = IdentitySets.create();
     final List<PreparedDraw> sortedCasters = new ArrayList<>();
     int selectionCycle = MIN_VALUE;
@@ -120,14 +118,13 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         this.camera = new SceneProjection(client);
         this.filters = new SceneryCategories(client);
         this.textureResolver = new TextureResolver(client);
-        this.collector = new WorldOcclusionCollector(client, config, camera, log, sceneVisibility, textureResolver);
+        this.collector = new WorldOcclusionCollector(client, config, camera, sceneVisibility, textureResolver);
         this.orientation = new SpriteOrientation(client, config);
         this.factory = new RenderRequestFactory(
             client, config, orientation);
         this.eligibility = new BillboardTargetEligibility(
             client, config, factory, this::projectedBounds,
             this::centerInFront, this::vertexInFront);
-        this.classification = new ClassificationDebug(client, config, log);
         this.retroProjectiles = new RetroProjectileTracker(client, config);
         this.factory.flightPosition = retroProjectiles::position;
         this.overheads = new ActorOverheadRenderer(client, config);
@@ -285,7 +282,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
 
     private void clearRenderQueue(){
         updateQueue.clear();
-        classification.clear();
         plans.clear();
         clearResizeChecks();
     }
@@ -393,7 +389,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             textureResolver.expire(now);
             collector.resetFrame();
             occlusionView = null;
-            occlusionDebug.clear();
             categories = SceneryCategories.enabled(config);
             sceneDraws.advanceFrame();
             suppressedTiles.advanceFrame();
@@ -789,9 +784,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
     private void prepareDraws(List<SpriteTarget> targets, List<PreparedDraw> draws){
         int cycle = client.getGameCycle();
         List<SpriteTarget> actors = new ArrayList<>();
-        if(config.adaptiveCrowdAnimation())
-            for(var target : targets)
-                if(target.renderable instanceof Actor) actors.add(target);
+        for(var target : targets)
+            if(target.renderable instanceof Actor) actors.add(target);
 
         List<SpriteTarget> ordinary;
         Map<Actor, Integer> distant = new IdentityHashMap<>();
@@ -1048,14 +1042,11 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
                         quality, renderEvidence, billboardedObjects);
                 }
             }
-            boolean debugLogging = collector.isDebugLoggingEnabled();
             try (Timer maskTimer = metrics.time("Prepare occlusion mask")){
-                mask.prepare(collector.occluders(), quality, collector.interest(), debugLogging);
+                mask.prepare(collector.occluders(), quality, collector.interest(), false);
             }
-            occlusionDebug.collect(draws, debugLogging);
-            collector.logDebugStats(mask, occlusionDebug.samples());
             boolean debugPixels = config.debugDrawBillboardOcclusionMask();
-            boolean proveOcclusion = !debugPixels && !debugLogging;
+            boolean proveOcclusion = !debugPixels;
             try (Timer timer = metrics.time("Composite billboards")){
                 frameBuffer.blitAll(draws, viewport.x, viewport.y, viewport.width, viewport.height, debugPixels, proveOcclusion);
             }
@@ -1469,7 +1460,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
                 // Use the completed scene draw order, with the local player on top.
                 leaders.put(tile, drawOrder.preferred(leaders.get(tile), actor, localPlayer));
             }
-            classification.logDecision(actor);
         }
 
         var actorsByTile = applyActorStacks(leaders, occupancy, actorTargets);
@@ -1484,7 +1474,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
             for(var spot : spots){
                 if(!wasDrawn(spot) || !eligibility.actorSpotAnimation(actor, spot, viewport)) continue;
                 candidates.add(SpriteTarget.forActorSpotAnim(spot, actor, camera.depth(spot, actor)));
-                classification.logDecision(spot, actor);
                 claimedEffects.add(EffectDedupKey.of(spot, actor));
                 if(tile != null && !shared.getOrDefault(tile, false)) claimedTiles.add(tile);
             }
@@ -1506,7 +1495,6 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
                 if(tile != null && claimedTiles.contains(tile)) continue;
                 candidates.add(SpriteTarget.forRenderable(TargetType.GRAPHICS_OBJECT, EFFECT,
                     graphic, camera.depth(graphic), point, graphic.getLevel()));
-                classification.logDecision(graphic);
             }
         }
 
@@ -1531,7 +1519,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
                 if(visibleViews != null && observed.tileObject.getWorldView() != null && !visibleViews.isVisible(observed.tileObject.getWorldView())) continue;
                 if(!eligibility.tileObject(playerPoint, observed, viewport)) continue;
 
-                var classifiedType = classification.resolveObservedTileObjectType(observed);
+                var classifiedType = ObjectClassifier.resolveObservedTileObjectType(observed);
                 if((classifiedType == EFFECT && effects)
                     || (classifiedType == OBJECT
                         && categories.contains(filters.categoryOf(observed.tileObject))))
@@ -1574,14 +1562,12 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
                 if(drawn && inWorld && !eligible && position != null)
                     visibility.suppressedRenderables.add(projectile);
             } else eligible = drawn && eligibility.projectile(playerPoint, projectile, viewport);
-            if(retro) retroProjectiles.trace(projectile, !drawn ? "awaiting scene" : eligible ? "eligible" : "culled");
             if(!eligible) continue;
 
             double depth = position == null ? camera.depth(projectile)
                 : camera.cameraDistance(position.x, position.y, position.z);
             candidates.add(SpriteTarget.forRenderable(TargetType.PROJECTILE, PROJECTILE,
                 projectile, depth, point, projectile.getFloor()));
-            classification.logDecision(projectile);
         }
     }
 
@@ -1678,7 +1664,7 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
         var observed = visibleObjects.get(object);
         if(observed == null) return null;
 
-        classification.resolveObservedTileObjectType(observed);
+        ObjectClassifier.resolveObservedTileObjectType(observed);
         return SpriteTarget.forTileObject(observed, camera.depth(observed));
     }
 
@@ -2011,11 +1997,8 @@ class NpcBillboardOverlay extends Overlay implements OverlayAccess {
                     cache.put(entity, cached);
                 }
                 if(plan != null && !plan.isCompleted()) plan.partSucceeded(entity);
-                var result = drawCachedBillboard(request, cached, now, null);
-                retroProjectiles.trace((Projectile) entity, result == null ? "star clipped" : star.name());
-                return result;
+                return drawCachedBillboard(request, cached, now, null);
             }
-            retroProjectiles.trace((Projectile) entity, "ordinary sprite");
             if(cached != null && (cached.image == RetroProjectile.RANGE.image || cached.image == RetroProjectile.MAGE.image))
                 cached = null;
         }

@@ -37,7 +37,7 @@ public class SceneMeshClippingTest
 		{
 			SceneProjection depth = new SceneProjection(client(gpu));
 			WorldOcclusionCollector collector = new WorldOcclusionCollector(client(gpu),
-				new NpcSnapConfig() {}, depth, org.slf4j.LoggerFactory.getLogger(getClass()), null, new TextureResolver(client(gpu)));
+				new NpcSnapConfig() {}, depth, null, new TextureResolver(client(gpu)));
 			for (double z : new double[] {-10, 49, 50, 79, 99, 100, 101, 200})
 			{
 				collector.resetFrame();
@@ -86,7 +86,7 @@ public class SceneMeshClippingTest
 		{
 			Client client = client(gpu);
 			WorldOcclusionCollector collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {},
-				new SceneProjection(client), org.slf4j.LoggerFactory.getLogger(getClass()), null, new TextureResolver(client));
+				new SceneProjection(client), null, new TextureResolver(client));
 			MaskFixture.addInterest(collector, viewport, viewport);
 			collector.addMeshTriangle(new double[] {-100, 0, 200}, new double[] {100, 0, 200},
 				new double[] {0, -100, 20}, "spray", 0, 0xFFFFFF, null, 0, null, cutout,
@@ -140,7 +140,7 @@ public class SceneMeshClippingTest
 			mask.refinedSampleTransmittance(mask.sampleX(146), 101, 240, row, null, null);
 			assertEquals(128, row[mask.sampleOffset(146)]);
 			assertEquals(255, row[mask.sampleOffset(148)]);
-			assertTrue(mask.drainDebugStats().endsWith("cutoutTexelTests=18"));
+			assertEquals(18, mask.cutoutTexelTests);
 		}
 	}
 
@@ -178,7 +178,7 @@ public class SceneMeshClippingTest
 	{
 		Client client = client(false);
 		WorldOcclusionCollector collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {},
-			new SceneProjection(client), org.slf4j.LoggerFactory.getLogger(getClass()), null, new TextureResolver(client));
+			new SceneProjection(client), null, new TextureResolver(client));
 		OcclusionMask mask = new OcclusionMask();
 		Rectangle viewport = new Rectangle(400, 400);
 		double[] a = {-100, 0, 200}, b = {100, 0, 200}, c = {0, -100, 200};
@@ -240,7 +240,7 @@ public class SceneMeshClippingTest
 	{
 		Client client = client(false);
 		WorldOcclusionCollector collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {},
-			new SceneProjection(client), org.slf4j.LoggerFactory.getLogger(getClass()), null, new TextureResolver(client));
+			new SceneProjection(client), null, new TextureResolver(client));
 		Rectangle viewport = new Rectangle(400, 400);
 		double[] a = {-100, 0, 200}, b = {100, 0, 200}, c = {0, -100, 200};
 		MaskFixture.addInterest(collector, viewport, viewport);

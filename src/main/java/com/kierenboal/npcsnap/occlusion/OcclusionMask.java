@@ -44,8 +44,7 @@ public final class OcclusionMask {
     private static final int MAX_PROOF_OPERATIONS_PER_LAYER = 4096;
     private static final int MAX_PROOF_OPERATIONS_PER_FRAME = 32768;
     int proofBudget, coveredCellCount;
-    long uniformCells, refinedPixels, candidateTests;
-    int cutoutTexelTests;
+    @lombok.experimental.PackagePrivate int cutoutTexelTests;
     @lombok.experimental.PackagePrivate int activeCells;
     @lombok.experimental.PackagePrivate long triangleCellTests, boundingBoxCells, stripCells;
 
@@ -457,7 +456,6 @@ public final class OcclusionMask {
         } else if(fullRegion[cell] && opaqueInFront(cell, depth, ignored, ground)){
             result = OCCLUDED;
         }
-        if(result != REFINE) uniformCells++;
         return result;
     }
 
@@ -481,11 +479,9 @@ public final class OcclusionMask {
     public int transmittanceAt(int x, int y, double depth, TileObject ignored, SupportingFootprint ground){
         int cell = index(x, y);
         if(cell < 0 || !isFinite(depth) || lower[cell] + occlusionDepthBias() >= depth) return 255;
-        refinedPixels++;
         int localY = sampleRow(y), bit = 1 << sampleOffset(x);
         int transmittance = 255;
         for(int ref=heads[cell]; ref != -1; ref = next[ref]){
-            candidateTests++;
             if(candidateNear[ref] + occlusionDepthBias() >= depth || (coverageBits(ref, localY) & bit) == 0)
                 continue;
             var occluder = candidate(ref);
@@ -572,7 +568,6 @@ public final class OcclusionMask {
         boolean anyOcclusion = false;
         float bias = occlusionDepthBias();
         for(int ref=heads[cell]; ref != -1 && unblocked != 0; ref = next[ref]){
-            candidateTests++;
             if(candidateNear[ref] + bias >= depth) continue;
             int covered = coverageBits(ref, localY) & unblocked;
             if(covered == 0) continue;
@@ -587,7 +582,6 @@ public final class OcclusionMask {
             }
             for(; covered != 0; covered &= covered-1){
                 int offset = numberOfTrailingZeros(covered);
-                refinedPixels++;
                 if(!inFront){
                     float value = o.coveredDepthAt(x + offset, y);
                     if(!Float.isFinite(value) || value + bias >= depth) continue;
@@ -671,13 +665,6 @@ public final class OcclusionMask {
     public int sampleStep(){ return step; }
     public int coveredCellCount(){ return coveredCellCount; }
     public float occlusionDepthBias(){ return max(8f, step*2f); }
-    // Read by the collector's existing throttled debug logger, after preceding frames blit.
-    public String drainDebugStats(){
-        String result = "candidates=" + references + " uniform=" + uniformCells
-            + " refinedPixels=" + refinedPixels + " candidateTests=" + candidateTests + " cutoutTexelTests=" + cutoutTexelTests;
-        uniformCells = refinedPixels = candidateTests = 0;
-        return result;
-    }
 
     static Shape filledFallbackShape(Shape shape){
         // SimplePolygon's rectangle intersection tests boundary crossings only.

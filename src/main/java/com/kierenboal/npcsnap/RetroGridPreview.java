@@ -33,8 +33,8 @@ final class RetroGridPreview {
             try(var ignored = items.time("Inventory grid")){
                 if(capture) prepare();
                 else if(canvas != null){
-                    int count = source.replace(canvas) + target.replace(canvas);
-                    items.gridResult(count);
+                    source.replace(canvas);
+                    target.replace(canvas);
                     canvas = null;
                 }
             }

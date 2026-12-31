@@ -93,6 +93,15 @@ public class NpcSnapDebug {
         }
     }
 
+    static void drawIconRedraw(Graphics2D graphics, Rectangle bounds, long built, long frame){
+        long age = frame - built;
+        if(age < 0 || age >= 3) return;
+        var color = graphics.getColor();
+        int width = 3 - (int)age;
+        drawDebugRect(graphics, bounds, width, width/2, -width, frameRedrawColor(Long.hashCode(built)));
+        graphics.setColor(color);
+    }
+
     private static void drawDebugRect(Graphics2D graphics, Rectangle bounds, int strokeWidth, int inset, int sizeChange, Color color){
         var stroke = graphics.getStroke();
         graphics.setStroke(new BasicStroke(strokeWidth));

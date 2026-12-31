@@ -113,18 +113,6 @@ public final class SceneVisibility {
         return callbacks;
     }
 
-    String describe(Scene scene){
-        var snapshot = snapshot(scene);
-        if(snapshot != null) return "min=" + snapshot.minLevel + ":current=" + snapshot.level
-            + ":max=" + snapshot.maxLevel + ":hiddenRoofIds=" + snapshot.hiddenRoofIds;
-        if(!enabled) return "unavailable:stopped";
-        var active = callbackReader.get();
-        if(active == null) return "unavailable:no-renderer-callbacks";
-        if(observer != null && active != observer) return "unavailable:callback-replaced";
-        if(observer == null) return "unavailable:observer-not-installed:" + gameStateReader.get();
-        return "unavailable:no-scene-callback";
-    }
-
     private void capture(Scene scene, Projection projection, int minLevel, int level, int maxLevel, Set<Integer> hidden){
         if(enabled) snapshots.put(scene, new Snapshot(projection, minLevel, level, maxLevel, hidden));
     }

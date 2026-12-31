@@ -41,6 +41,9 @@ class RetroItemOverlay extends WidgetItemOverlay {
     private final Map<Integer, ItemStackVariants> variants = new LinkedHashMap<>();
     private final Map<ArtworkKey, int[]> artwork = iconCache();
     private final Map<Key, RetroItemSprite> cache = iconCache();
+    private final Map<Key, Key> recent = iconCache();
+    private long frame;
+    private boolean showRedraws;
 
     private static <K, V> Map<K, V> iconCache(){
         return new LinkedHashMap<>(128, .75f, true){
@@ -66,8 +69,6 @@ class RetroItemOverlay extends WidgetItemOverlay {
     private Rectangle pressBounds;
     final Overlay dragOverlay = new DragOverlay();
     final RetroGridPreview grid = new RetroGridPreview(this);
-    private final Map<String, String> diagnostics = new LinkedHashMap<>();
-    private boolean tracing;
     final Overlay bankTabOverlay = new BankTabOverlay();
 
     final RetroTagCapture beforeTags;
@@ -90,9 +91,8 @@ class RetroItemOverlay extends WidgetItemOverlay {
     void clear(){
         beforeTags.clear();
         grid.clear();
-        diagnostics.clear();
-        tracing = false;
         cache.clear();
+        recent.clear();
         visibleBankSlots.clear();
         invalidateBankRows();
         vialView = null;
@@ -111,6 +111,8 @@ class RetroItemOverlay extends WidgetItemOverlay {
     // Only access client-owned models and sprites on the client thread, outside widget drawing.
     void beginFrame(RenderMetrics metrics){
         this.metrics = metrics;
+        frame++;
+        showRedraws = config.debugShowFrameRedraws();
         beforeTags.beginFrame();
         dragged = null;
         dragTag = null;
@@ -146,19 +148,7 @@ class RetroItemOverlay extends WidgetItemOverlay {
             classic = useClassic;
             filter = render;
         }
-        boolean debug = config.debugItemIcons() && log.isDebugEnabled();
-        if(debug && !tracing && client != null)
-            log.debug("[RetroItem] start rotation={} quality={} bands={} filter={} outline={} grid={} gpu={}",
-                rotation, quality, bands, filter, outline, grid.enabled, client.isGpu());
-        tracing = debug;
-        if(!tracing) diagnostics.clear();
         if(client != null) trackPress();
-        // Withdraw/deposit can change the stack or placeholder between frames.
-        // Queue the new key before drawing, within the normal icon build budget.
-        for(Widget slot : visibleBankSlots){
-            if(isBankItem(slot) && !slot.isHidden())
-                request(widgetKey(slot, slot.getItemId(), slot.getItemQuantity()));
-        }
         visibleBankSlots.clear();
         if(pending.isEmpty()) return;
         long start = System.nanoTime();
@@ -168,11 +158,18 @@ class RetroItemOverlay extends WidgetItemOverlay {
             Key key = requests.next();
             requests.remove();
             try {
-                RetroItemSprite sprite = build(key);
-                if(tracing) trace("build " + key, sprite == null ? "unavailable" : "cached");
+                RetroItemSprite sprite = reuse(key);
+                if(sprite == null){
+                    sprite = build(key);
+                    if(sprite != null && showRedraws) sprite.redrawFrame = frame;
+                }
                 if(sprite != null){
                     if(scratch.length < sprite.pixelCount()) scratch = new int[sprite.pixelCount()];
                     cache.put(key, sprite);
+                    if(key.quantity > 0){
+                        recent.put(key.family(-1), key);
+                        recent.put(key.family(knownVariant(key)), key);
+                    }
                 }
             } catch(RuntimeException ex){
                 log.debug("Could not prepare item icon {}", key.id, ex);
@@ -184,53 +181,16 @@ class RetroItemOverlay extends WidgetItemOverlay {
         pending.clear();
     }
 
-    private void trace(String key, String state){
-        if(diagnostics.size() >= 2048) diagnostics.clear();
-        String prior = diagnostics.put(key, state);
-        if(!state.equals(prior)) log.debug("[RetroItem] tick={} {} {} previous={}", client.getTickCount(), key, state, prior);
-    }
-
-    void traceClick(MenuEntry entry){
-        if(!tracing || entry == null) return;
-        Widget widget = entry.getWidget();
-        if(widget == null || widget.getItemId() < 0) return;
-        log.debug("[RetroItem] tick={} click={} type={} widget={}/{} id={} qty={} selected={}",
-            client.getTickCount(), entry.getOption(), entry.getType(), widget.getId(), widget.getIndex(),
-            widget.getItemId(), widget.getItemQuantity(), client.isWidgetSelected());
-        diagnostics.remove("widget " + widget.getId() + "/" + widget.getIndex());
-        traceDefinition(widget.getItemId());
-    }
-
-    void definitionLoaded(ItemComposition item){
-        if(tracing && diagnostics.containsKey("item " + item.getId()))
-            log.debug("[RetroItem] tick={} definition reloaded id={} instance={}", client.getTickCount(),
-                item.getId(), System.identityHashCode(item));
-    }
-
-    private void traceDefinition(int id){
-        var item = client.getItemDefinition(id);
-        trace("item " + id, "instance=" + System.identityHashCode(item) + " model=" + item.getInventoryModel()
-            + " angles=" + item.getXan2d() + "/" + item.getYan2d() + "/" + item.getZan2d()
-            + " colors=" + Arrays.hashCode(item.getColorToReplaceWith()) + " textures=" + Arrays.hashCode(item.getTextureToReplaceWith())
-            + " light=" + item.getAmbient() + "/" + item.getContrast() + " note=" + item.getNote()
-            + " placeholder=" + item.getPlaceholderTemplateId());
-    }
-
     Client client(){ return client; }
     Widget gridDrag(){ return rotation == null ? null : client.getDraggedWidget(); }
     InventoryGridConfig gridConfig(){ return configManager.getConfig(InventoryGridConfig.class); }
     BufferedImage gridImage(Widget item){ return itemManager.getImage(item.getItemId(), item.getItemQuantity(), false); }
     RetroItemSprite gridSprite(Widget item){ return request(widgetKey(item, item.getItemId(), item.getItemQuantity())); }
-    void gridResult(int count){ if(tracing) trace("grid", "preview slots replaced=" + count); }
 
     private void trackPress(){
         Widget pressed = client.getDraggedWidget();
         if(pressed == pressedWidget) return;
         pressedWidget = pressed;
-        if(tracing){
-            diagnostics.remove("grid");
-            trace("press", pressed == null ? "released" : "id=" + pressed.getItemId() + " slot=" + pressed.getIndex());
-        }
         pressMouse = pressed == null ? null : client.getMouseCanvasPosition();
         pressBounds = pressed == null ? null : pressed.getBounds();
     }
@@ -308,7 +268,7 @@ class RetroItemOverlay extends WidgetItemOverlay {
     boolean enabled(){ return rotation != null; }
 
     RetroItemSprite cachedSprite(WidgetItem item){
-        return cache.get(widgetKey(item.getWidget(), item.getId(), item.getQuantity()));
+        return lookup(widgetKey(item.getWidget(), item.getId(), item.getQuantity()), false);
     }
 
     @Override public void renderItemOverlay(Graphics2D graphics, int id, WidgetItem item){
@@ -328,18 +288,6 @@ class RetroItemOverlay extends WidgetItemOverlay {
         boolean bank = isBankItem(widget);
         if(bank) visibleBankSlots.add(widget);
         RetroItemSprite sprite = widgetSprite(widget, id, quantity);
-        String slot = null, state = null;
-        if(tracing){
-            traceDefinition(id);
-            slot = "widget " + widget.getId() + "/" + widget.getIndex();
-            state = "id=" + id + " qty=" + quantity + " border=" + widget.getBorderType() + " opacity="
-                + widget.getOpacity() + " mode=" + widget.getItemQuantityMode() + " bounds=" + bounds;
-            if(sprite == null) trace(slot, state + " cache miss");
-            else {
-                sprite.paintResult = "unmatched";
-                sprite.matched = sprite.visiblePixels = 0;
-            }
-        }
         if(sprite == null) return;
         int transparency = widget.getOpacity() & 255;
         boolean pressed = widget == client.getDraggedWidget();
@@ -353,7 +301,6 @@ class RetroItemOverlay extends WidgetItemOverlay {
             dragged = sprite;
             dragTag = tag;
             bankDrag = isBankItem(widget);
-            if(tracing) trace(slot, state + " drag moving=" + moving + " bankPress=" + bankPress);
             dragBounds = moving || !client.isDraggingWidget() ? bounds : movingBounds(widget);
             dragTransparency = transparency == 0 || (bankDrag && (moving || client.isDraggingWidget())) ? 128 : transparency;
             return;
@@ -378,8 +325,7 @@ class RetroItemOverlay extends WidgetItemOverlay {
                 clippedBank ? Paint.CLIPPED_BANK : Paint.NORMAL, scratch, tag);
         }
         if(tag != null) tag.finish(buffer.getPixels(), buffer.getWidth());
-        if(tracing) trace(slot, state + " result=" + sprite.paintResult + " matched=" + sprite.matched
-            + "/" + sprite.visiblePixels + " gpu=" + client.isGpu());
+        if(showRedraws) NpcSnapDebug.drawIconRedraw(graphics, bounds, sprite.redrawFrame, frame);
     }
 
     private Rectangle movingBounds(Widget widget){
@@ -461,11 +407,11 @@ class RetroItemOverlay extends WidgetItemOverlay {
         @Override public Dimension render(Graphics2D graphics){
             if(rotation == null) return null;
             try(var ignored = time("Draw dragged icon")){
-                return drawDragged();
+                return drawDragged(graphics);
             }
         }
 
-        private Dimension drawDragged(){
+        private Dimension drawDragged(Graphics2D graphics){
             // The bank may omit the pressed child from its layer and draw it in a
             // later pass, even during the delay before a drag actually starts.
             if(dragged == null){
@@ -485,12 +431,12 @@ class RetroItemOverlay extends WidgetItemOverlay {
                 if(buffer != null && !painted){
                     Widget pressed = client.getDraggedWidget();
                     if(pressed != null && !dragBounds.equals(pressed.getBounds()))
-                        painted = dragged.paintTranslucent(buffer.getPixels(), buffer.getWidth(), pressed.getBounds(),
+                        dragged.paintTranslucent(buffer.getPixels(), buffer.getWidth(), pressed.getBounds(),
                             null, scratch, client.isGpu(), dragTransparency, Blend.PRESSED, dragTag);
                 }
                 if(buffer != null && dragTag != null) dragTag.finish(buffer.getPixels(), buffer.getWidth());
+                if(showRedraws && painted) NpcSnapDebug.drawIconRedraw(graphics, dragBounds, dragged.redrawFrame, frame);
                 dragTag = null;
-                if(tracing) trace("drag", "painted=" + painted + " opacity=" + dragTransparency);
                 dragged = null;
             }
             return null;
@@ -530,10 +476,47 @@ class RetroItemOverlay extends WidgetItemOverlay {
         }
     }
 
-    RetroItemSprite request(Key key){
-        RetroItemSprite sprite = cache.get(key);
-        if(sprite == null && pending.size() < MAX_PENDING && !cache.containsKey(key)) pending.add(key);
-        return sprite;
+    // Widget draws can consult decoded thresholds, but must never load definitions.
+    private int knownVariant(Key key){
+        ItemStackVariants table = variants.get(key.id);
+        return table == null || key.quantity <= 1 ? key.id : table.artworkId(key.id, key.quantity);
+    }
+
+    private Key previous(Key key){
+        Key match = recent.get(key.family(knownVariant(key)));
+        return match != null && cache.containsKey(match) ? match : recent.get(key.family(-1));
+    }
+
+    RetroItemSprite request(Key key){ return lookup(key, true); }
+
+    private RetroItemSprite lookup(Key key, boolean queue){
+        RetroItemSprite exact = cache.get(key);
+        if(exact != null || cache.containsKey(key)) return exact;
+        if(queue && pending.size() < MAX_PENDING) pending.add(key);
+        return key.quantity > 0 ? cache.get(previous(key)) : null;
+    }
+
+    private static boolean showQuantity(Key key, ItemComposition item){
+        return key.quantityMode == ItemQuantityMode.ALWAYS ||
+            (key.quantityMode == ItemQuantityMode.STACKABLE && (item.isStackable() || key.quantity > 1));
+    }
+
+    private RetroItemSprite reuse(Key key){
+        if(key.quantity <= 0 || !recent.containsKey(key.family(-1))) return null;
+        ItemComposition item = client.getItemDefinition(key.id);
+        int variant = stackArtworkId(item, key.quantity);
+        Key prior = previous(key);
+        RetroItemSprite sprite = cache.get(prior);
+        if(sprite == null) return null;
+        int previousVariant = stackArtworkId(item, prior.quantity);
+        if(variant < 0 || previousVariant < 0 || item.getPlaceholderTemplateId() >= 0){
+            // Unknown definition format. Compare unlabelled artwork rather than guessing.
+            var nativeIcon = nativeSprite(key.id, key.quantity, key.border, ItemQuantityMode.NEVER);
+            if(nativeIcon == null || !sprite.matchesArtwork(nativeIcon.getPixels())) return null;
+        } else if(variant != previousVariant) return null;
+        if(!showQuantity(key, item)) return sprite.withQuantity(null);
+        var labelled = nativeSprite(key.id, key.quantity, key.border, key.quantityMode);
+        return labelled == null ? null : sprite.withQuantity(labelled.getPixels());
     }
 
     private SpritePixels nativeSprite(int id, int quantity, int border, int quantityMode){
@@ -547,10 +530,8 @@ class RetroItemOverlay extends WidgetItemOverlay {
         if(original == null) return null;
         int width = original.getWidth(), height = original.getHeight();
         int[] pixels = original.getPixels().clone();
-        if(tracing) trace("native " + key, "size=" + width + "x" + height + " pixelHash=" + Arrays.hashCode(pixels));
         int[] labelled = null, paper = null, model = null;
-        if(key.quantityMode == ItemQuantityMode.ALWAYS ||
-            (key.quantityMode == ItemQuantityMode.STACKABLE && (item.isStackable() || key.quantity > 1))){
+        if(showQuantity(key, item)){
             var withText = nativeSprite(key.id, key.quantity, key.border, key.quantityMode);
             if(withText == null) return null;
             labelled = withText.getPixels().clone();
@@ -660,5 +641,7 @@ class RetroItemOverlay extends WidgetItemOverlay {
     @lombok.Value
     static class Key {
         int id, quantity, border, quantityMode;
+
+        Key family(int variant){ return new Key(id, variant, border, quantityMode); }
     }
 }

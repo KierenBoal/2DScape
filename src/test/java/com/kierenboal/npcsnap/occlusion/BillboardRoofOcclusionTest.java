@@ -175,30 +175,6 @@ public class BillboardRoofOcclusionTest
 		assertNotSame(changed, f.collector.observeScenery(wall));
 	}
 
-	@Test
-	public void sceneryDebugSettingIsReadOncePerFrame()
-	{
-		AtomicInteger configReads = new AtomicInteger();
-		Fixture f = new Fixture(false, .5f, new NpcSnapConfig()
-		{
-			@Override
-			public boolean debugLogBillboardOcclusion()
-			{
-				return configReads.incrementAndGet() == 2;
-			}
-		});
-
-		f.collect(Set.of(), 3);
-		f.collector.logDebugStats(f.mask, List.of());
-		assertFalse(f.collector.isDebugLoggingEnabled());
-		assertEquals(1, configReads.get());
-
-		f.collect(Set.of(), 3);
-		assertTrue(f.collector.isDebugLoggingEnabled());
-		f.collector.logDebugStats(f.mask, List.of());
-		assertEquals(2, configReads.get());
-	}
-
 	static final class Fixture
 	{
 		final Tile[][][] tiles = new Tile[4][104][104];
@@ -242,7 +218,7 @@ public class BillboardRoofOcclusionTest
 			camera = new SceneProjection(client);
 			camera.beginRender();
 			collector = new WorldOcclusionCollector(client, config, camera,
-				org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(client));
+				visibility, new TextureResolver(client));
 			roofs[0][44][48] = 42;
 			SceneTileModel model = modelled ? proxy(SceneTileModel.class,
 				method("getVertexX", new int[] {512, 640, 640, 512}),

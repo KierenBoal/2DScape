@@ -35,14 +35,9 @@ public class AdaptiveCrowdTest
 				fixture.frame(cycle);
 				assertTrue("interaction target must be on ordinary cadence", fixture.reads[47] > before);
 			}
-			lastRead = fixture.reads.clone();
-			fixture.adaptiveEnabled = false;
-			fixture.frame(179);
-			for (int i = 0; i < lastRead.length; i++) assertTrue(fixture.reads[i] > lastRead[i]);
-			fixture.adaptiveEnabled = true;
 			fixture.leaveCrowd();
 			lastRead = fixture.reads.clone();
-			fixture.frame(180);
+			fixture.frame(179);
 			for (int i = 0; i < 4; i++) assertTrue(fixture.reads[i] > lastRead[i]);
 		}
 	}

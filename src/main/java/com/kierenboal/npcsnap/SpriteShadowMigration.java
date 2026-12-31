@@ -11,6 +11,12 @@ final class SpriteShadowMigration {
     }
 
     static void migrate(Function<String, String> read, BiConsumer<String, String> write, Consumer<String> remove){
+        // Record the check even for new profiles so a later choice of 32 sticks.
+        if(read.apply("shadowLimitMigrated") == null){
+            if("32".equals(read.apply("maxShadows"))) write.accept("maxShadows", "64");
+            write.accept("shadowLimitMigrated", "true");
+        }
+
         String lighting = read.apply("shadowLighting");
         if("GLOBAL_POINT".equals(lighting) || "PLAYER_LANTERN".equals(lighting) || "CAMERA_DIRECTIONAL".equals(lighting))
             write.accept("shadowLighting", ShadowLighting.WORLD_DIRECTIONAL.name());

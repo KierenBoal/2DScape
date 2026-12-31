@@ -284,7 +284,7 @@ public class AnimatedSceneryOcclusionTest
 			});
 			visibility = new SceneVisibility(callbacks::get, callbacks::set);
 			collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {}, new SceneProjection(client),
-				org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(client));
+				visibility, new TextureResolver(client));
 		}
 
 		Model setModel(int center, int transparency)

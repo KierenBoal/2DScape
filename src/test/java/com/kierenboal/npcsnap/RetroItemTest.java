@@ -67,7 +67,6 @@ public class RetroItemTest {
             graphics.dispose();
             int[] frame = image.getRGB(0, 0, 3, 3, null, 0, 3);
             paintTagged(icon, before, frame, SLOT);
-            assertEquals("model", icon.paintResult);
             int[] plain = NATIVE.clone();
             paintTagged(icon, plain.clone(), plain, SLOT);
             assertNotEquals(plain[3], frame[3]);
@@ -150,6 +149,7 @@ public class RetroItemTest {
             TestProxies.method("getItemId", ItemID.COINS), TestProxies.method("getItemQuantity", 500),
             TestProxies.method("getItemQuantityMode", ItemQuantityMode.ALWAYS), TestProxies.method("getBorderType", 1));
         var config = new NpcSnapConfig(){
+            @Override public boolean retroItemIcons(){ return false; }
             @Override public ExportUpscale exportUpscale(){ return ExportUpscale.X4; }
         };
         var overlay = new RetroItemOverlay(client, config, new RetroTagCapture());
@@ -339,7 +339,6 @@ public class RetroItemTest {
             }
             if(opacity > 0) icon.setTagFill(opacity << 24 | purple & 0xffffff);
             paintTagged(icon, Arrays.stream(pixels).map(p -> p == 0 ? BG : p).toArray(), frame, LARGE);
-            assertEquals("native pose", icon.paintResult);
             for(int i=0; i<frame.length; i++){
                 assertEquals(tag[i] != 0, frame[i] == purple);
                 assertEquals(pixels[i] != 0, frame[i] != BG);
@@ -499,8 +498,6 @@ public class RetroItemTest {
         assertEquals(0xffffff00, frame[0]);
         assertEquals(0xff484038, frame[23]);
         assertEquals(0xff484038, frame[7]);
-        assertEquals(icon.visiblePixels, icon.matched);
-        assertTrue(icon.matched > 0);
         assertEquals((56*120 + (icon.exportImage().getRGB(1, 2) & 255)*136)/256, frame[11] & 255);
     }
 
@@ -628,7 +625,6 @@ public class RetroItemTest {
             else frame[i] = 0xff000000 | com.kierenboal.npcsnap.rendering.SpriteColors.mixRgb(color, OUTLINED[i], 128);
         }
         paintTagged(icon, Arrays.stream(OUTLINED).map(p -> p == 0 ? BG : p).toArray(), frame, LARGE);
-        assertEquals("model", icon.paintResult);
         assertEquals(color, frame[2]);
         assertEquals(0xff000000, frame[7]);
         assertEquals(0xff000000, frame[10]);
@@ -665,7 +661,7 @@ public class RetroItemTest {
     @Test public void retroInventoryDefaults(){
         var config = new NpcSnapConfig(){};
         assertEquals(Color.BLACK, config.retroItemOutline());
-        assertFalse(config.retroItemIcons());
+        assertTrue(config.retroItemIcons());
         assertEquals(100, config.retroItemQuality(), 0);
         assertEquals(8, config.retroItemBands());
         assertEquals(ADAPTIVE, config.retroItemRotation());
@@ -835,6 +831,77 @@ public class RetroItemTest {
         assertEquals(RED, frame[7]);
     }
 
+    @Test public void iconRedrawBorderFadesAndRestoresDrawingState(){
+        var image = new BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB);
+        var graphics = image.createGraphics();
+        try {
+            var bounds = new Rectangle(2, 2, 16, 16);
+            graphics.setColor(Color.WHITE);
+            var stroke = graphics.getStroke();
+            NpcSnapDebug.drawIconRedraw(graphics, bounds, 10, 13);
+            assertEquals(0, image.getRGB(2, 8));
+            NpcSnapDebug.drawIconRedraw(graphics, bounds, 10, 10);
+            assertNotEquals(0, image.getRGB(2, 8));
+            assertEquals(0, image.getRGB(8, 8));
+            assertEquals(Color.WHITE, graphics.getColor());
+            assertEquals(stroke, graphics.getStroke());
+        } finally {
+            graphics.dispose();
+        }
+    }
+
+    @Test public void quantityChangesReuseArtUntilTheNextStackThreshold(){
+        var item = TestProxies.proxy(net.runelite.api.ItemComposition.class,
+            TestProxies.method("getId", ItemID.COINS), TestProxies.method("getPlaceholderTemplateId", -1));
+        var index = TestProxies.proxy(net.runelite.api.IndexDataBase.class,
+            TestProxies.method("loadData", new byte[]{100, 0, 2, 0, 5, 0}));
+        var client = TestProxies.proxy(net.runelite.api.Client.class,
+            TestProxies.method("getItemDefinition", item), TestProxies.method("getIndexConfig", index));
+        var config = new NpcSnapConfig(){
+            @Override public boolean debugShowFrameRedraws(){ return true; }
+        };
+        var overlay = new RetroItemOverlay(client, config, new RetroTagCapture()){
+            int builds;
+            @Override RetroItemSprite build(Key key){ builds++; return sprite(null); }
+        };
+        var metrics = new com.kierenboal.npcsnap.state.RenderMetrics();
+        var three = new RetroItemOverlay.Key(ItemID.COINS, 3, 1, ItemQuantityMode.NEVER);
+        var four = new RetroItemOverlay.Key(ItemID.COINS, 4, 1, ItemQuantityMode.NEVER);
+        var five = new RetroItemOverlay.Key(ItemID.COINS, 5, 1, ItemQuantityMode.NEVER);
+        overlay.beginFrame(metrics);
+        assertNull(overlay.request(three));
+        overlay.beginFrame(metrics);
+        var icon = overlay.request(three);
+        assertEquals(2, icon.redrawFrame);
+        assertSame(icon, overlay.request(four));
+        overlay.beginFrame(metrics);
+        assertSame(icon, overlay.request(four));
+        assertEquals(1, overlay.builds);
+        assertSame(icon, overlay.request(five));
+        overlay.beginFrame(metrics);
+        var larger = overlay.request(five);
+        assertNotSame(icon, larger);
+        assertEquals(4, larger.redrawFrame);
+        assertEquals(2, overlay.builds);
+        assertNull(overlay.request(new RetroItemOverlay.Key(ItemID.COINS, 0, 1, ItemQuantityMode.NEVER)));
+        assertNull(overlay.request(new RetroItemOverlay.Key(ItemID.COINS, 6, 0, ItemQuantityMode.NEVER)));
+    }
+
+    @Test public void reusingArtworkProtectsTheNewDigitsAndNotePaper(){
+        int[] digits = NATIVE.clone(), paper = new int[9];
+        paper[7] = RED;
+        var icon = new RetroItemSprite(3, 3, NATIVE, null, paper, null, 33, 16, 100, Color.BLACK, NEAREST_NEIGHBOR);
+        digits[1] = 0xffff00;
+        var updated = icon.withQuantity(digits);
+        assertSame(updated, updated.withQuantity(digits));
+        int[] frame = frame();
+        frame[1] = digits[1];
+        updated.paint(frame, 3, SLOT, null, Paint.PARTIAL, new int[9]);
+        assertEquals(digits[1], frame[1]);
+        assertEquals(RED, frame[7]);
+        assertNotEquals(BLUE, frame[4]);
+    }
+
     @Test public void cacheSeparatesQuantitiesAndClearsOnSettingsChangeOrShutdown(){
         var config = new NpcSnapConfig(){
             int bands = 16;
@@ -887,7 +954,7 @@ public class RetroItemTest {
         assertNull(overlay.request(key));
         overlay.beginFrame(metrics);
         assertNotNull(overlay.request(key));
-        assertNull(overlay.request(new RetroItemOverlay.Key(ItemID.COINS, 100, 1, ItemQuantityMode.STACKABLE)));
+        assertSame(overlay.request(key), overlay.request(new RetroItemOverlay.Key(ItemID.COINS, 100, 1, ItemQuantityMode.STACKABLE)));
         config.bands = 8;
         overlay.beginFrame(metrics);
         assertNull(overlay.request(key));

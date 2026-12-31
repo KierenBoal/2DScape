@@ -161,7 +161,7 @@ public class BillboardedSceneryOcclusionTest
 			installObjects(first, second);
 			collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {},
 				new SceneProjection(client),
-				org.slf4j.LoggerFactory.getLogger(getClass()), null, new TextureResolver(client));
+				null, new TextureResolver(client));
 		}
 
 		private void installObjects(GameObject... objects)

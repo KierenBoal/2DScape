@@ -9,7 +9,6 @@ import net.runelite.api.gameval.*;
 
 import static net.runelite.api.gameval.AnimationID.*;
 
-@lombok.extern.slf4j.Slf4j
 @lombok.RequiredArgsConstructor
 public final class RetroProjectileTracker {
     private static final int TICK = Constants.GAME_TICK_LENGTH/Constants.CLIENT_TICK_LENGTH;
@@ -22,19 +21,10 @@ public final class RetroProjectileTracker {
     private final Map<Projectile, ProjectilePosition> starts = new IdentityHashMap<>();
     private final Map<Projectile, ProjectilePosition> endpoints = new IdentityHashMap<>();
     private final Map<Projectile, ProjectilePosition> positions = new IdentityHashMap<>();
-    private final Map<Projectile, Set<String>> traces = new IdentityHashMap<>();
     private final Set<Projectile> extensions = Collections.newSetFromMap(new IdentityHashMap<>());
     private Shot attack;
     private Shot lastCast;
     private Shot previous;
-    private int lastMagicXp = -1;
-    private int magicGain;
-
-    public void trace(Projectile p, String stage){
-        if(log.isDebugEnabled() && config.debugLogClassifications()
-            && traces.computeIfAbsent(p, ignored -> new HashSet<>()).add(stage))
-            log.debug("Retro projectile id={} start={} stage={}", p.getId(), p.getStartCycle(), stage);
-    }
 
     private static final class Shot {
         final WorldPoint origin;
@@ -188,18 +178,12 @@ public final class RetroProjectileTracker {
         if(!starts.isEmpty()) starts.keySet().removeIf(p -> trackedEnd(p) < cycle);
         if(!endpoints.isEmpty()) endpoints.keySet().removeIf(p -> trackedEnd(p) < cycle);
         if(!positions.isEmpty()) positions.keySet().removeIf(p -> trackedEnd(p) < cycle);
-        if(!traces.isEmpty()) traces.keySet().removeIf(p -> trackedEnd(p) < cycle);
         if(!launches.isEmpty()) launches.keySet().removeIf(p -> p.getEndCycle() < cycle);
         if(!extensions.isEmpty()) extensions.removeIf(p -> extendedEndCycle(p.getEndCycle()) < cycle);
         if(attack != null && cycle - attack.cycle > TICK) attack = null;
         if(lastCast != null && cycle - lastCast.cycle > TICK) lastCast = null;
         var local = client.getLocalPlayer();
         previous = local == null || !enabled() ? null : new Shot(local, cycle);
-        if(log.isDebugEnabled() && config.debugLogClassifications()){
-            int xp = client.getSkillExperience(Skill.MAGIC);
-            magicGain = lastMagicXp < 0 ? 0 : Math.max(0, xp - lastMagicXp);
-            lastMagicXp = xp;
-        } else lastMagicXp = -1;
     }
 
     public void clear(){
@@ -207,12 +191,9 @@ public final class RetroProjectileTracker {
         starts.clear();
         endpoints.clear();
         positions.clear();
-        traces.clear();
         launches.clear();
         extensions.clear();
         attack = lastCast = previous = null;
-        lastMagicXp = -1;
-        magicGain = 0;
     }
 
     public void observe(Projectile p, boolean ambiguous){
@@ -221,14 +202,11 @@ public final class RetroProjectileTracker {
         int id = p.getId();
         var known = RetroProjectile.travel(id);
         RetroProjectile result = source instanceof Player ? known : null;
-        String reason = source == null ? "unresolved source" : source instanceof Player ? "travel" : "non-player";
         if(isVenatorRicochet(p, id)){
             result = RetroProjectile.RANGE;
-            reason = "Venator ricochet";
             // The native hop starts at the previous target, so it needs no player launch offset.
             starts.put(p, null);
-        } else if(source == null && ambiguous) reason = "stacked source";
-        else if(result == null && (source == null || source instanceof Player)
+        } else if(result == null && ((source == null && !ambiguous) || source instanceof Player)
             && id != SpotanimID.CANNONBALL_TRAVEL && id != SpotanimID.TELEGRAB_TRAVEL
             && id != SpotanimID.NEX_FINALE_ATTACK_PROJ){
             Shot shot = match(p, (Player) source);
@@ -236,22 +214,12 @@ public final class RetroProjectileTracker {
             if(shot == null && source == null && known == RetroProjectile.MAGE) shot = castAtOrigin(p);
             if(shot != null){
                 result = known != null ? known : attackStyle(shot.animation);
-                reason = known != null ? "matched launch" : result != null ? "attack animation" : "unknown graphic";
             }
         }
         // Wait for launch before finalizing an unresolved queued shot.
         if(!ambiguous && result == null && p.getStartCycle() > client.getGameCycle()) return;
         flights.put(p, result);
         launches.remove(p);
-
-        if(log.isDebugEnabled() && config.debugLogClassifications()){
-            var local = client.getLocalPlayer();
-            log.debug("Retro projectile origin={} localTile={} start={} id={} source={} animation={} localAnimation={} category={} style={} magicXpDelta={} result={} reason={}",
-                p.getSourcePoint(), local == null ? null : local.getWorldLocation(), p.getStartCycle(), p.getId(), source == null ? "none" : source == local ? "local" : source instanceof Player ? "player" : "npc",
-                source == null ? -1 : source.getAnimation(), local == null ? -1 : local.getAnimation(),
-                client.getVarbitValue(VarbitID.COMBAT_WEAPON_CATEGORY), client.getVarpValue(VarPlayerID.COM_MODE),
-                magicGain, RetroProjectile.enabled(result, config), reason);
-        }
     }
 
     private boolean isVenatorRicochet(Projectile p, int id){

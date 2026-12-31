@@ -15,7 +15,6 @@ import java.util.*;
 import lombok.*;
 import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
-import org.slf4j.Logger;
 
 import static java.lang.Math.*;
 import static com.kierenboal.npcsnap.rendering.SceneProjection.*;
@@ -25,7 +24,6 @@ import static com.kierenboal.npcsnap.rendering.SceneProjection.*;
 public final class WorldOcclusionCollector {
     private static final float TERRAIN_OCCLUSION_DEPTH_BIAS = BillboardConstants.LOCAL_TILE_SIZE*2f;
     private static final double CAMERA_INSIDE_EPSILON = 1d;
-    private static final int DEBUG_OCCLUSION_SAMPLE_LIMIT = 8;
     private static final int MAX_SCENERY_OBSERVATIONS = 4096;
     private static final int MAX_MODEL_GEOMETRY_CACHE_SIZE = 4096, MAX_FALLBACK_SHAPE_CACHE_SIZE = 4096;
     private static final int MAX_REUSABLE_TRIANGLES = 16_384, MAX_REUSABLE_TILE_CANDIDATES = 4096;
@@ -39,7 +37,6 @@ public final class WorldOcclusionCollector {
     final Client client;
     final NpcSnapConfig config;
     final SceneProjection camera;
-    final Logger log;
     final SceneVisibility sceneVisibility;
     final TextureResolver textureResolver;
     final Map<Integer, TextureSample> frameTextures = new HashMap<>();
@@ -193,7 +190,6 @@ public final class WorldOcclusionCollector {
         float[] point = resolveGeometry(x, y, height);
         return point == null ? null : camera.localToCanvas(round(point[0]), round(point[2]), round(point[1]));
     }
-    String collectedVisibility = "not-collected";
     CameraProjectionState fallbackShapeCameraState;
     // Reused per renderable part: shared vertices are projected only once.
     double[][] cameraVertices = new double[0][3];
@@ -210,32 +206,21 @@ public final class WorldOcclusionCollector {
     SceneryPart[] parts = {new SceneryPart(), new SceneryPart()};
     // Eligible planes share the same camera corridor and candidate plane list.
     final Set<LocalPoint> tracedEndpoints = new HashSet<>();
-    int projectedVertices, cutoutUvFaces;
     final double[][] terrainCamera = new double[3][3];
     boolean[] projected = new boolean[0];
     boolean[] visibleFaces = new boolean[0];
     final IdentityHashMap<Renderable, SceneryModelSnapshot> capturedModels = new IdentityHashMap<>();
-    int tilesTested, tilesCulled, roofsHidden;
-    int objectsTested, objectsAccepted, objectsCulled;
-    int lastLogCycle = MIN_VALUE;
-    boolean logging;
-    final List<String> acceptedSamples = new ArrayList<>();
-    final List<String> rejectedSamples = new ArrayList<>();
 
     public void resetFrame(){
-        logging = config.debugLogBillboardOcclusion();
         snapshot = null;
         lastProjection = null;
         lastPoint = null;
         capturedModels.clear();
         frameTextures.clear();
-        collectedVisibility = "not-collected";
         releaseOccluders();
         clearInterest();
-        clearDebugStats();
     }
 
-    public boolean isDebugLoggingEnabled(){ return logging; }
 
     /** Release the triangles after the mask and compositor have finished reading them. */
     public void releaseOccluders(){
@@ -283,8 +268,6 @@ public final class WorldOcclusionCollector {
         if(tiles == null) return;
         nativeGpu = camera.nativeGpuRenderer();
         snapshot = sceneVisibility == null ? null : sceneVisibility.snapshot(scene);
-        if(logging)
-            collectedVisibility = sceneVisibility == null ? "unavailable" : sceneVisibility.describe(scene);
         if(scene != cachedTerrainScene){
             dropTrianglePool();
             nestedScenes.clear();
@@ -323,31 +306,6 @@ public final class WorldOcclusionCollector {
 
     /** Frame-local data, valid until the collector releases or resets the frame. */
     public List<OcclusionMask.Occluder> occluders(){ return surfaces; }
-
-    public void logDebugStats(OcclusionMask occlusionMask, List<String> depthSamples){
-        if(!logging) return;
-
-        int cycle = client.getGameCycle();
-        if(lastLogCycle != MIN_VALUE && cycle - lastLogCycle < 30) return;
-
-        lastLogCycle = cycle;
-        log.debug("Billboard adaptive occlusion {}", occlusionMask.drainDebugStats());
-        log.debug("Billboard renderer visibility {} roofSurfacesHidden={}", collectedVisibility, roofsHidden);
-        log.debug("Billboard projection {}", camera.projectionDebugState());
-        log.debug("Billboard occlusion quality={} terrainTiles={} terrainBroadPhaseRejected={} sceneryCandidates={} sceneryAccepted={} sceneryBroadPhaseRejected={} cells={} activeRegions={} projectedVertices={} cutoutUvFaces={} acceptedScenery={} rejectedScenery={} depthSamples={}",
-            OcclusionQuality.normalize(config.billboardOcclusionQuality()), tilesTested,
-            tilesCulled, objectsTested, objectsAccepted,
-            objectsCulled, occlusionMask.coveredCellCount(), interest.rectangles().size(),
-            projectedVertices, cutoutUvFaces, acceptedSamples, rejectedSamples, depthSamples);
-    }
-
-    private void clearDebugStats(){
-        projectedVertices = cutoutUvFaces = 0;
-        tilesTested = roofsHidden = tilesCulled = 0;
-        objectsTested = objectsAccepted = objectsCulled = 0;
-        acceptedSamples.clear();
-        rejectedSamples.clear();
-    }
 
     private void collectTerrainCorridorTiles(
         Tile[][][] tiles, RenderRequest target, int currentPlane, OcclusionQuality quality,
@@ -424,18 +382,11 @@ public final class WorldOcclusionCollector {
 
     private void collectTerrain(Scene scene, TileCandidate candidate, int plane, boolean upper){
         var tile = candidate.tile;
-        tilesTested++;
         var geometry = terrainGeometry(tile);
         // Level ground on this floor contributes no terrain triangles to the mask.
         if(geometry == null || !geometry.hasBounds || (!upper && geometry.minHeight == geometry.maxHeight)) return;
-        if(!collectionVisibility(scene, candidate, plane, false).accepted){
-            if(upper) roofsHidden++;
-            return;
-        }
-        if(geometry.triangles.size() >= 4 && !terrainBoundsVisible(geometry)){
-            tilesCulled++;
-            return;
-        }
+        if(!collectionVisibility(scene, candidate, plane, false).accepted) return;
+        if(geometry.triangles.size() >= 4 && !terrainBoundsVisible(geometry)) return;
         TerrainSurface surface = null;
         String source = null;
         for(var triangle : geometry.triangles){
@@ -444,7 +395,7 @@ public final class WorldOcclusionCollector {
                 Point location = tile.getSceneLocation();
                 if(location == null) return;
                 surface = new TerrainSurface(sceneView.getId(), tile.getPlane(), location.getX(), location.getY(), upper);
-                source = logging ? "terrain " + surface : terrainSource(tile.getPlane());
+                source = terrainSource(tile.getPlane());
             }
             addTerrainFace(triangle, surface, source);
         }
@@ -480,29 +431,18 @@ public final class WorldOcclusionCollector {
         // not just for its own pixels. Skip model and fallback hull checks alike.
         if(scenery.billboardedObjects.contains(tileObject)) return;
 
-        objectsTested++;
         boolean allowsFallback = nested() ? BoatOcclusionFilter.shouldCollect(tileObject.getId())
             : SceneryOcclusionFilter.isOccluder(tileObject);
-        if(!allowsFallback && !hasAdditionalGpuMesh(tileObject, nativeGpu && !nested())){
-            recordSample(rejectedSamples, tileObject, candidate, "filter");
-            return;
-        }
+        if(!allowsFallback && !hasAdditionalGpuMesh(tileObject, nativeGpu && !nested())) return;
 
         var observed = compatibility == null ? null : compatibility.observed(tileObject);
         if(observed == null) observed = observeScenery(tileObject);
-        if(observed == null || observed.parts.isEmpty()){
-            recordSample(rejectedSamples, tileObject, candidate, "without-parts");
-            return;
-        }
+        if(observed == null || observed.parts.isEmpty()) return;
         boolean renderedPart = snapshot == null && candidate.isUpperDirectPlane(scenery.currentPlane)
             && hasRenderedPart(observed, scenery.drawnModels);
 
         var visibility = collectionVisibility(scenery.scene, candidate, scenery.currentPlane, renderedPart);
-        if(!visibility.accepted){
-
-            recordSample(rejectedSamples, tileObject, candidate, visibility.reason);
-            return;
-        }
+        if(!visibility.accepted) return;
         int partCount = observed.parts.size();
         if(parts.length < partCount){
             int previousCount = parts.length;
@@ -510,29 +450,20 @@ public final class WorldOcclusionCollector {
             for(int i=previousCount; i<partCount; i++) parts[i] = new SceneryPart();
         }
         int acceptedPart = sceneryBroadPhase(observed);
-        if(acceptedPart == OUTSIDE_INTEREST){
-            objectsCulled++;
-            recordSample(rejectedSamples, tileObject, candidate, "broad-phase");
-            return;
-        }
+        if(acceptedPart == OUTSIDE_INTEREST) return;
 
         int occludersBefore = surfaces.size();
         boolean hasModelGeometry = false;
-        String source = debugSource(tileObject, "model");
+        String source = "model";
         for(int i=0; i<partCount; i++){
             hasModelGeometry |= collectPart(observed.parts.get(i),
                 parts[i], source, tileObject, i == acceptedPart);
         }
 
-        boolean acceptedModelOccluder = surfaces.size() > occludersBefore, acceptedFallback = false;
         // Readable model geometry is authoritative, even when all faces are hidden or
         // outside the interest region. A hull would reintroduce excluded surfaces.
-        if(allowsFallback && !acceptedModelOccluder && !hasModelGeometry)
-            acceptedFallback = collectFallback(tileObject, observed, scenery.quality);
-        if(acceptedModelOccluder || acceptedFallback){
-            objectsAccepted++;
-            recordSample(acceptedSamples, tileObject, candidate, "accepted");
-        }
+        if(allowsFallback && surfaces.size() == occludersBefore && !hasModelGeometry)
+            collectFallback(tileObject, observed, scenery.quality);
     }
 
     ObjectObservation observeScenery(TileObject object){
@@ -663,37 +594,30 @@ public final class WorldOcclusionCollector {
             && y >= 0 && y < roofs[plane][x].length;
     }
 
-    private void recordSample(List<String> samples, TileObject object, TileCandidate candidate, String reason){
-        if(logging && samples.size() < DEBUG_OCCLUSION_SAMPLE_LIMIT){
-            samples.add(object.getId() + " plane=" + candidate.sourcePlane + " scene=" + candidate.tile.getSceneLocation()
-                + " bridge=" + candidate.bridgeLinked + " reason=" + reason);
-        }
-    }
-
-    private boolean collectFallback(TileObject object, ObjectObservation observed, OcclusionQuality quality){
+    private void collectFallback(TileObject object, ObjectObservation observed, OcclusionQuality quality){
         double depth = measureFallbackDepth(object, observed, quality.vertexStride());
-        if(!isFinite(depth)) return false;
+        if(!isFinite(depth)) return;
 
         boolean wall = object instanceof WallObject;
         if(object instanceof GameObject || wall){
             var hulls = fallbackShapes(object, observed);
             // A missing hull must not trigger the expensive clickbox path.
-            boolean added = addFallbackHull(hulls.first, observed, depth, 0, wall ? "fallback-hull-1" : "fallback-hull", object);
-            if(wall) added |= addFallbackHull(hulls.second, observed, depth, 1, "fallback-hull-2", object);
-            return added;
+            addFallbackHull(hulls.first, observed, depth, 0, wall ? "fallback-hull-1" : "fallback-hull", object);
+            if(wall) addFallbackHull(hulls.second, observed, depth, 1, "fallback-hull-2", object);
+            return;
         }
-        return addFallback(object.getClickbox(), part(observed, 0), parts[0],
-            depth, debugSource(object, "fallback-clickbox"), object);
+        addFallback(object.getClickbox(), part(observed, 0), parts[0],
+            depth, "fallback-clickbox", object);
     }
 
-    private boolean addFallbackHull(Shape shape, ObjectObservation observed, double fallbackDepth,
+    private void addFallbackHull(Shape shape, ObjectObservation observed, double fallbackDepth,
         int index, String source, TileObject owner){
-        if(!isUsableFallbackShape(shape)) return false;
+        if(!isUsableFallbackShape(shape)) return;
         SceneryPart resolved = parts[index];
         double depth = index < observed.parts.size() && isFinite(resolved.fallbackDepth)
             ? resolved.fallbackDepth : fallbackDepth;
-        return addFallback(shape, part(observed, index), resolved,
-            depth, debugSource(owner, source), owner);
+        addFallback(shape, part(observed, index), resolved,
+            depth, source, owner);
     }
 
     private CachedFallbackShapes fallbackShapes(TileObject object, ObjectObservation observed){
@@ -752,22 +676,13 @@ public final class WorldOcclusionCollector {
             : null;
     }
 
-    private boolean addOccluder(Shape shape, double depth, String source, TileObject owner){
-        if(shape == null || shape.getBounds().isEmpty()) return false;
-        if(!isFinite(depth) || depth < camera.sceneNearDepth()) return false;
+    private void addOccluder(Shape shape, double depth, String source, TileObject owner){
+        if(shape == null || shape.getBounds().isEmpty()) return;
+        if(!isFinite(depth) || depth < camera.sceneNearDepth()) return;
 
-        if(interest.bounds() != null && !interest.intersects(shape.getBounds())) return false;
+        if(interest.bounds() != null && !interest.intersects(shape.getBounds())) return;
 
         surfaces.add(new OcclusionMask.Occluder(shape, (float)depth, source, 0,0xFFFFFF, owner));
-        return true;
-    }
-
-    private String debugSource(TileObject object, String sourceType){
-        if(object == null || !logging) return sourceType;
-
-        var point = object.getLocalLocation();
-        return sourceType + " id=" + object.getId() + " plane=" + object.getPlane() + " height=" + object.getZ()
-            + " local=" + (point == null ? "-" : point.getX() + "," + point.getY());
     }
 
     private int sceneryBroadPhase(ObjectObservation observed){
@@ -928,7 +843,6 @@ public final class WorldOcclusionCollector {
                 id -> textureResolver.resolveTextureSample(id, System.currentTimeMillis(), TextureResolver.SCENE_TEXTURES)) : null;
             TextureUvs uv = null;
             if(sample != null && sample.entry.hasCutouts()){
-                cutoutUvFaces++;
                 uv = captured == null ? textureResolver.computeTextureUvs(model, face)
                     : textureResolver.computeTextureUvs(face, geometry.verticesX, geometry.verticesY, geometry.verticesZ,
                         geometry.faceIndices1, geometry.faceIndices2, geometry.faceIndices3, captured.textureFaces,
@@ -955,7 +869,6 @@ public final class WorldOcclusionCollector {
         int height = part.rotation.height(part.baseHeight, y);
         worldCamera(localX, localY, height, cameraVertices[vertex]);
         screenPoints[vertex] = camera.projectCameraSpaceCoordinates(cameraVertices[vertex]);
-        projectedVertices++;
     }
     /** Static model arrays can be shared by adjacent scenery in the same client-thread collection. */
     private ModelGeometry staticModelGeometry(Model model){
@@ -1251,35 +1164,34 @@ public final class WorldOcclusionCollector {
             baseHeight - max(0, part.renderable.getModelHeight() / 2d));
     }
 
-    private boolean addFallback(Shape shape, RenderablePart part, SceneryPart resolved, double flatDepth,
+    private void addFallback(Shape shape, RenderablePart part, SceneryPart resolved, double flatDepth,
         String source, TileObject owner){
-        if(shape == null || shape.getBounds().isEmpty() || part == null || part.localPoint == null || part.renderable == null)
-            return addOccluder(shape, flatDepth, source, owner);
+        if(shape == null || shape.getBounds().isEmpty() || part == null || part.localPoint == null || part.renderable == null){
+            addOccluder(shape, flatDepth, source, owner);
+            return;
+        }
         int baseHeight = resolved.baseHeight;
-        if(unsafeFallback(part, resolved)) return false;
+        if(unsafeFallback(part, resolved)) return;
 
         int height = max(0, part.renderable.getModelHeight());
         Point basePoint = worldCanvas(part.localPoint.getX(), part.localPoint.getY(), baseHeight);
         Point topPoint = worldCanvas(part.localPoint.getX(), part.localPoint.getY(), baseHeight - height);
         double baseDepth = worldDepth(part.localPoint.getX(), part.localPoint.getY(), baseHeight);
         double topDepth = worldDepth(part.localPoint.getX(), part.localPoint.getY(), baseHeight - height);
-        String verticalSource = logging && basePoint != null && topPoint != null
-            ? source + " verticalBase=" + basePoint.getY() + ":" + round(baseDepth)
-                + " verticalTop=" + topPoint.getY() + ":" + round(topDepth)
-            : source;
         OcclusionMask.Occluder occluder = basePoint != null && topPoint != null
             ? OcclusionMask.Occluder.vertical(
                 shape,
                 basePoint.getY(), (float)baseDepth,
                 topPoint.getY(), (float)topDepth,
-                verticalSource, owner)
+                source, owner)
             : null;
-        if(occluder == null || !isForwardOccluderDepth(baseDepth) || !isForwardOccluderDepth(topDepth))
-            return addOccluder(shape, flatDepth, source, owner);
-        if(interest.bounds() != null && !interest.intersects(shape.getBounds())) return false;
+        if(occluder == null || !isForwardOccluderDepth(baseDepth) || !isForwardOccluderDepth(topDepth)){
+            addOccluder(shape, flatDepth, source, owner);
+            return;
+        }
+        if(interest.bounds() != null && !interest.intersects(shape.getBounds())) return;
 
         surfaces.add(occluder);
-        return true;
     }
 
     private double modelVertexDepth(RenderablePart part, int baseHeight, float vertexX, float vertexY, float vertexZ){
@@ -1383,17 +1295,16 @@ public final class WorldOcclusionCollector {
 
     @RequiredArgsConstructor
     enum UpperPlaneVisibility {
-        CURRENT_PLANE(true, "current-plane"),
-        BRIDGE(true, "bridge-linked"),
-        NON_ROOF(true, "upper-non-roof"),
-        RENDERED_ROOF(true, "upper-roof-rendered"),
-        UNRENDERED_ROOF(false, "upper-roof-not-rendered"),
-        UNKNOWN_METADATA(true, "upper-roof-metadata-unknown"),
-        UNKNOWN_RENDERER_VISIBILITY(true, "upper-roof-visibility-unavailable"),
-        RENDERER_HIDDEN(false, "renderer-hidden-floor-or-roof");
+        CURRENT_PLANE(true),
+        BRIDGE(true),
+        NON_ROOF(true),
+        RENDERED_ROOF(true),
+        UNRENDERED_ROOF(false),
+        UNKNOWN_METADATA(true),
+        UNKNOWN_RENDERER_VISIBILITY(true),
+        RENDERER_HIDDEN(false);
 
         final boolean accepted;
-        private final String reason;
     }
 
     static final class ModelRotation {

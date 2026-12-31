@@ -404,10 +404,6 @@ public class NpcSnapPlugin extends Plugin
             retroItems.invalidateBankRows();
     }
 
-    @Subscribe public void onPostItemComposition(PostItemComposition event){
-        if(active) retroItems.definitionLoaded(event.getItemComposition());
-    }
-
     @Subscribe public void onClientTick(ClientTick clientTick){ exportTargets.clear(); }
 
     @Subscribe public void onMenuEntryAdded(MenuEntryAdded event){
@@ -470,7 +466,6 @@ public class NpcSnapPlugin extends Plugin
     @Subscribe public void onMenuOptionClicked(MenuOptionClicked menuOptionClicked){
         if(!active) return;
         var entry = menuOptionClicked.getMenuEntry();
-        retroItems.traceClick(entry);
         billboards.noteInteraction(entry, menuOptionClicked.isItemOp());
     }
 

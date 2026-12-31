@@ -54,7 +54,6 @@ public final class ActorCrowdRenderBenchmark
 		long clockStep;
 		long nanos;
 		final int[] reads;
-		boolean adaptiveEnabled;
 		int modelReads;
 		int faceReads;
 		int missingPlayer = -1;
@@ -65,15 +64,14 @@ public final class ActorCrowdRenderBenchmark
 
 		Fixture(int count, boolean moving, boolean metrics)
 		{
-			this(count, moving, metrics, false, true);
+			this(count, moving, metrics, false);
 		}
 
-		Fixture(int count, boolean moving, boolean metrics, boolean heavy, boolean adaptive)
+		Fixture(int count, boolean moving, boolean metrics, boolean heavy)
 		{
 			int faces = heavy ? 1800 : 360;
 			this.moving = moving;
 			reads = new int[count];
-			adaptiveEnabled = adaptive;
 			float[] x = new float[faces * 3], y = new float[x.length], z = new float[x.length];
 			int[] a = new int[faces], b = new int[faces], c = new int[faces], colors = new int[faces];
 			short[] textures = new short[faces];
@@ -155,7 +153,6 @@ public final class ActorCrowdRenderBenchmark
 			{
 				@Override public boolean applyToPlayers() { return true; }
 				@Override public boolean applyToNpcs() { return heavy; }
-				@Override public boolean adaptiveCrowdAnimation() { return adaptiveEnabled; }
 				@Override public boolean applyToObjects() { return false; }
 				@Override public boolean applyToGraphicsObjects() { return false; }
 				@Override public boolean applyToProjectiles() { return false; }
@@ -232,7 +229,7 @@ public final class ActorCrowdRenderBenchmark
 		String mode = args.length == 0 ? "timing" : args[0];
 		for (int count : new int[] {4, 128})
 		{
-			try (Fixture fixture = new Fixture(count, count > 4, "stages".equals(mode), mode.startsWith("heavy"), !mode.endsWith("baseline") && !mode.startsWith("verify")))
+			try (Fixture fixture = new Fixture(count, count > 4, "stages".equals(mode), mode.startsWith("heavy")))
 			{
 				if ("verify".equals(mode) || "verify-order".equals(mode))
 				{

@@ -17,14 +17,15 @@ If you are doing content that requiers click precision, I'd suggest enabling "Im
 ![Improved click accuracy mode](md_imgs/click_accuracy.jpg)
 
 ## Custom rendering features
+
 ![2D billboards on NPCs, players, pets, and more](md_imgs/first_set.jpg)
 
 - NPCs, Players, Pets and even thralls become flat 2D sprites
+- Inventory icons, bank icons, worn equipment
 - Projectiles and effects are also rendered in 2D
-- Even Ground items (stuff on the floor) is rendered in 2D, just at a slightly higher angle for visibility
-- You can also enable world objects being converted to 2D, it's really stupid and laggy
-- You can export sprites, saving them to your computer
-
+- Even Ground items (stuff on the floor) is rendered in 2D
+- You can also enable world objects being converted to 2D, it's really stupid and laggy, but fun
+- You can export sprites
 ![Occlusion, crowds, combat effects, and Sailing](md_imgs/second_set.jpg)
 
 - Custom z-buffer hides sprites behind scenery including transparency composition with transparent geometry like stained glass windows
@@ -33,52 +34,35 @@ If you are doing content that requiers click precision, I'd suggest enabling "Im
 - All Spells work, so yes, the Ice Barrage blocks show up as 2D.
 - Sailing partially works, the fascilities don't perform occlusion culling yet.
 
-There are a LOT of config options to play with, so have a go and find your favourite style.
-
-## Custom shadows
-
-Although RSC didn't have shadows, shadows have been added to make the sprites more readable, there are many config options to enhance or remove the shadows.
-
+There is even shadows to help the 2D sprites stand out!
 ![Subtle shadows](md_imgs/shadow_subtle.jpg)
+
+There is a LOT of config options to play with, so have a go and find your favourite combination!
 
 ## Retro config features 
 
-Skilling bubbles display whenever you gain non-combat XP, it will fade away after a few seconds. You can even stack them together for multi-skilling!
+Inventory icons
+![Including inventory icons](md_imgs/retro_icons.gif)
 
+Skilling bubbles
 ![Retro skilling bubbles](md_imgs/skilling_bubbles.jpg)
 
-Use old chat color codes like @red@, @blu@, @rand@, etc. (Enable "Use retro HP bar, overhead chat, hitsplats and prayers")
-
+Retro hitsplats, chat (color codes like @red@, @blu@ and @rand@) and HP bar
 ![RSC Chat color codes](md_imgs/chat.jpg)
 
 Compatability with [Retro NPC Swapper](https://runelite.net/plugin-hub/show/retro-npc-swapper)
-
 ![Retro NPC Swapper](md_imgs/retro.jpg)
 
-
-## Retro inventory icons
-
-Open **Retro Inventory** and turn on **Enable retro item icons** to change icons in your inventory, bank and equipment. Icons start at 100% render quality with 8 color bands and a black outline.
-
-| Item rotation | Use Classic rotations off | Use Classic rotations on |
-|---|---|---|
-| Original | Keeps the original artwork and orientation | Turns selected equipment sideways |
-| Adaptive | Chooses a view for each item | Combines adaptive views with Classic turns (default) |
-
-**Use Classic rotations** turns platebodies, chainbodies, platelegs, plateskirts, shields and robes a quarter turn. To keep vanilla icon shapes while changing their colors, choose **Original** and turn off **Use Classic rotations**.
-
-**Item outline** uses the color picker's opacity as tint strength. Black at 50% darkens the item's edge color by half. Set opacity to zero to hide the outline. Selected items still have a white outline.
-
 ## Sprite export feature
-![Exported sprite frames](md_imgs/sprite_export.jpg)
 
-Want to make a sprite sheet? Turn on **Enable shift right-click export PNG** in the config, then Shift-right-click a player, NPC, pet, or world object and choose **Export sprite**. World objects can be exported even with their billboard setting disabled. Shift-right-click your equipment tab to export yourself. The plugin saves the angles and animation frames as transparent PNGs, ready to put into a 2D sprite sheet for a game lol that'd be so sick if someone used it to make the art for a game.
+Want to export rendered 2D sprites as PNG files? Firstly, under the config section **Export sprites** turn on **Shift-right-click PNG export**.
 
-With **Enable retro item icons** turned on, Shift-right-click an item in your inventory, equipment or bank and choose **Export sprite**. This saves a single transparent PNG of the item with its configured outline, without the stack count, selection highlight or inventory tags. The icon uses the artwork for the stack size you clicked.
-
-For chunkier icons, lower **Item render quality** and choose a **Render** filter such as xBR. The filter enlarges the reduced artwork to fit the original slot. At 100% quality the slot needs no enlargement. **Export upscale** controls PNG size and uses the same filter.
+You can then hold shift and right-click a player (or the equipment inventory tab to export yourself), NPC, pet, world object, inventory item and choose **Export sprite**. 
+The plugin saves the angles and animation frames as transparent PNGs, ready to put into a 2D sprite sheet for a game lol that'd be so sick if someone used it to make the art for a game.
 
 Exports are saved in RuneLite's `plugin-data/2dscape` directory. The in-game message shows and copies the export folder path.
+
+![Exported sprite frames](md_imgs/sprite_export.jpg)
 
 **Note**: These sprites are generated in real time by rasterizing the triangles from Jagex's Old School RuneScapes in-game models. They aren't hand drawn; they're calculated on the fly with 2D rasterization and a bunch of 3D math. So if you export sprites, keep in mind whatever licensing Jaggy Baggy requiers.
 
@@ -96,3 +80,4 @@ I want to acknowledge and disclose usage of AI agentic engineering in creating t
 - **GPT-6.0 Astra:** Made the occlusion culling truly shine by getting rid of the blockiness and adding composite transparency, so sprites can be seen behind transparent geometry like stained glass.
 - **GPT-6.1 Sol:** Workhorse, new retro hitsplats and new improved clickbox accuracy, boat occlusion culling, unified FPS limiting
 - **GPT-6.2 Astra/Sol:** Code cleanup and optimisations, new shadows
+- **GPT-6.3 Astra: 2D inventory icons and chatheads, code cleanup

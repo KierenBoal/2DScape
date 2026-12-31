@@ -219,7 +219,7 @@ public class SailingOcclusionTest
 				@Override public void swapScene(Scene scene) { }
 			});
 			visibility = new SceneVisibility(callbacks::get, callbacks::set);
-			collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {}, new SceneProjection(client), org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(client));
+			collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {}, new SceneProjection(client), visibility, new TextureResolver(client));
 		}
 		void collect()
 		{

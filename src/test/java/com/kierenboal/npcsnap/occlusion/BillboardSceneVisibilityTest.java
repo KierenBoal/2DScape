@@ -48,18 +48,18 @@ public class BillboardSceneVisibilityTest
     }
 
 	@Test
-	public void diagnosticsExplainUnavailableRoofState()
+	public void missingOrReplacedCallbacksProvideNoRoofState()
 	{
 		TestClient client = new TestClient();
 		SceneVisibility visibility = new SceneVisibility(() -> client.callbacks, value -> client.callbacks = value);
 		Scene scene = proxy(Scene.class);
 		visibility.beginFrame();
-		assertEquals("unavailable:no-renderer-callbacks", visibility.describe(scene));
+		assertNull(visibility.snapshot(scene));
 		client.callbacks = new Renderer();
 		visibility.beginFrame();
-		assertEquals("unavailable:no-scene-callback", visibility.describe(scene));
+		assertNull(visibility.snapshot(scene));
 		client.callbacks = new Renderer();
-		assertEquals("unavailable:callback-replaced", visibility.describe(scene));
+		assertNull(visibility.snapshot(scene));
 	}
 
 	@Test
@@ -169,7 +169,7 @@ public class BillboardSceneVisibilityTest
 		Client api = proxy(Client.class, method("isGpu", true));
 		WorldOcclusionCollector collector = new WorldOcclusionCollector(api,
 			proxy(NpcSnapConfig.class), new SceneProjection(api),
-			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(api));
+			visibility, new TextureResolver(api));
 		byte[][][] flags = new byte[4][16][16];
 		int[][][] roofs = new int[4][16][16];
 		Scene scene = proxy(Scene.class, method("getWorldViewId", 7), method("getExtendedTileSettings", flags), method("getRoofs", roofs));
@@ -196,7 +196,7 @@ public class BillboardSceneVisibilityTest
 		Client api = proxy(Client.class, method("isGpu", true));
 		WorldOcclusionCollector collector = new WorldOcclusionCollector(api,
 			proxy(NpcSnapConfig.class), new SceneProjection(api),
-			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(api));
+			visibility, new TextureResolver(api));
 		byte[][][] flags = new byte[4][104][104];
 		int[][][] roofs = new int[4][104][104];
 		roofs[0][2][2] = 42;
@@ -243,7 +243,7 @@ public class BillboardSceneVisibilityTest
 		Client api = proxy(Client.class, method("isGpu", true));
 		WorldOcclusionCollector collector = new WorldOcclusionCollector(api,
 			proxy(NpcSnapConfig.class), new SceneProjection(api),
-			org.slf4j.LoggerFactory.getLogger(getClass()), visibility, new TextureResolver(api));
+			visibility, new TextureResolver(api));
 		byte[][][] flags = new byte[4][104][104];
 		flags[1][59][40] = Constants.TILE_FLAG_UNDER_ROOF;
 		Scene scene = proxy(Scene.class, method("getExtendedTileSettings", flags),

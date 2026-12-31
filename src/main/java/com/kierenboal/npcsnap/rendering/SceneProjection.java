@@ -30,13 +30,6 @@ public final class SceneProjection {
 
     public void endRender(){ frameCamera = null; }
 
-    public String projectionDebugState(){
-        var camera = camera();
-        return "gpu=" + camera.gpu + " camera=(" + camera.x + "," + camera.y + "," + camera.z
-            + ") scale=" + camera.scale + " viewport=(" + camera.viewportX + "," + camera.viewportY
-            + "," + camera.width + "," + camera.height + ")";
-    }
-
     private Camera camera(){ return frameCamera != null ? frameCamera : new Camera(client); }
 
     public interface CanvasProjection {

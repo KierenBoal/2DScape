@@ -99,7 +99,7 @@ public class SceneryFaceCullingTest
 				SceneProjection depth = new SceneProjection(client);
 				depth.beginRender();
 				WorldOcclusionCollector collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {},
-					depth, org.slf4j.LoggerFactory.getLogger(getClass()), null, new TextureResolver(client));
+					depth, null, new TextureResolver(client));
 				MaskFixture.addInterest(collector, viewport, viewport);
 				collector.collectTerrainOccluders(view, List.of(TestProxies.trace(location, 0)),
 					OcclusionQuality.HIGH, Set.of(), Set.of());
@@ -155,7 +155,7 @@ public class SceneryFaceCullingTest
 			Client client = proxy(Client.class, method("getWorldView", view), method("getTopLevelWorldView", view),
 				method("getLocalPlayer", proxy(Player.class, method("getWorldView", view))), method("getCameraX", 512), method("getCameraFpX", 512f),
 				method("getScale", 512), method("get3dZoom", 512), method("getViewportWidth", 800), method("getViewportHeight", 600));
-			collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {}, new SceneProjection(client), org.slf4j.LoggerFactory.getLogger(getClass()), null, new TextureResolver(client));
+			collector = new WorldOcclusionCollector(client, new NpcSnapConfig() {}, new SceneProjection(client), null, new TextureResolver(client));
 		}
 		OcclusionMask collect()
 		{

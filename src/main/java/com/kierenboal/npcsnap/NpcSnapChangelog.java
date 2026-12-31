@@ -35,9 +35,10 @@ final class NpcSnapChangelog {
         new Release("1.4.3", "Fixed missing retro range/mage projectiles;Fixed missing transparency for some models;"),
 		new Release("1.4.4", "Added render filters (xBr, Bilinear, etc);Added upscaling for PNG export;Removed camera and lantern shadow modes;Rendering order fixes"),
         new Release("1.4.5", "Shadows hide when a sprite is transparent;Flying NPC fixes"),
-        new Release("1.5.0", "Retro inventory icons with PNG export"));
-        new Release("1.5.1", "Support for inventory tags for retro inventory icons;Improved shadow stability"));
-        new Release("1.5.2", "Retro clue rewards"));
+        new Release("1.5.0", "Retro inventory icons with PNG export"),
+        new Release("1.5.1", "Support for inventory tags for retro inventory icons;Improved shadow stability"),
+        new Release("1.5.2", "Retro clue rewards"),
+        new Release("1.5.3", "Config section cleanup"),
         new Release("1.6.0", "2D chat heads"));
 
     static final String CURRENT_VERSION = RELEASES.get(RELEASES.size() - 1).version;

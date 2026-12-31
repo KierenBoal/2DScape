@@ -10,6 +10,7 @@ import net.runelite.api.GameState;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetType;
+import net.runelite.client.ui.overlay.OverlayLayer;
 import org.junit.Test;
 
 import static com.kierenboal.npcsnap.TestProxies.*;
@@ -27,10 +28,69 @@ public class DialoguePortraitsTest {
     @Test public void independentDefaultAndInterfaceHooks(){
         assertTrue(config.applyToChatheads());
         var portraits = new DialoguePortraits(null, config);
-        for(int id : new int[]{InterfaceID.CHAT_LEFT, InterfaceID.CHAT_RIGHT, InterfaceID.CHAT_BOTH})
-            assertTrue(portraits.getDrawHooks().stream().anyMatch(h -> h >>> Short.SIZE == id));
+        assertEquals(OverlayLayer.ABOVE_WIDGETS, portraits.getLayer());
         var items = new RetroItemOverlay(null, config, new RetroTagCapture());
         assertTrue(items.getDrawHooks().stream().anyMatch(h -> h >>> Short.SIZE == InterfaceID.TRAIL_REWARDSCREEN));
+    }
+
+    @Test public void smallModelWidgetCapturesWholeAnimatedHead(){
+        Rectangle pivot = new Rectangle(53,398,32,32);
+        Rectangle panel = new Rectangle(5,340,512,136);
+        Rectangle capture = DialoguePortraits.portraitBounds(pivot,panel,
+            new Rectangle(123,345,380,120),new Rectangle(765,503));
+        assertTrue(capture.contains(new Rectangle(19,356,88,94)));
+        assertTrue(panel.contains(capture));
+        assertEquals(123,capture.x+capture.width);
+        var frame = new DialoguePortraits.Portrait(capture.width,capture.height);
+        for(int step=0;step<6;step++){
+            Arrays.fill(frame.sample,PAPER);
+            for(int y=356;y<450;y++) for(int x=19+step;x<107;x++){
+                int pixel = (y-capture.y)*capture.width+x-capture.x;
+                frame.sample[pixel] = y < 385 ? 0xffa76b67 : 0xffddb999;
+            }
+            int[] output = frame.render(config,step*300_000_000L);
+            assertNotNull(output);
+            assertEquals((88-step)*94,frame.coverage);
+            assertNotEquals(0xffa76b67,output[(365-capture.y)*capture.width+40-capture.x]);
+            assertEquals(PAPER,output[0]);
+        }
+    }
+
+    @Test public void rightHandPortraitStopsAtDialogueAndCanvasEdges(){
+        Rectangle area = DialoguePortraits.portraitBounds(new Rectangle(437,398,32,32),
+            new Rectangle(5,340,512,136),new Rectangle(16,345,389,120),new Rectangle(500,452));
+        assertEquals(new Rectangle(405,340,95,112),area);
+    }
+
+    @Test public void measuredCropTracksSizeAndIgnoresSeparateUi(){
+        var frame = new DialoguePortraits.Portrait(170,160);
+        int colour = 0xffa76b67;
+        long now = 0;
+        for(int size : new int[]{50,134,74}){
+            Arrays.fill(frame.sample,PAPER);
+            int x = (frame.width-size)/2, y = (frame.height-size)/2;
+            for(int row=y;row<y+size;row++)
+                Arrays.fill(frame.sample,row*frame.width+x,row*frame.width+x+size,colour);
+            frame.sample[5] = 0xffffffff;
+            assertEquals(0xffffffff,frame.render(config,now)[5]);
+            assertEquals(new Rectangle(x,y,size,size),frame.crop);
+            now += 300_000_000L;
+        }
+    }
+
+    @Test public void silhouetteUsesWholeCellsForEveryFilter(){
+        for(RenderUpscale filter : RenderUpscale.values()){
+            int c = 0xffa76b67;
+            int[] src = {c,0,c,c, 0,0,c,0};
+            int[] paper = {c,PAPER,c,c, PAPER,PAPER,c,PAPER};
+            int[] reduced = RetroItemSprite.reducePortrait(src,4,2,50,16,100,filter,paper);
+            for(int i=0;i<src.length;i++){
+                if(i%4 < 2){
+                    assertEquals(0,reduced[i]);
+                    assertEquals(PAPER,paper[i]);
+                } else assertNotEquals(0,reduced[i]);
+            }
+        }
     }
 
     @Test public void snapRetainsInitialFacingAndHandlesWraparound(){
@@ -42,44 +102,55 @@ public class DialoguePortraitsTest {
     @Test public void onlyPortraitPixelsChangeAndAnimationHoldsUntilDue(){
         var frame = new DialoguePortraits.Portrait(6,6);
         Arrays.fill(frame.sample,PAPER);
-        frame.sample[0] = 0xff000000;
         frame.sample[14] = 0xffff0000;
         frame.sample[15] = 0xff00ff00;
         int[] original = frame.sample.clone();
-        assertNull(frame.render(config,null,0));
+        int[] held = frame.render(config,1);
         frame.sample[14] = frame.sample[15] = PAPER;
-        int[] held = frame.render(config,null,1);
         assertEquals(held[14],held[15]);
         assertNotEquals(PAPER,held[14]);
         for(int i=0; i<held.length; i++)
             if(i != 14 && i != 15) assertEquals(original[i],held[i]);
         frame.sample[20] = 0xff0000ff;
-        assertSame(held,frame.render(config,null,250_000_000L));
-        int[] updated = frame.render(config,null,250_000_001L);
+        assertSame(held,frame.render(config,250_000_000L));
+        int[] updated = frame.render(config,250_000_001L);
         assertEquals(PAPER,updated[14]);
         assertNotEquals(PAPER,updated[20]);
     }
 
-    @Test public void lateModelUsesTheAlreadyCapturedBackdrop(){
+    @Test public void lateModelRendersWhenItAppears(){
         var frame = new DialoguePortraits.Portrait(6,6);
         Arrays.fill(frame.sample,PAPER);
-        assertNull(frame.render(config,null,0));
-        assertNull(frame.render(config,null,1));
+        assertNull(frame.render(config,0));
+        assertNull(frame.render(config,1));
         frame.sample[14] = 0xffff0000;
         frame.sample[15] = 0xff00ff00;
-        int[] rendered = frame.render(config,null,2);
+        int[] rendered = frame.render(config,2);
         assertEquals(rendered[14],rendered[15]);
         assertNotEquals(PAPER,rendered[14]);
     }
 
-    @Test public void changingBackgroundFallsBackToNativePixels(){
+    @Test public void uncertainBackdropRetriesWithoutHidingThePortrait(){
         var frame = new DialoguePortraits.Portrait(6,6);
-        Arrays.fill(frame.sample,0xff123456);
-        int[] nativePixels = frame.sample.clone();
-        assertNull(frame.render(config,null,0));
         Arrays.fill(frame.sample,PAPER);
-        assertArrayEquals(nativePixels,frame.render(config,null,1));
-        assertTrue(frame.unsupported);
+        frame.sample[0] = 0xff123456;
+        frame.sample[5] = 0xffaa0000;
+        frame.sample[30] = 0xff00aa00;
+        frame.sample[35] = 0xff0000aa;
+        assertNull(frame.render(config,0));
+        Arrays.fill(frame.sample,PAPER);
+        frame.sample[14] = 0xff000000;
+        assertNotNull(frame.render(config,1));
+    }
+
+    @Test public void parchmentGradientAndEnclosedHighlights(){
+        var frame = new DialoguePortraits.Portrait(8,8);
+        for(int i=0;i<64;i++) frame.sample[i] = 0xff897d65 + i%8 * 0x080706;
+        for(int y=2;y<6;y++) for(int x=2;x<6;x++) frame.sample[y*8+x] = 0xffa76b67;
+        frame.sample[27] = 0xffaa9b7c;
+        int[] output = frame.render(config,1);
+        assertEquals(16,frame.coverage);
+        for(int i=0;i<64;i++) if(frame.head[i] == 0) assertEquals(frame.sample[i],output[i]);
     }
 
     @Test public void speakerChangesAndDisableDiscardPendingCaptures(){
@@ -91,13 +162,13 @@ public class DialoguePortraitsTest {
         var hidden = new AtomicBoolean();
         var widget = proxy(Widget.class,method("getType",WidgetType.MODEL),method("getBounds",new Rectangle(1,1,6,6)),
             methodSupplier("getModelId",model::get),methodSupplier("isHidden",hidden::get),
-            methodSupplier("setHidden",()->{ hidden.set(!hidden.get()); return null; }));
-        // One visible head, its name, three absent head widgets, then the draw check.
+            methodSupplier("setHidden",()->{ throw new AssertionError("Never hide native head"); }));
+        // One visible head, its name and content, three absent head widgets, then the draw check.
         var calls = new AtomicInteger();
         var client = proxy(Client.class,method("getGameState",GameState.LOGGED_IN),method("getBufferProvider",buffer),
             methodSupplier("getWidget",()->{
                 int call = calls.getAndIncrement();
-                return call == 0 || call == 5 ? widget : null;
+                return call == 0 || call == 6 ? widget : null;
             }));
         var enabled = new AtomicBoolean(true);
         var overlay = new DialoguePortraits(client,new NpcSnapConfig(){
@@ -107,24 +178,21 @@ public class DialoguePortraitsTest {
         });
         overlay.prepare();
         overlay.render(null);
-        calls.set(0);
-        overlay.prepare();
-        assertTrue(hidden.get());
-        pixels[27] = PAPER;
-        overlay.render(null);
-        assertFalse(hidden.get());
-        assertNotEquals(PAPER,pixels[27]);
+        assertNotEquals(0xff336699,pixels[27]);
+        int first = pixels[27];
         model.incrementAndGet();
         pixels[27] = 0xffcc2233;
         calls.set(0);
         overlay.prepare();
         overlay.render(null);
-        assertEquals(0xffcc2233,pixels[27]);
+        assertNotEquals(first,pixels[27]);
+        assertNotEquals(0xffcc2233,pixels[27]);
         calls.set(0);
         overlay.prepare();
-        assertTrue(hidden.get());
         enabled.set(false);
         overlay.prepare();
-        assertFalse(hidden.get());
+        pixels[27] = 0xffcc2233;
+        overlay.render(null);
+        assertEquals(0xffcc2233,pixels[27]);
     }
 }

@@ -31,7 +31,7 @@ public class SpriteShadowMigrationTest
 			profile.put("shadowType",type.name());profile.put("enableBillboardSpriteShadows","false");
 			migrate(profile); assertEquals(type.name(),profile.get("shadowType"));
 		}
-		Map<String,String> fresh = new HashMap<>();migrate(fresh);assertTrue(fresh.isEmpty());
+		Map<String,String> fresh = new HashMap<>();migrate(fresh);assertFalse(fresh.containsKey("maxShadows"));
 		assertEquals(SpriteShadowType.FLAT,new NpcSnapConfig(){}.shadowType());
 	}
 
@@ -47,7 +47,19 @@ public class SpriteShadowMigrationTest
 			assertEquals("WORLD_DIRECTIONAL", profile.get("shadowLighting"));
 			assertNull(profile.get("shadowType"));
 		}
-		assertEquals(32, new NpcSnapConfig() {}.maxShadows());
+		assertEquals(64, new NpcSnapConfig() {}.maxShadows());
+	}
+
+	@Test public void onlyMigratesTheOldLimitOncePerProfile(){
+		for(String initial : new String[]{null, "0", "31", "32", "33", "128"}){
+			Map<String,String> profile = new HashMap<>();
+			if(initial != null) profile.put("maxShadows", initial);
+			migrate(profile);
+			assertEquals("32".equals(initial) ? "64" : initial, profile.get("maxShadows"));
+			profile.put("maxShadows", "32");
+			migrate(profile);
+			assertEquals("32", profile.get("maxShadows"));
+		}
 	}
 
 	@Test
